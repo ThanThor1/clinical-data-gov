@@ -1,0 +1,7 @@
+loi,vien,phat_hien_dung_loai,dung_lo,lo_bi_chan,chi_ra_bang_ai,so_dong_ai_ready,nhiem_ban_co_gov,mat_gia_tri_co_gov,khong_governance,nhiem_ban_khong_gov,mat_gia_tri_khong_gov,thoi_gian_giay
+doi_ten,123,True,True,True,True,6510,0.0,0.0,không ảnh hưởng,0,0,58.8
+doi_kieu,146,True,True,True,True,6507,0.0,0.0,"lọt 0 dòng nhiễm bẩn, 9 dòng mất giá trị",0,9,67.4
+xoa_cot,157,True,True,True,True,6512,0.0,0.0,"lọt 8 dòng nhiễm bẩn, 8 dòng mất giá trị",8,8,63.1
+nhip_tim_500,146,True,True,True,True,6520,0.0,12.0,"lọt 10 dòng nhiễm bẩn, 0 dòng mất giá trị",10,0,65.7
+thieu_can_nang,123,True,True,True,True,6510,0.0,0.0,"lọt 0 dòng nhiễm bẩn, 3 dòng mất giá trị",0,3,65.9
+glucose_mmol,146,True,True,True,True,0,,,"lọt 9 dòng nhiễm bẩn, 0 dòng mất giá trị",9,0,61.3

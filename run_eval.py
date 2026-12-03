@@ -11,7 +11,8 @@ data/raw, data/standardized, data/ai_ready hay metadata.db thật:
 
 Các phép đo:
   E1. Dữ liệu thật: bao nhiêu lô qua cổng / bị chặn, vì lỗi gì; số giá trị được làm sạch; thời gian.
-  E2. 5 loại lỗi của inject_errors, mỗi loại chạy 2 cách:
+  E2. 6 loại lỗi của inject_errors, mỗi loại chạy 2 cách (glucose_mmol: giá trị vẫn hợp lệ từng dòng nên lô qua
+      gate1 / gate2; chỉ gate3 bắt được, bằng cách chặn bảng AI-ready thay vì chặn lô):
         - CÓ governance  : phát hiện đúng loại lỗi? đúng lô? chặn lô? chỉ ra bảng AI-ready bị ảnh hưởng?
         - KHÔNG governance: cùng các bước biến đổi nhưng đọc một lần mọi file CSV bằng Spark (khớp cột theo
           vị trí), không cổng, không làm sạch -> lỗi lọt vào AI-ready hay pipeline sập?
@@ -58,6 +59,7 @@ from catalog_access.init_db import backup_database, get_db_connection  # noqa: E
 from governance import pipeline_drift, provenance  # noqa: E402
 from governance.contracts import find_contract  # noqa: E402
 from governance.profiling import profile_pandas  # noqa: E402
+from governance.readiness import get_readiness_reports  # noqa: E402
 from governance.sources import load_sources, source_of_hospital  # noqa: E402
 from governance.violation_engine import get_violations  # noqa: E402
 from pipeline import build_ai_ready, inject_errors, source_adapters, split_hospitals, standardize  # noqa: E402
@@ -76,7 +78,10 @@ KY_VONG_LOI = {
     "xoa_cot": ("patient", "SCHEMA_COLUMN_REMOVED"),
     "nhip_tim_500": ("vital", "PLAUSIBILITY"),
     "thieu_can_nang": ("patient", "COMPLETENESS"),
+    "glucose_mmol": ("lab", "DISTRIBUTION_INCONSISTENCY"),       # gate3, ghi vào standardized_labs
 }
+LOI_GATE3 = {"DISTRIBUTION_INCONSISTENCY"}
+LOI_GATE3_TAT_CA = {"DISTRIBUTION_INCONSISTENCY", "LABEL_INTEGRITY", "DUPLICATE_RECORD"}   # các lỗi BREAKING của gate3
 
 # Kỳ vọng phân quyền viết TAY (không đọc từ policies.yaml) -> kiểm tra cấu hình có đúng thiết kế không
 KY_VONG_QUYEN = {
@@ -198,6 +203,22 @@ def so_sanh(goc, df):
 # E1 + E2
 # ---------------------------------------------------------------------------
 
+def tom_tat_gate3(mt, run_id):
+    """Kết quả gate3 của từng bảng AI-ready trong lần chạy run_id: đạt?, số chặn / cảnh báo, các mục không PASS."""
+    kq = {}
+    for r in get_readiness_reports(limit=50, db_path=mt.db):
+        bc = r["report"]
+        if bc.get("run_id") != run_id or r["table_name"] in kq:
+            continue
+        kq[r["table_name"]] = {
+            "dat": bc["dat"], "so_dong": bc["so_dong"], "so_chan": bc["so_chan"], "so_canh_bao": bc["so_canh_bao"],
+            "lo_lech_bi_chan": sum(c["muc"] == "BREAKING" for c in bc["nhat_quan"]),
+            "lo_lech_canh_bao": sum(c["muc"] == "WARNING" for c in bc["nhat_quan"]),
+            "khong_pass": [f"{k['ten']}: {k['ket_qua']}" for k in bc["kiem_tra"] if k["ket_qua"] != "PASS"],
+        }
+    return kq
+
+
 def danh_gia_du_lieu_that(spark, mt):
     tieu_de("E1. Dữ liệu thật của mọi bệnh viện")
     kq, sach, run_id, giay = mt.chay(spark, "đánh giá: dữ liệu thật")
@@ -215,6 +236,7 @@ def danh_gia_du_lieu_that(spark, mt):
                                if v["error_type"] == "SEMANTIC_MISMATCH"],
         "lam_sach": kq["lam_sach"],
         "so_dong_ai_ready": len(sach),
+        "gate3": tom_tat_gate3(mt, run_id),
         "thoi_gian_giay": round(giay, 1),
     }
     for khoa, gia_tri in e1.items():
@@ -223,19 +245,23 @@ def danh_gia_du_lieu_that(spark, mt):
 
 
 def danh_gia_loi(spark, mt, sach):
-    tieu_de("E2. Năm loại lỗi: có governance vs không governance")
+    tieu_de(f"E2. {len(KY_VONG_LOI)} loại lỗi: có governance vs không governance")
     sach_khong_gov = ai_ready_khong_governance(spark, mt.raw)
     dong = []
     for loai_loi, (loai_bang, loi_ky_vong) in KY_VONG_LOI.items():
         with im_lang():
             vien = inject_errors.gay_loi(loai_loi, mt.raw, mt.backup)
-        bang_loi = f"raw_{loai_bang}_hospital_{vien}"
+        bang_raw = f"raw_{loai_bang}_hospital_{vien}"
+        gate3 = loi_ky_vong in LOI_GATE3
+        # gate1 / gate2: vi phạm ghi vào bảng raw của đúng lô; gate3: ghi vào bảng standardized, mô tả nêu đúng lô
+        bang_loi = f"standardized_{loai_bang}s" if gate3 else bang_raw
 
         kq, ai_df, run_id, giay = mt.chay(spark, f"đánh giá: lỗi {loai_loi}")
         vp = [v for v in get_violations(mt.db, run_id=run_id) if v["severity"] in ("BREAKING", "CRITICAL")]
-        dung = [v for v in vp if v["error_type"] == loi_ky_vong and v["affected_table"] == bang_loi]
+        dung = [v for v in vp if v["error_type"] == loi_ky_vong and v["affected_table"] == bang_loi
+                and (not gate3 or f"hospital_{vien}/" in v["details"])]
         lo_loi = [b for b in provenance.get_batches(run_id, mt.db)
-                  if b["table_name"] == bang_loi and b["batch"].endswith("20-00-00")]
+                  if b["table_name"] == bang_raw and b["batch"].endswith("20-00-00")]
         nhiem, mat = so_sanh(sach, ai_df) if ai_df is not None else (None, None)
 
         try:
@@ -251,9 +277,11 @@ def danh_gia_loi(spark, mt, sach):
             "loi": loai_loi,
             "vien": vien,
             "phat_hien_dung_loai": bool(dung),
-            "dung_lo": bool(dung) and all(v["batch"].startswith(f"hospital_{vien}/")
-                                          and v["batch"].endswith("20-00-00") for v in dung),
-            "lo_bi_chan": bool(lo_loi) and lo_loi[0]["status"] == "BLOCKED",
+            "dung_lo": bool(dung) and all((f"hospital_{vien}/" in v["details"] and "20-00-00" in v["details"]) if gate3
+                                          else (v["batch"].startswith(f"hospital_{vien}/")
+                                                and v["batch"].endswith("20-00-00")) for v in dung),
+            # gate1 / gate2: lô lỗi bị chặn; gate3: lô qua cổng nhưng bảng AI-ready không được ghi
+            "lo_bi_chan": (ai_df is None) if gate3 else (bool(lo_loi) and lo_loi[0]["status"] == "BLOCKED"),
             "chi_ra_bang_ai": bool(dung) and all(AI in v["affected_ai_table"].split(",") for v in dung),
             "so_dong_ai_ready": len(ai_df) if ai_df is not None else 0,
             "nhiem_ban_co_gov": nhiem,
@@ -287,8 +315,8 @@ def danh_gia_loi(spark, mt, sach):
 # ---------------------------------------------------------------------------
 
 def _ai_tren_dia(mt):
-    from deltalake import DeltaTable
-    return DeltaTable(os.path.join(mt.ai, AI)).to_pandas()
+    import lake
+    return lake.delta_table(os.path.join(mt.ai, AI)).to_pandas()
 
 
 def danh_gia_loi_pipeline(spark, mt, sach):
@@ -305,10 +333,13 @@ def danh_gia_loi_pipeline(spark, mt, sach):
         pipeline_drift.BAT_KIEM_TRA = False
         try:
             with inject_errors.gay_loi_pipeline(loi):
-                mt.chay(spark, f"đánh giá: lỗi pipeline {loi}, không có bộ phát hiện")
+                _, _, run_kg, _ = mt.chay(spark, f"đánh giá: lỗi pipeline {loi}, không có bộ phát hiện")
         finally:
             pipeline_drift.BAT_KIEM_TRA = True
         nhiem_kg, _ = so_sanh(sach, _ai_tren_dia(mt))
+        # Không có bộ phát hiện lệch: gate3 (mức bộ dữ liệu) có còn chặn được không?
+        gate3_kg = sorted({v["error_type"] for v in get_violations(mt.db, run_id=run_kg)
+                           if v["severity"] == "BREAKING" and v["error_type"] in LOI_GATE3_TAT_CA})
         # Sửa code (tắt lỗi) chạy lại: tầng standardized / AI-ready trở về như lúc sạch
         mt.chay(spark, f"đánh giá: sửa code sau lỗi pipeline {loi}")
         dong.append({
@@ -319,6 +350,7 @@ def danh_gia_loi_pipeline(spark, mt, sach):
             "chi_ra_bang_ai": bool(lech) and all(AI in v["affected_ai_table"].split(",") for v in lech),
             "nhiem_ban_co_bo_phat_hien": nhiem,
             "nhiem_ban_khong_co": nhiem_kg,
+            "gate3_chan_khi_khong_co": ",".join(gate3_kg) or "-",
             "khoi_phuc_sach": so_sanh(sach, _ai_tren_dia(mt))[0] == 0,
             "thoi_gian_giay": round(giay, 1),
         })
@@ -329,6 +361,7 @@ def danh_gia_loi_pipeline(spark, mt, sach):
         "hop_dong_bat_duoc": f"{int(bang['hop_dong_bat_duoc'].sum())}/{len(bang)}",
         "dong_nhiem_ban_co_bo_phat_hien": int(bang["nhiem_ban_co_bo_phat_hien"].sum()),
         "dong_nhiem_ban_khong_co_bo_phat_hien": int(bang["nhiem_ban_khong_co"].sum()),
+        "gate3_chan_khi_khong_co_bo_phat_hien": f"{int((bang['gate3_chan_khi_khong_co'] != '-').sum())}/{len(bang)}",
         "khoi_phuc_sach": bool(bang["khoi_phuc_sach"].all()),
     }
     print("\nTóm tắt:", tom_tat)

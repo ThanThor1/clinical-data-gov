@@ -111,7 +111,7 @@ def test_nguon_khac_dinh_nghia_nhan_thi_canh_bao(db_path):
     assert sources.check_source_semantics(["146"], db_path) == []
     sources.check_source_semantics(["c2012"], db_path)
     theo_bang = {v["affected_table"]: v for v in get_violations(db_path)}
-    assert set(theo_bang) == {"raw_patient_hospital_c2012", "raw_vital_hospital_c2012"}
+    assert set(theo_bang) == {"raw_patient_hospital_c2012", "raw_vital_hospital_c2012", "raw_apache_hospital_c2012"}
     v = theo_bang["raw_patient_hospital_c2012"]
     assert (v["error_type"], v["severity"]) == ("SEMANTIC_MISMATCH", "WARNING")
     # Nhãn ICU chỉ chảy vào bảng cũ; bảng 24h dùng hospitaldischargestatus (đúng định nghĩa) nên không bị ảnh hưởng

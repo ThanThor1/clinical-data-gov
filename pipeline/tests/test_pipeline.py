@@ -356,7 +356,8 @@ def test_nguon_khong_dong_nhat_len_toi_ai_ready(mt, spark, tmp_path):
     assert (ds["source_system"], ds["source_format"]) == ("challenge2012", "eav_long")
     assert get_dataset("raw_patient_hospital_A", mt["db"])["source_system"] == "eicu_demo"
     canh_bao = [v for v in get_violations(mt["db"], run_id=kq["run_id"]) if v["error_type"] == "SEMANTIC_MISMATCH"]
-    assert sorted(v["affected_table"] for v in canh_bao) == ["raw_patient_hospital_c2012", "raw_vital_hospital_c2012"]
+    assert sorted(v["affected_table"] for v in canh_bao) == ["raw_apache_hospital_c2012", "raw_patient_hospital_c2012",
+                                                             "raw_vital_hospital_c2012"]
     assert 77.5 in set(ai_df["weight_kg"]) and int(ai_df["icu_mortality"].sum()) >= len(ky_vong) // 2
 
 
@@ -478,7 +479,7 @@ def test_bang_24h_qua_3_tang_va_dung_cohort(mt, spark):
 
     # Catalog, Delta Lake, provenance: truy ngược về đủ các lô nguồn (cả lô APACHE)
     ds = get_dataset(AI_24H, mt["db"])
-    assert ds["tier"] == "ai_ready" and ds["row_count"] == len(ai) and ds["contract"] == f"{AI_24H} v1.0"
+    assert ds["tier"] == "ai_ready" and ds["row_count"] == len(ai) and ds["contract"] == f"{AI_24H} v1.1"
     assert os.path.isdir(os.path.join(mt["ai"], AI_24H, "_delta_log"))
     phien_ban = pv.get_latest_version(AI_24H, mt["db"])
     lo = pv.source_batches(phien_ban["id"], mt["db"])
@@ -491,3 +492,81 @@ def test_bang_24h_qua_3_tang_va_dung_cohort(mt, spark):
     assert len(read_table("researcher_bob", AI_24H, db_path=mt["db"])) == len(ai)
     with pytest.raises(AccessDenied):
         read_table("guest_charlie", AI_24H, db_path=mt["db"])
+
+
+# ---------------------------------------------------------------------------
+# gate3 - AI readiness: lỗi đúng từng dòng nhưng sai ở mức bộ dữ liệu
+# ---------------------------------------------------------------------------
+
+def test_glucose_sai_don_vi_qua_gate12_nhung_bi_gate3_chan(mt, spark, monkeypatch):
+    from governance import readiness
+
+    # Dữ liệu giả: mỗi đợt chỉ ~8 bệnh nhân có glucose (dữ liệu thật: >= 10)
+    monkeypatch.setattr(readiness, "MIN_BN_LO", 5)
+    _chay(mt, spark)
+    sach = _ai_tren_dia(mt)
+    vien = inject_errors.gay_loi("glucose_mmol", mt["raw"], mt["backup"])
+    lo = f"hospital_{vien}/{inject_errors.get_batch_3_dir(vien, mt['raw']).split('/')[-1]}"
+    moc = max([v["id"] for v in get_violations(mt["db"])], default=0)
+    kq_loi, ai_loi = _chay(mt, spark)
+    assert kq_loi["bi_chan"] == []                                  # gate1 / gate2: giá trị vẫn hợp lệ từng dòng
+    breaking = get_violations(mt["db"], severity="BREAKING", since_id=moc)
+    glucose = [v for v in breaking if v["error_type"] == "DISTRIBUTION_INCONSISTENCY" and lo in v["details"]
+               and "'glucose'" in v["details"]]
+    # Một vi phạm, ghi vào bảng nguồn (standardized_labs), chỉ ra bảng AI bị ảnh hưởng. Bảng 24h: chỉ gate3 bắt được.
+    # Bảng icu: lô giả nhỏ nên glucose_mean < 10 vượt 1% -> gate2 chặn trước
+    assert [v["affected_table"] for v in glucose] == ["standardized_labs"]
+    assert AI_24H in glucose[0]["affected_ai_table"].split(",")
+    assert any(v["affected_table"] == AI for v in breaking)
+    assert ai_loi is None
+    pd.testing.assert_frame_equal(_ai_tren_dia(mt), sach)          # tầng AI-ready giữ phiên bản sạch
+
+    inject_errors.sua_lai(vien, mt["raw"], mt["backup"])
+    kq, ai_df = _chay(mt, spark)
+    assert ai_df is not None and len(ai_df) == 95
+    ids = {v["id"] for v in glucose}
+    assert all(v["status"] == "RESOLVED" for v in get_violations(mt["db"]) if v["id"] in ids)
+
+
+def test_bang_standardized_co_ma_nguoi_nhung_ai_ready_khong_co(mt, spark):
+    from deltalake import DeltaTable
+
+    _chay(mt, spark)
+    std = DeltaTable(os.path.join(mt["std"], "standardized_patients")).to_pandas()
+    assert std["person_id"].notna().all() and std["person_id"].str.startswith("00").all()
+    assert "person_id" not in _ai_tren_dia(mt).columns
+    assert "person_id" not in read_table("analyst_dave", "standardized_patients", db_path=mt["db"]).columns
+
+
+# ---------------------------------------------------------------------------
+# Chạy định kỳ: pipeline/run_pipeline.py
+# ---------------------------------------------------------------------------
+
+def test_chay_dinh_ky_chi_chay_khi_co_viec(mt, spark):
+    from pipeline import run_pipeline
+
+    tham_so = dict(db_path=mt["db"], raw_dir=mt["raw"], std_dir=mt["std"], ai_dir=mt["ai"], spark=spark)
+    kq = run_pipeline.chay(chi_khi_co_moi=True, **tham_so)
+    assert kq["ly_do"] == ["chưa từng chạy"] and kq["trang_thai"] == "SUCCESS"
+    assert kq["ai_ready_icu_mortality"] == 95
+    # standardize + build_ai_ready nằm trong CÙNG một lần chạy
+    assert {v["run_id"] for v in pv.get_dataset_versions(db_path=mt["db"])} == {kq["run_id"]}
+
+    assert run_pipeline.ly_do_can_chay(mt["db"], mt["raw"]) == []
+    assert run_pipeline.chay(chi_khi_co_moi=True, **tham_so) is None          # không có việc -> bỏ qua
+    so_lan = len(pv.get_runs(db_path=mt["db"]))
+
+    inject_errors.gay_loi("thieu_can_nang", mt["raw"], mt["backup"])         # viện gửi lại file đợt 3
+    assert "file raw mới / bị sửa" in run_pipeline.ly_do_can_chay(mt["db"], mt["raw"])[0]
+    kq2 = run_pipeline.chay(chi_khi_co_moi=True, **tham_so)
+    assert kq2["trang_thai"] == "PARTIAL" and len(pv.get_runs(db_path=mt["db"])) == so_lan + 1
+
+
+def test_chay_dinh_ky_khong_chay_chong(mt, spark):
+    from pipeline import run_pipeline
+
+    with run_pipeline.khoa_chay(mt["db"]) as duoc:
+        assert duoc
+        assert run_pipeline.chay(db_path=mt["db"], raw_dir=mt["raw"], std_dir=mt["std"], ai_dir=mt["ai"],
+                                 spark=spark) is None
+    assert pv.get_runs(db_path=mt["db"]) == []

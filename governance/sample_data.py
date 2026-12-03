@@ -112,7 +112,8 @@ def make_vital(vien: str, so_dong_moi_bn: int = 10, seed: int = 0) -> pd.DataFra
     return pd.DataFrame({
         "vitalperiodicid": np.arange(n) + 1,
         "patientunitstayid": ma_bn,
-        "observationoffset": np.arange(n) * 5,
+        # Mỗi bệnh nhân đo 5 phút một lần kể từ lúc vào ICU (như vitalPeriodic của eICU)
+        "observationoffset": np.tile(np.arange(so_dong_moi_bn) * 5, n // so_dong_moi_bn),
         "temperature": np.nan,               # eICU: nhiệt độ hầu như trống
         "sao2": rng.integers(90, 101, n).astype(float),
         "heartrate": rng.normal(85, 12, n).clip(45, 160).round(0),
@@ -228,6 +229,8 @@ def standardize_patients(raw: dict[str, dict[str, pd.DataFrame]], dot: str = "do
             "source_hospital": f"Bệnh viện {vien}",
             "source_batch": f"hospital_{vien}/{dot}",
             "unitdischargestatus": p["unitdischargestatus"],
+            # Mã NGƯỜI (một người có thể nằm ICU nhiều lượt); nguồn không ghi -> trống
+            "person_id": p["uniquepid"].astype("string") if "uniquepid" in p else pd.NA,
         })
         # Nhịp tim trung bình mỗi bệnh nhân (viện B không có vital -> NaN)
         v = bang["vital"]
@@ -256,9 +259,14 @@ def standardize_labs(raw: dict[str, dict[str, pd.DataFrame]], dot: str = "dot_ma
 
 
 def build_ai_ready(std_patients: pd.DataFrame) -> pd.DataFrame:
-    """Tạo ai_ready_icu_mortality: giả danh hóa patient_id (HMAC-SHA256) và tạo nhãn tử vong 0/1."""
+    """Tạo ai_ready_icu_mortality: giả danh hóa patient_id, person_id (HMAC-SHA256) và tạo nhãn tử vong 0/1."""
+    ma_nguoi = std_patients["person_id"] if "person_id" in std_patients else pd.Series(pd.NA, index=std_patients.index)
+    co_ma = ma_nguoi.notna()
+    person_hash = pd.Series(None, index=std_patients.index, dtype="object")
+    person_hash[co_ma] = pseudonymize_series(ma_nguoi[co_ma])
     return pd.DataFrame({
         "patient_hash": pseudonymize_series(std_patients["patient_id"]),
+        "person_hash": person_hash,
         "age": std_patients["age"],
         "gender": std_patients["gender"],
         "weight_kg": std_patients["weight_kg"],

@@ -11,14 +11,12 @@ Nạp dữ liệu vào tầng RAW (giữ nguyên bản gốc như bệnh viện 
 Chạy: python -m pipeline.ingest_raw   (từ gốc repo)
 """
 
-import glob
-import os
-import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import lake
 from catalog_access import register_dataset
 from catalog_access.data_access import to_catalog_path
 from governance.contracts import catalog_metadata
@@ -26,7 +24,7 @@ from governance.sources import source_of_hospital
 from pipeline.split_snapshots import SAVE_DIR as RAW_DIR, danh_sach_vien, split_into_timestamps
 
 # Bản sao lưu của inject_errors chỉ đúng với lần chia đợt hiện tại -> chia lại thì xóa
-BACKUP_DIR = os.path.join(os.path.dirname(RAW_DIR), "_backup_inject")
+BACKUP_DIR = lake.join(lake.dirname(RAW_DIR), "_backup_inject")
 
 # Loại bảng raw -> bộ phận phụ trách ở bệnh viện nguồn
 OWNER_THEO_LOAI = {
@@ -51,7 +49,7 @@ LOAI_TUY_CHON = ("apache",)
 
 def _dem_dong(duong_dan):
     """Số dòng dữ liệu của file CSV (không tính dòng tiêu đề)."""
-    with open(duong_dan, "rb") as f:
+    with lake.open(duong_dan, "rb") as f:
         return max(sum(1 for _ in f) - 1, 0)
 
 
@@ -64,8 +62,8 @@ def register_raw_tables(db_path=None, raw_dir=None):
         nguon = source_of_hospital(vien)
         for loai, bo_phan in OWNER_THEO_LOAI.items():
             ten_bang = f"raw_{loai}_hospital_{vien}"
-            mau_file = os.path.join(raw_dir, f"hospital_{vien}", "*", FILE_THEO_LOAI[loai])
-            cac_file = glob.glob(mau_file)
+            mau_file = lake.join(raw_dir, f"hospital_{vien}", "*", FILE_THEO_LOAI[loai])
+            cac_file = lake.glob(mau_file)
             if not cac_file and loai in LOAI_TUY_CHON:
                 continue
             so_dong = sum(_dem_dong(f) for f in cac_file)
@@ -91,8 +89,8 @@ def register_raw_tables(db_path=None, raw_dir=None):
 
 def main(db_path=None, staging_dir=None, raw_dir=None):
     split_into_timestamps(staging_dir, raw_dir)
-    if raw_dir is None and os.path.isdir(BACKUP_DIR):
-        shutil.rmtree(BACKUP_DIR)
+    if raw_dir is None and lake.isdir(BACKUP_DIR):
+        lake.rmtree(BACKUP_DIR)
     print("\nĐăng ký bảng raw vào catalog:")
     return register_raw_tables(db_path, raw_dir)
 

@@ -37,6 +37,7 @@ from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from catalog_access import register_dataset, require_access
+import lake
 from catalog_access.data_access import to_catalog_path, write_table_spark
 from governance.contracts import catalog_metadata, contract_label, find_contract
 from governance.gates import check_gate
@@ -53,8 +54,8 @@ from pipeline.split_snapshots import danh_sach_vien
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
-RAW_DIR = os.path.join(DATA_DIR, "raw")
-STD_DIR = os.path.join(DATA_DIR, "standardized")
+RAW_DIR = lake.tier_dir("raw")                  # tầng RAW và STANDARDIZED nằm trên MinIO khi có LAKE_URI,
+STD_DIR = lake.tier_dir("standardized")         # không thì trong data/
 
 # Tài khoản dịch vụ của pipeline (vai trò data_engineer trong catalog_access/policies.yaml)
 ACTOR = "pipeline_service"
@@ -107,23 +108,31 @@ def ap_doi_ten_da_duyet(cac_file, db_path=None):
     return ket_qua
 
 
+def _khoa_duong_dan(uri):
+    """Khóa so khớp đường dẫn file: _metadata.file_path của Spark (file:/..., s3a://...) và đường dẫn của code về cùng một dạng."""
+    uri = unquote(uri)
+    if lake.is_remote(uri):
+        return lake.normalize(uri)
+    return os.path.normpath(urlparse(uri).path if "://" in uri or uri.startswith("file:") else uri)
+
+
 def _doc_tieu_de(duong_dan):
-    with open(duong_dan, newline="", encoding="utf-8") as f:
+    with lake.open(duong_dan, "r", newline="", encoding="utf-8") as f:
         return tuple(c.strip() for c in next(csv.reader(f), []))
 
 
 def tim_file_gui(raw_dir=RAW_DIR):
-    """Mọi file gửi lên trong tầng raw: data/raw/hospital_<mã>/<đợt>/<loại>.csv"""
-    # Đường dẫn tuyệt đối, đã giải symlink một lần cho cả thư mục: Spark trả về đúng chuỗi này trong
-    # _metadata.file_path nên so khớp được mà không phải xử lý từng file
-    raw_dir = os.path.realpath(raw_dir)
+    """Mọi file gửi lên trong tầng raw: <raw>/hospital_<mã>/<đợt>/<loại>.csv (raw nằm trên MinIO hoặc đĩa local)"""
+    # Đường dẫn local: tuyệt đối, đã giải symlink một lần cho cả thư mục: Spark trả về đúng chuỗi này trong
+    # _metadata.file_path nên so khớp được mà không phải xử lý từng file. Đường dẫn s3:// giữ nguyên.
+    raw_dir = lake.normalize(raw_dir) if lake.is_remote(raw_dir) else os.path.realpath(raw_dir)
     cac_file = []
     for vien in danh_sach_vien(raw_dir):
-        thu_muc_vien = os.path.join(raw_dir, f"hospital_{vien}")
-        for dot in sorted(os.listdir(thu_muc_vien)):
+        thu_muc_vien = lake.join(raw_dir, f"hospital_{vien}")
+        for dot in sorted(lake.listdir(thu_muc_vien)):
             for loai, ten_file in FILE_THEO_LOAI.items():
-                duong_dan = os.path.join(thu_muc_vien, dot, ten_file)
-                if os.path.isfile(duong_dan):
+                duong_dan = lake.join(thu_muc_vien, dot, ten_file)
+                if lake.isfile(duong_dan):
                     cac_file.append(FileGui(vien, dot, loai, duong_dan, _doc_tieu_de(duong_dan),
                                             file_checksum(duong_dan)))
     return cac_file
@@ -145,7 +154,7 @@ def doc_csv_spark(spark, cac_file):
     ket_qua = None
     for (tieu_de, doi_ten), cac_duong_dan in theo_tieu_de.items():
         schema = T.StructType([T.StructField(c, T.StringType()) for c in tieu_de])
-        phan = (spark.read.option("header", True).schema(schema).csv(cac_duong_dan)
+        phan = (spark.read.option("header", True).schema(schema).csv([lake.spark_uri(d) for d in cac_duong_dan])
                 .withColumnsRenamed({cu: moi for cu, moi, _ in doi_ten})
                 .withColumn("_file", F.col("_metadata.file_path")))
         ket_qua = phan if ket_qua is None else ket_qua.unionByName(phan, allowMissingColumns=True)
@@ -171,11 +180,11 @@ def lap_ho_so(spark, cac_file, hop_dong, db_path=None):
         theo_duong_dan = {}
         if tieu_de:
             theo_uri = profile_spark(doc_csv_spark(spark, nhom), hop_dong, nhom="_file", suy_kieu_tu_chuoi=True)
-            theo_duong_dan = {os.path.normpath(unquote(urlparse(u).path)): h for u, h in theo_uri.items()}
+            theo_duong_dan = {_khoa_duong_dan(u): h for u, h in theo_uri.items()}
         doi = {cu: moi for cu, moi, _ in doi_ten}
         for f in nhom:
             # File chỉ có dòng tiêu đề (0 dòng dữ liệu) không xuất hiện trong kết quả groupBy
-            ket_qua[f.duong_dan] = (theo_duong_dan.get(f.duong_dan)
+            ket_qua[f.duong_dan] = (theo_duong_dan.get(_khoa_duong_dan(f.duong_dan))
                                     or empty_profile([doi.get(c, c) for c in tieu_de], hop_dong))
             if not doi_ten:
                 moi_tinh[f.checksum] = ket_qua[f.duong_dan]
@@ -199,7 +208,7 @@ def kiem_tra_lo(f, ho_so, db_path=None):
 
 def ghi_lo_bo_qua(f, db_path=None):
     """Bảng patient của đợt bị chặn -> lab / vital cùng đợt không được xử lý, vẫn ghi lại là SKIPPED."""
-    with open(f.duong_dan, "rb") as tep:
+    with lake.open(f.duong_dan, "rb") as tep:
         so_dong = max(sum(1 for _ in tep) - 1, 0)
     return record_batch(f.bang, f"Bệnh viện {f.vien}", f.nhan_lo, f.duong_dan, so_dong, "SKIPPED",
                         contract=contract_label(find_contract(f.bang)), db_path=db_path, checksum=f.checksum)
@@ -258,6 +267,8 @@ def chuan_hoa_benh_nhan(p, hop_dong_raw, hop_dong_std=None):
         _lam_sach(_cot(p, "admissionheight").try_cast("double"), luat_std["height_cm"]).alias("height_cm"),
         _cot(p, "unitdischargeoffset").try_cast("int").alias("icu_los_min"),
         F.trim(_cot(p, "hospitaldischargestatus")).alias("hospitaldischargestatus"),
+        # Mã NGƯỜI (một người nằm ICU nhiều lượt): gate3 kiểm tra, không đưa lên tầng AI-ready
+        F.trim(_cot(p, "uniquepid").cast("string")).alias("person_id"),
     )
 
 
@@ -369,7 +380,7 @@ def check_both_gates(table_name, ho_so, db_path=None, inputs=None):
 
 def _ghi_bang_standardized(spark, table_name, sdf, ho_so, dau_vao, std_dir, db_path):
     """Ghi bảng Delta (qua write_table_spark), ghi phiên bản provenance, đăng ký catalog. Trả về id phiên bản."""
-    duong_dan = os.path.join(std_dir, table_name)
+    duong_dan = lake.join(std_dir, table_name)
     so_dong = ho_so["so_dong"]
     write_table_spark(spark, ACTOR, table_name, sdf, path=duong_dan, db_path=db_path,
                       so_file=max(1, math.ceil(so_dong / SO_DONG_MOI_FILE)))
@@ -379,9 +390,143 @@ def _ghi_bang_standardized(spark, table_name, sdf, ho_so, dau_vao, std_dir, db_p
     return ma_phien_ban
 
 
-def _chuan_hoa(spark, db_path, raw_dir, std_dir):
+def _chuan_bi_metadata(cac_file, cac_vien, db_path):
+    """
+    Ghi lineage đầy đủ (tham số gốc của nguồn khác chuẩn -> raw -> standardized -> ai_ready) TRƯỚC mọi check_gate, để
+    khi có vi phạm, violation_engine tìm được bảng AI-ready bị ảnh hưởng; cảnh báo nguồn định nghĩa cột khác hợp đồng;
+    kiểm tra (và ghi audit) quyền đọc một lần cho mỗi bảng raw.
+    """
+    record_sample_lineage(db_path, cac_vien)
+    record_source_lineage(cac_vien, db_path)
+    for a in get_schema_approvals(db_path=db_path):
+        record_rename_lineage(a["table_name"], a["source_column"], a["target_column"], f"đổi tên đã duyệt #{a['id']}",
+                              db_path)
+    check_source_semantics(cac_vien, db_path)
+    for bang in sorted({f.bang for f in cac_file}):
+        require_access(ACTOR, bang, "read", db_path=db_path)
+
+
+def _lap_ho_so_moi_loai(spark, cac_file, hop_dong, db_path):
+    """Một job Spark cho mỗi loại dữ liệu: hồ sơ chất lượng của mọi lô. Trả về (hồ sơ theo đường dẫn, số file tính mới)."""
+    ho_so, so_moi = {}, 0
+    for loai in FILE_THEO_LOAI:
+        theo_loai, moi = lap_ho_so(spark, [f for f in cac_file if f.loai == loai], hop_dong[loai], db_path)
+        ho_so.update(theo_loai)
+        so_moi += moi
+    print(f"Hồ sơ chất lượng: {so_moi} file tính mới bằng Spark, {len(cac_file) - so_moi} file không đổi dùng lại hồ sơ cũ")
+    return ho_so, so_moi
+
+
+def _kiem_tra_mot_dot(lo, vien, dot, ho_so, db_path, ket_qua, trang_thai):
+    """
+    gate1 + gate2 cho các lô của một đợt gửi. Bảng patient bị chặn -> các bảng khác cùng đợt SKIPPED.
+    Trả về [(file, mã lô)] được nhận và đợt có đạt trọn vẹn không.
+    """
+    f_p = lo.get("patient")
+    dat_p, ma = kiem_tra_lo(f_p, ho_so[f_p.duong_dan], db_path) if f_p is not None else (False, None)
+    if f_p is not None:
+        trang_thai[("patient", "ACCEPTED" if dat_p else "BLOCKED")] += 1
+    if not dat_p:
+        ket_qua["bi_chan"].append(f"raw_patient_hospital_{vien} / {dot}")
+        for loai in ("vital", "lab", *LOAI_TUY_CHON):
+            if loai in lo:
+                ghi_lo_bo_qua(lo[loai], db_path)
+                trang_thai[(loai, "SKIPPED")] += 1
+        return [], False
+
+    nhan, dot_dat = [(f_p, ma)], True
+    for loai in ("vital", "lab", *LOAI_TUY_CHON):
+        f = lo.get(loai)
+        if f is None:
+            if loai not in LOAI_TUY_CHON:              # bảng không bắt buộc: đợt không gửi vẫn được nhận
+                dot_dat = False
+                ket_qua["bi_chan"].append(f"raw_{loai}_hospital_{vien} / {dot} (thiếu file)")
+            continue
+        dat, ma = kiem_tra_lo(f, ho_so[f.duong_dan], db_path)
+        trang_thai[(loai, "ACCEPTED" if dat else "BLOCKED")] += 1
+        if dat:
+            nhan.append((f, ma))
+        else:
+            dot_dat = False
+            ket_qua["bi_chan"].append(f"{f.bang} / {dot}")
+    return nhan, dot_dat
+
+
+def _kiem_tra_cac_lo(cac_file, cac_vien, ho_so, db_path, ket_qua):
+    """
+    Cổng kiểm tra từng lô, theo thứ tự đợt gửi của từng viện (schema registry so với đợt trước).
+    Trả về (file đã nhận theo loại, mã lô đã nhận theo loại).
+    """
+    theo_lo = defaultdict(dict)
+    for f in cac_file:
+        theo_lo[(f.vien, f.dot)][f.loai] = f
+    chap_nhan = {loai: [] for loai in FILE_THEO_LOAI}
+    ma_lo = {loai: [] for loai in FILE_THEO_LOAI}
+    trang_thai = Counter()
+    for vien in cac_vien:
+        for dot in sorted(d for v, d in theo_lo if v == vien):
+            ket_qua["so_dot"] += 1
+            with batch_context(f"hospital_{vien}/{dot}"):
+                nhan, dot_dat = _kiem_tra_mot_dot(theo_lo[(vien, dot)], vien, dot, ho_so, db_path, ket_qua, trang_thai)
+            for f, ma in nhan:
+                chap_nhan[f.loai].append(f)
+                ma_lo[f.loai].append(ma)
+            ket_qua["so_dot_dat"] += int(dot_dat)
+    ket_qua["trang_thai_lo"] = {f"{loai}:{tt}": so for (loai, tt), so in sorted(trang_thai.items())}
+    print("Kết quả cổng kiểm tra theo lô:", ", ".join(f"{k} {v}" for k, v in ket_qua["trang_thai_lo"].items()))
+    return chap_nhan, ma_lo
+
+
+def _dung_bang_standardized(spark, chap_nhan, hop_dong):
+    """
+    Chuẩn hóa bằng Spark, chỉ trên các lô đã qua cổng. Trả về (bệnh nhân, sinh hiệu | None, xét nghiệm | None,
+    vital raw | None); các bảng đã cache vì mỗi bảng được dùng 2 lần (lập hồ sơ cho cổng, rồi ghi Delta).
+    """
     from pyspark.sql import functions as F
 
+    benh_nhan = chuan_hoa_benh_nhan(doc_csv_spark(spark, chap_nhan["patient"]), hop_dong["patient"])
+    vital_raw = doc_csv_spark(spark, chap_nhan["vital"]) if chap_nhan["vital"] else None
+    sinh_hieu = chuan_hoa_sinh_hieu(vital_raw, hop_dong["vital"]).cache() if vital_raw is not None else None
+    if sinh_hieu is not None:
+        # Cùng luật làm sạch nhịp tim với nhip_tim_trung_binh (hợp đồng raw_vital), không phải đọc lại CSV
+        benh_nhan = benh_nhan.join(sinh_hieu.groupBy("patient_id").agg(F.avg("heartrate").alias("heartrate_mean")),
+                                   "patient_id", "left")
+    else:
+        benh_nhan = benh_nhan.withColumn("heartrate_mean", F.lit(None).cast("double"))
+    apache = [f for f in chap_nhan["apache"] if f.tieu_de]          # GCS từ bảng APACHE (không bắt buộc)
+    if apache:
+        benh_nhan = benh_nhan.join(gcs_theo_benh_nhan(doc_csv_spark(spark, apache)), "patient_id", "left")
+    else:
+        benh_nhan = benh_nhan.withColumn("gcs", F.lit(None).cast("int"))
+    xet_nghiem = chuan_hoa_xet_nghiem(doc_csv_spark(spark, chap_nhan["lab"])).cache() if chap_nhan["lab"] else None
+    return benh_nhan.cache(), sinh_hieu, xet_nghiem, vital_raw
+
+
+def _kiem_tra_va_ghi(spark, bang, ma_lo, std_dir, db_path):
+    """
+    gate1 + gate2 cho từng bảng standardized, rồi ghi Delta + provenance + catalog các bảng qua cổng.
+    `bang`: {tên bảng: DataFrame | None}. Bệnh nhân bị chặn -> không ghi gì. Trả về {tên bảng: (id phiên bản, hồ sơ)}.
+    """
+    dau_vao = {"standardized_patients": ma_lo["patient"] + ma_lo["vital"] + ma_lo["apache"],
+               "standardized_labs": ma_lo["lab"], "standardized_vitals": ma_lo["vital"]}
+    qua_cong = {}
+    for ten, df in bang.items():
+        if df is None:
+            continue
+        ho_so = profile_spark(df, find_contract(ten))
+        if check_both_gates(ten, ho_so, db_path, [("batch", m) for m in dau_vao[ten]]):
+            qua_cong[ten] = ho_so
+        else:
+            print(f"{ten.upper()} BỊ CHẶN, không ghi bảng.")
+            if ten == "standardized_patients":
+                return {}
+    return {ten: (_ghi_bang_standardized(spark, ten, bang[ten], ho_so, [("batch", m) for m in dau_vao[ten]],
+                                         std_dir, db_path), ho_so)
+            for ten, ho_so in qua_cong.items()}
+
+
+def _chuan_hoa(spark, db_path, raw_dir, std_dir):
+    """raw -> standardized: metadata, hồ sơ chất lượng, cổng từng lô, chuẩn hóa, cổng từng bảng, ghi Delta."""
     ket_qua = {"so_dot": 0, "so_dot_dat": 0, "bi_chan": [], "so_dong": None, "phien_ban": {},
                "trang_thai_lo": {}, "lam_sach": {}, "ho_so_moi_tinh": 0}
     cac_file = ap_doi_ten_da_duyet(tim_file_gui(raw_dir), db_path)
@@ -392,78 +537,10 @@ def _chuan_hoa(spark, db_path, raw_dir, std_dir):
     print(f"Tầng raw: {len(cac_vien)} bệnh viện, {len(cac_file)} file gửi lên"
           + "".join(f"; {f.nhan_lo} {f.loai}: {f.mo_ta_doi_ten}" for f in cac_file if f.doi_ten))
 
-    # Ghi lineage đầy đủ (tham số gốc của nguồn khác chuẩn) -> raw (mọi viện) -> standardized -> ai_ready
-    # TRƯỚC mọi check_gate, để khi có vi phạm, violation_engine tìm được bảng AI-ready bị ảnh hưởng.
-    record_sample_lineage(db_path, cac_vien)
-    record_source_lineage(cac_vien, db_path)
-    for a in get_schema_approvals(db_path=db_path):
-        record_rename_lineage(a["table_name"], a["source_column"], a["target_column"], f"đổi tên đã duyệt #{a['id']}",
-                              db_path)
-    # Nguồn định nghĩa cột khác hợp đồng (ví dụ nhãn tử vong) -> cảnh báo, không chặn
-    check_source_semantics(cac_vien, db_path)
-
-    # Quyền đọc: kiểm tra (và ghi audit) một lần cho mỗi bảng raw
-    for bang in sorted({f.bang for f in cac_file}):
-        require_access(ACTOR, bang, "read", db_path=db_path)
-
-    # 1 job Spark cho mỗi loại dữ liệu: hồ sơ chất lượng của mọi lô cùng lúc
+    _chuan_bi_metadata(cac_file, cac_vien, db_path)
     hop_dong = {loai: find_contract(f"raw_{loai}_hospital_x") for loai in FILE_THEO_LOAI}
-    ho_so = {}
-    for loai in FILE_THEO_LOAI:
-        theo_loai, so_moi = lap_ho_so(spark, [f for f in cac_file if f.loai == loai], hop_dong[loai], db_path)
-        ho_so.update(theo_loai)
-        ket_qua["ho_so_moi_tinh"] += so_moi
-    print(f"Hồ sơ chất lượng: {ket_qua['ho_so_moi_tinh']} file tính mới bằng Spark, "
-          f"{len(cac_file) - ket_qua['ho_so_moi_tinh']} file không đổi dùng lại hồ sơ cũ")
-
-    # Cổng kiểm tra từng lô, theo thứ tự đợt gửi của từng viện (schema registry so với đợt trước)
-    theo_lo = defaultdict(dict)
-    for f in cac_file:
-        theo_lo[(f.vien, f.dot)][f.loai] = f
-    chap_nhan = {loai: [] for loai in FILE_THEO_LOAI}
-    ma_lo = {loai: [] for loai in FILE_THEO_LOAI}
-    trang_thai = Counter()
-    for vien in cac_vien:
-        for dot in sorted(d for v, d in theo_lo if v == vien):
-            lo = theo_lo[(vien, dot)]
-            ket_qua["so_dot"] += 1
-            with batch_context(f"hospital_{vien}/{dot}"):
-                f_p = lo.get("patient")
-                dat_p = False
-                if f_p is not None:
-                    dat_p, ma = kiem_tra_lo(f_p, ho_so[f_p.duong_dan], db_path)
-                    trang_thai[("patient", "ACCEPTED" if dat_p else "BLOCKED")] += 1
-                if not dat_p:
-                    ket_qua["bi_chan"].append(f"raw_patient_hospital_{vien} / {dot}")
-                    for loai in ("vital", "lab", *LOAI_TUY_CHON):
-                        if loai in lo:
-                            ghi_lo_bo_qua(lo[loai], db_path)
-                            trang_thai[(loai, "SKIPPED")] += 1
-                    continue
-                chap_nhan["patient"].append(f_p)
-                ma_lo["patient"].append(ma)
-
-                dot_dat = True
-                for loai in ("vital", "lab", *LOAI_TUY_CHON):
-                    f = lo.get(loai)
-                    if f is None and loai in LOAI_TUY_CHON:
-                        continue                         # bảng không bắt buộc: đợt không gửi vẫn được nhận
-                    if f is None:
-                        dot_dat = False
-                        ket_qua["bi_chan"].append(f"raw_{loai}_hospital_{vien} / {dot} (thiếu file)")
-                        continue
-                    dat, ma = kiem_tra_lo(f, ho_so[f.duong_dan], db_path)
-                    trang_thai[(loai, "ACCEPTED" if dat else "BLOCKED")] += 1
-                    if dat:
-                        chap_nhan[loai].append(f)
-                        ma_lo[loai].append(ma)
-                    else:
-                        dot_dat = False
-                        ket_qua["bi_chan"].append(f"{f.bang} / {dot}")
-            ket_qua["so_dot_dat"] += int(dot_dat)
-
-    ket_qua["trang_thai_lo"] = {f"{loai}:{tt}": so for (loai, tt), so in sorted(trang_thai.items())}
-    print("Kết quả cổng kiểm tra theo lô:", ", ".join(f"{k} {v}" for k, v in ket_qua["trang_thai_lo"].items()))
+    ho_so, ket_qua["ho_so_moi_tinh"] = _lap_ho_so_moi_loai(spark, cac_file, hop_dong, db_path)
+    chap_nhan, ma_lo = _kiem_tra_cac_lo(cac_file, cac_vien, ho_so, db_path, ket_qua)
     if not chap_nhan["patient"]:
         print("Không có lô patient nào qua cổng!")
         return ket_qua
@@ -474,63 +551,25 @@ def _chuan_hoa(spark, db_path, raw_dir, std_dir):
             ho_so[f.duong_dan]["cot"].get(cot_raw, {}).get("vi_pham", {}).get("plausibility.range", [0])[0]
             for f in chap_nhan[loai])
 
-    # Chuẩn hóa bằng Spark, chỉ trên các lô đã qua cổng
-    benh_nhan = chuan_hoa_benh_nhan(doc_csv_spark(spark, chap_nhan["patient"]), hop_dong["patient"])
-    vital_raw = doc_csv_spark(spark, chap_nhan["vital"]) if chap_nhan["vital"] else None
-    # Sinh hiệu dạng dài, giữ trong bộ nhớ: dùng cho heartrate_mean, hồ sơ cho cổng, rồi ghi Delta
-    sinh_hieu = chuan_hoa_sinh_hieu(vital_raw, hop_dong["vital"]).cache() if vital_raw is not None else None
-    if sinh_hieu is not None:
-        # Cùng luật làm sạch nhịp tim với nhip_tim_trung_binh (hợp đồng raw_vital), không phải đọc lại CSV
-        benh_nhan = benh_nhan.join(sinh_hieu.groupBy("patient_id").agg(F.avg("heartrate").alias("heartrate_mean")),
-                                   "patient_id", "left")
-    else:
-        benh_nhan = benh_nhan.withColumn("heartrate_mean", F.lit(None).cast("double"))
-    # GCS từ bảng APACHE (không bắt buộc): chỉ các lô APACHE đã qua cổng
-    apache = [f for f in chap_nhan["apache"] if f.tieu_de]
-    if apache:
-        benh_nhan = benh_nhan.join(gcs_theo_benh_nhan(doc_csv_spark(spark, apache)), "patient_id", "left")
-    else:
-        benh_nhan = benh_nhan.withColumn("gcs", F.lit(None).cast("int"))
-    # Giữ trong bộ nhớ: mỗi bảng được dùng 2 lần (lập hồ sơ cho cổng, rồi ghi Delta)
-    benh_nhan = benh_nhan.cache()
-    xet_nghiem = chuan_hoa_xet_nghiem(doc_csv_spark(spark, chap_nhan["lab"])).cache() if chap_nhan["lab"] else None
+    benh_nhan, sinh_hieu, xet_nghiem, vital_raw = _dung_bang_standardized(spark, chap_nhan, hop_dong)
     try:
-        # Tầng standardized cũng phải qua cả gate1 (schema) và gate2 (chất lượng)
-        dau_vao_p = [("batch", m) for m in ma_lo["patient"] + ma_lo["vital"] + ma_lo["apache"]]
-        dau_vao_l = [("batch", m) for m in ma_lo["lab"]]
-        dau_vao_v = [("batch", m) for m in ma_lo["vital"]]
-        ho_so_p = profile_spark(benh_nhan, find_contract("standardized_patients"))
-        if not check_both_gates("standardized_patients", ho_so_p, db_path, dau_vao_p):
-            print("STANDARDIZED_PATIENTS BỊ CHẶN, không ghi bảng.")
-            return ket_qua
-        ho_so_l = profile_spark(xet_nghiem, find_contract("standardized_labs")) if xet_nghiem is not None else None
-        if ho_so_l is not None and not check_both_gates("standardized_labs", ho_so_l, db_path, dau_vao_l):
-            print("STANDARDIZED_LABS BỊ CHẶN, không ghi bảng.")
-            ho_so_l = None
-        ho_so_v = profile_spark(sinh_hieu, find_contract("standardized_vitals")) if sinh_hieu is not None else None
-        if ho_so_v is not None and not check_both_gates("standardized_vitals", ho_so_v, db_path, dau_vao_v):
-            print("STANDARDIZED_VITALS BỊ CHẶN, không ghi bảng.")
-            ho_so_v = None
-
-        # Ghi bảng Delta, ghi provenance và đăng ký catalog (chỉ bảng đã qua cổng)
-        ket_qua["phien_ban"]["standardized_patients"] = _ghi_bang_standardized(
-            spark, "standardized_patients", benh_nhan, ho_so_p, dau_vao_p, std_dir, db_path)
-        if ho_so_l is not None:
-            ket_qua["phien_ban"]["standardized_labs"] = _ghi_bang_standardized(
-                spark, "standardized_labs", xet_nghiem, ho_so_l, dau_vao_l, std_dir, db_path)
-        if ho_so_v is not None:
-            ket_qua["phien_ban"]["standardized_vitals"] = _ghi_bang_standardized(
-                spark, "standardized_vitals", sinh_hieu, ho_so_v, dau_vao_v, std_dir, db_path)
+        da_ghi = _kiem_tra_va_ghi(spark, {"standardized_patients": benh_nhan, "standardized_labs": xet_nghiem,
+                                          "standardized_vitals": sinh_hieu}, ma_lo, std_dir, db_path)
+        if "standardized_vitals" in da_ghi:
             ket_qua["lam_sach"].update(dem_lam_sach_sinh_hieu(vital_raw, sinh_hieu))
     finally:
         for bang in (benh_nhan, xet_nghiem, sinh_hieu):
             if bang is not None:
                 bang.unpersist()
+    if not da_ghi:
+        return ket_qua
 
-    ket_qua["so_dong"] = ho_so_p["so_dong"]
-    print(f"Đã lưu standardized (Delta Lake): {ho_so_p['so_dong']} bệnh nhân"
-          + (f", {ho_so_l['so_dong']} dòng xét nghiệm" if ho_so_l else "")
-          + (f", {ho_so_v['so_dong']} dòng sinh hiệu" if ho_so_v else "")
+    ket_qua["phien_ban"] = {ten: ma for ten, (ma, _) in da_ghi.items()}
+    so_dong = {ten: ho_so["so_dong"] for ten, (_, ho_so) in da_ghi.items()}
+    ket_qua["so_dong"] = so_dong["standardized_patients"]
+    print(f"Đã lưu standardized (Delta Lake): {ket_qua['so_dong']} bệnh nhân"
+          + (f", {so_dong['standardized_labs']} dòng xét nghiệm" if "standardized_labs" in so_dong else "")
+          + (f", {so_dong['standardized_vitals']} dòng sinh hiệu" if "standardized_vitals" in so_dong else "")
           + f"; làm sạch giá trị ngoài khoảng hợp lý: {ket_qua['lam_sach']}")
     return ket_qua
 
@@ -543,7 +582,7 @@ def main(db_path=None, raw_dir=RAW_DIR, std_dir=STD_DIR, spark=None):
     loại:kết quả), lam_sach (số ô bị để trống vì ngoài khoảng hợp lý), ho_so_moi_tinh (số file phải
     tính hồ sơ bằng Spark, các file còn lại không đổi so với lần trước), run_id.
     """
-    os.makedirs(std_dir, exist_ok=True)
+    lake.makedirs(std_dir)
     spark = spark or get_spark()
     with pipeline_run(ACTOR, "chuẩn hóa raw -> standardized", db_path) as run_id:
         ket_qua = _chuan_hoa(spark, db_path, raw_dir, std_dir)

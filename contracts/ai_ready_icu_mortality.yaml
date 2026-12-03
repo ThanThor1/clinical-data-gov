@@ -4,13 +4,14 @@
 # tier: ai_ready -> gate1 áp thêm luật quyền riêng tư (governance/privacy.py): có cột định danh
 # hoặc có cột không khai báo ở đây đều bị chặn.
 # v1.1: patient_hash là HMAC-SHA256 (pattern 64 ký tự hex), thêm 2 đặc trưng xét nghiệm.
+# v1.2: thêm person_hash (mã người giả danh) để chia train / test theo người.
 
 name: ai_ready_icu_mortality
 description: Dữ liệu sạch, đã giả danh hóa, dùng huấn luyện mô hình dự đoán tử vong ICU
 applies_to:
   - ai_ready_icu_mortality
 owner: Nhóm nghiên cứu AI
-version: "1.1"
+version: "1.2"
 tier: ai_ready
 
 columns:
@@ -23,6 +24,16 @@ columns:
     pattern: "^[0-9a-f]{64}$"
     sensitive: false
     description: Mã giả danh của bệnh nhân (HMAC-SHA256, không dò ngược được nếu không có khóa)
+
+  # Mã giả danh của NGƯỜI (HMAC-SHA256 của person_id = uniquepid): một người có thể nằm ICU nhiều lượt.
+  # Dùng để chia train / test theo người (gate3: MULTIPLE_STAYS). Nguồn không có mã người -> trống.
+  person_hash:
+    type: string
+    required: true
+    nullable: true
+    pattern: "^[0-9a-f]{64}$"
+    sensitive: false
+    description: Mã giả danh của người bệnh (HMAC-SHA256 của mã người); trống nếu nguồn không ghi mã người
 
   age:
     type: int
@@ -93,3 +104,21 @@ columns:
     max: 1
     sensitive: false
     description: Nhãn dự đoán - 1 nếu tử vong trong ICU, 0 nếu sống
+
+# gate3 - AI READINESS (governance/readiness.py), xem giải thích ở contracts/ai_ready_mortality_24h.yaml
+readiness:
+  intended_use: >-
+    Bài toán mẫu: dự đoán tử vong lúc ra ICU từ vài đặc trưng cơ bản. Chỉ dùng cho nghiên cứu / minh họa.
+  label: icu_mortality
+  label_definition: 1 nếu unitdischargestatus = Expired, còn lại 0 (kể cả không ghi trạng thái)
+  label_source_column: unitdischargestatus
+  label_missing: zero                # bệnh nhân không có trạng thái ra ICU bị gán nhãn 0 -> gate3 cảnh báo
+  label_pct: [3, 25]                 # eICU ~5% tử vong ICU, Challenge 2012 13,85% (nhãn bệnh viện)
+  quasi_identifiers: [age, gender]
+  k_min: 5
+  consistency:
+    standardized_patients: [age, weight_kg, heartrate_mean]
+    standardized_labs: [creatinine, glucose]
+  limitations:
+    - Nhãn của Challenge 2012 là tử vong trong BỆNH VIỆN, không phải lúc ra ICU (SEMANTIC_MISMATCH)
+    - Bệnh nhân không có trạng thái ra ICU bị gán nhãn 0

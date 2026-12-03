@@ -73,6 +73,8 @@ def record_sample_lineage(db_path: Optional[str] = None, cac_vien: Optional[Iter
                        "ép số thực; ngoài khoảng hợp lý của hợp đồng -> để trống", db_path)
         record_lineage(bn, "standardized_patients", {"unitdischargestatus": "unitdischargestatus"},
                        "direct", db_path)
+        record_lineage(bn, "standardized_patients", {"uniquepid": "person_id"},
+                       "mã người, chỉ dùng cho kiểm tra AI-ready (gate3), không lên tầng AI-ready", db_path)
 
         lab = f"raw_lab_hospital_{vien}"
         record_lineage(lab, "standardized_labs",
@@ -93,6 +95,8 @@ def record_sample_lineage(db_path: Optional[str] = None, cac_vien: Optional[Iter
     ai = "ai_ready_icu_mortality"
     record_lineage("standardized_patients", ai, {"patient_id": "patient_hash"},
                    "giả danh hóa HMAC-SHA256 (khóa bí mật)", db_path)
+    record_lineage("standardized_patients", ai, {"person_id": "person_hash"},
+                   "giả danh hóa HMAC-SHA256 mã người (khóa bí mật)", db_path)
     record_lineage("standardized_patients", ai,
                    {"age": "age", "gender": "gender", "weight_kg": "weight_kg",
                     "heartrate_mean": "heartrate_mean"}, "chọn biến đầu vào AI", db_path)
@@ -151,6 +155,7 @@ def record_mortality_24h_lineage(db_path: Optional[str] = None, cac_vien: Option
     ai = "ai_ready_mortality_24h"
     p = "standardized_patients"
     record_lineage(p, ai, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256 (khóa bí mật)", db_path)
+    record_lineage(p, ai, {"person_id": "person_hash"}, "giả danh hóa HMAC-SHA256 mã người (khóa bí mật)", db_path)
     record_lineage(p, ai, {"source_hospital": "source_system"}, "tra hệ thống nguồn trong sources/*.yaml", db_path)
     record_lineage(p, ai, {"age": "age"}, "cohort: tuổi >= 18", db_path)
     record_lineage(p, ai, {"icu_los_min": "mortality"}, "cohort: nằm ICU >= 240 phút (trống: nguồn không ghi)",

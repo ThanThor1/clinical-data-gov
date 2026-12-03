@@ -135,3 +135,63 @@ def test_vi_pham_muc_bang_resolved_khi_co_phien_ban_moi(tmp_path, db_path):
         pv.record_dataset_version("standardized_patients", "standardized", str(tep), 1, [], db_path=db_path)
     assert get_violations(db_path)[0]["status"] == "RESOLVED"
     assert summarize(db_path, in_ra=False)["theo_trang_thai"] == {"RESOLVED": 1}
+
+
+# ---------------------------------------------------------------------------
+# Chấp nhận rủi ro cho cảnh báo
+# ---------------------------------------------------------------------------
+
+def _canh_bao(tmp_path, db_path, ten, key="age@hospital_146/dot_1", muc="WARNING"):
+    """Một lần chạy giả ghi một vi phạm của gate3 (mức bảng) với khóa `key`."""
+    from governance import provenance as pv
+
+    with pv.pipeline_run("pipeline_service", ten, db_path):
+        return report_violation("DISTRIBUTION_INCONSISTENCY", muc, AI, f"lệch phân phối ({ten})", blocked=muc != "WARNING",
+                                db_path=db_path, in_ra=False, key=key)
+
+
+def test_chap_nhan_rui_ro_dong_canh_bao_va_lan_lap_lai(tmp_path, db_path):
+    from governance.violation_engine import acknowledge_violations, get_acknowledgements
+
+    v1 = _canh_bao(tmp_path, db_path, "lan_1")
+    kq = acknowledge_violations("engineer_alice", [v1["id"]], "quần thể trẻ thật của viện này", db_path)
+    assert kq == {"chap_nhan": 1, "bo_qua": []}
+    assert get_violations(db_path)[0]["status"] == "ACKNOWLEDGED"
+    dong = get_audit_logs(db_path=db_path)[0]
+    assert (dong["ai"], dong["lam_gi"], dong["ket_qua"]) == (
+        "engineer_alice", "acknowledge_violation:DISTRIBUTION_INCONSISTENCY", "SUCCESS")
+
+    # Lần chạy sau gặp lại ĐÚNG vấn đề đó (nội dung số liệu có thể khác) -> tự đóng, bản cũ SUPERSEDED
+    v2 = _canh_bao(tmp_path, db_path, "lan_2")
+    assert v2["status"] == "ACKNOWLEDGED"
+    assert {v["id"]: v["status"] for v in get_violations(db_path)} == {v2["id"]: "ACKNOWLEDGED",
+                                                                     v1["id"]: "SUPERSEDED"}
+    # Vấn đề KHÁC cùng bảng / cùng loại lỗi (khóa khác) -> vẫn mở
+    assert _canh_bao(tmp_path, db_path, "lan_3", key="glucose@hospital_123/dot_3")["status"] == "OPEN"
+    assert get_acknowledgements(db_path)[0]["so_lan_ghi_nhan"] == 2
+
+
+def test_khong_chap_nhan_loi_chan_va_can_quyen_ghi(tmp_path, db_path):
+    from governance.violation_engine import acknowledge_violations
+
+    loi = _canh_bao(tmp_path, db_path, "lan_1", muc="BREAKING")
+    kq = acknowledge_violations("engineer_alice", [loi["id"]], "thử", db_path)
+    assert kq["chap_nhan"] == 0 and "phải được sửa" in kq["bo_qua"][0][1]
+    assert get_violations(db_path)[0]["status"] == "OPEN"
+
+    cb = _canh_bao(tmp_path, db_path, "lan_2", key="khac")
+    with pytest.raises(PermissionError):
+        acknowledge_violations("analyst_dave", [cb["id"]], "không có quyền", db_path)
+    assert get_audit_logs(db_path=db_path)[0]["ket_qua"] == "DENIED"
+    with pytest.raises(ValueError):
+        acknowledge_violations("engineer_alice", [cb["id"]], "  ", db_path)       # bắt buộc ghi lý do
+
+
+def test_bo_chap_nhan_thi_canh_bao_mo_lai(tmp_path, db_path):
+    from governance.violation_engine import acknowledge_violations, get_acknowledgements, revoke_acknowledgement
+
+    v1 = _canh_bao(tmp_path, db_path, "lan_1")
+    acknowledge_violations("engineer_alice", [v1["id"]], "tạm chấp nhận", db_path)
+    revoke_acknowledgement("engineer_alice", get_acknowledgements(db_path)[0]["id"], db_path)
+    assert get_acknowledgements(db_path) == []
+    assert _canh_bao(tmp_path, db_path, "lan_2")["status"] == "OPEN"

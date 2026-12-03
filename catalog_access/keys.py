@@ -44,7 +44,7 @@ def get_key(bien_khoa: str, bien_file: str, ten_file_mac_dinh: str) -> bytes:
             print(f"[keys] Đã tạo khóa mới: {duong_dan} (không commit file này)")
         except FileExistsError:
             pass
-    with open(duong_dan, "r", encoding="utf-8") as f:
+    with open(duong_dan, encoding="utf-8") as f:
         khoa = f.read().strip()
     if len(khoa) < DO_DAI_KHOA_TOI_THIEU:
         raise ValueError(f"File khóa {duong_dan} quá ngắn (cần ít nhất {DO_DAI_KHOA_TOI_THIEU} ký tự)")

@@ -22,3 +22,14 @@ __pycache__/
 data/standardized/*/
 data/ai_ready/*/
 _delta_log/
+
+# Biến môi trường thật (tài khoản MinIO...), mẫu ở .env.example
+.env
+
+# Log chạy demo / kiểm thử, bản sao lưu DB, khóa chống chạy chồng của pipeline
+*.log
+*.bak
+*.db.lock
+
+# Trạng thái chạy pipeline / lỗi giả lập của dashboard (cạnh metadata.db)
+.dashboard/

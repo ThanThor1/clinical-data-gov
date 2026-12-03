@@ -1,14 +1,18 @@
-import glob
 import os
-import shutil
+import sys
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 
 # Đường dẫn cấu hình (tính từ vị trí file, chạy được từ bất kỳ thư mục nào)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STAGING_DIR = os.path.join(ROOT, "data", "02_staging")
-SAVE_DIR = os.path.join(ROOT, "data", "raw")
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import lake  # noqa: E402
+
+STAGING_DIR = os.path.join(ROOT, "data", "02_staging")   # đầu vào, luôn nằm trên đĩa local
+SAVE_DIR = lake.tier_dir("raw")                          # tầng RAW: bucket MinIO (LAKE_URI) hoặc data/raw
 
 # File không bắt buộc của mỗi viện (có thì chia đợt cùng các file kia): bảng APACHE (thành phần GCS)
 FILE_TUY_CHON = ("apacheApsVar.csv",)
@@ -16,7 +20,7 @@ FILE_TUY_CHON = ("apacheApsVar.csv",)
 
 def ma_vien(ten_thu_muc):
     """'hospital_146' -> '146'."""
-    return os.path.basename(ten_thu_muc)[len("hospital_"):]
+    return lake.basename(ten_thu_muc)[len("hospital_"):]
 
 
 def sap_xep_vien(cac_ma):
@@ -26,7 +30,13 @@ def sap_xep_vien(cac_ma):
 
 def danh_sach_vien(thu_muc_goc):
     """Mã các bệnh viện có thư mục hospital_<mã> trong thư mục gốc."""
-    return sap_xep_vien(ma_vien(d) for d in glob.glob(os.path.join(thu_muc_goc, "hospital_*")) if os.path.isdir(d))
+    return sap_xep_vien(ma_vien(d) for d in lake.glob(lake.join(thu_muc_goc, "hospital_*")) if lake.isdir(d))
+
+
+def ghi_csv(df, duong_dan):
+    """Ghi DataFrame thành file CSV ở đường dẫn local hoặc s3:// (tự tạo thư mục cha khi ghi local)."""
+    with lake.open(duong_dan, "w", newline="", encoding="utf-8") as f:
+        df.to_csv(f, index=False)
 
 
 def split_into_timestamps(staging_dir=None, save_root=None, in_chi_tiet=None):
@@ -40,8 +50,9 @@ def split_into_timestamps(staging_dir=None, save_root=None, in_chi_tiet=None):
     if in_chi_tiet is None:
         in_chi_tiet = len(cac_vien) <= 10
     print(f"🚀 Bắt đầu chia dữ liệu của {len(cac_vien)} bệnh viện thành 3 đợt gửi theo thời gian...")
-    for cu in glob.glob(os.path.join(save_root, "hospital_*")):
-        shutil.rmtree(cu)
+    lake.makedirs(save_root)
+    for cu in lake.glob(lake.join(save_root, "hospital_*")):
+        lake.rmtree(cu)
 
     # Tạo 3 mốc thời gian giả lập (cách nhau 6 tiếng)
     # Ví dụ: Hôm nay lúc 08:00, 14:00, 20:00
@@ -59,7 +70,7 @@ def split_into_timestamps(staging_dir=None, save_root=None, in_chi_tiet=None):
         if in_chi_tiet:
             print(f"--- Đang xử lý {hosp} ---")
         hosp_dir = os.path.join(staging_dir, hosp)
-        save_dir = os.path.join(save_root, hosp)
+        save_dir = lake.join(save_root, hosp)
 
         # 1. Đọc 3 file dữ liệu gốc của bệnh viện này (+ file không bắt buộc nếu có)
         p_df = pd.read_csv(os.path.join(hosp_dir, "patient.csv"))
@@ -84,8 +95,7 @@ def split_into_timestamps(staging_dir=None, save_root=None, in_chi_tiet=None):
             so_dot += 1
 
             time_folder = timestamps[i]
-            target_dir = os.path.join(save_dir, time_folder)
-            os.makedirs(target_dir, exist_ok=True)
+            target_dir = lake.join(save_dir, time_folder)
 
             # Lọc dữ liệu dựa trên danh sách ID của đợt này
             p_batch = p_df[p_df["patientunitstayid"].isin(batch_ids)]
@@ -93,11 +103,11 @@ def split_into_timestamps(staging_dir=None, save_root=None, in_chi_tiet=None):
             v_batch = v_df[v_df["patientunitstayid"].isin(batch_ids)]
 
             # Lưu ra file
-            p_batch.to_csv(os.path.join(target_dir, "patient.csv"), index=False)
-            l_batch.to_csv(os.path.join(target_dir, "lab.csv"), index=False)
-            v_batch.to_csv(os.path.join(target_dir, "vitalPeriodic.csv"), index=False)
+            ghi_csv(p_batch, lake.join(target_dir, "patient.csv"))
+            ghi_csv(l_batch, lake.join(target_dir, "lab.csv"))
+            ghi_csv(v_batch, lake.join(target_dir, "vitalPeriodic.csv"))
             for ten, df in tuy_chon.items():
-                df[df["patientunitstayid"].isin(batch_ids)].to_csv(os.path.join(target_dir, ten), index=False)
+                ghi_csv(df[df["patientunitstayid"].isin(batch_ids)], lake.join(target_dir, ten))
 
             if in_chi_tiet:
                 print(f"  ✅ Đợt {i + 1} ({time_folder}): {len(p_batch)} bệnh nhân, {len(l_batch)} lab, "

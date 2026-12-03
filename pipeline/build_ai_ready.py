@@ -14,8 +14,11 @@ Mỗi bảng đi qua các bước:
      xuất hiện trong kế hoạch truy vấn / giao diện Spark UI.
   3. Đặc trưng xét nghiệm: creatinine_max, glucose_mean theo từng bệnh nhân (groupBy trên bảng lab).
   4. gate1 (schema + hợp đồng + quyền riêng tư) rồi gate2 (chất lượng), trên hồ sơ tính bằng Spark;
-     rồi kiểm tra đầu ra có lệch khi code pipeline đổi không (governance/pipeline_drift.py).
-  5. Ghi bảng Delta Lake qua write_table_spark, ghi phiên bản (đầu vào = 2 phiên bản standardized),
+     rồi kiểm tra đầu ra có lệch khi code pipeline đổi không (governance/pipeline_drift.py);
+     rồi gate3 - AI readiness (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU - phân phối nhất quán giữa
+     các lô gửi (sai đơn vị đo), nhãn (tỷ lệ, mâu thuẫn, thiếu), trùng bản ghi, một người nhiều lượt, k-anonymity;
+     ghi báo cáo + datasheet vào readiness_reports.
+  5. Ghi bảng Delta Lake qua write_table_spark, ghi phiên bản (đầu vào = các phiên bản standardized),
      đăng ký catalog.
 
 Chạy: python -m pipeline.build_ai_ready   (từ gốc repo)
@@ -27,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import lake
 from catalog_access import register_dataset
 from catalog_access.data_access import is_delta_table, read_table_spark, to_catalog_path, write_table_spark
 from governance.contracts import catalog_metadata, find_contract
@@ -34,6 +38,7 @@ from governance.lineage import COT_XET_NGHIEM_24H
 from governance.gates import check_gate
 from governance.pipeline_drift import check_pipeline_drift
 from governance.privacy import pseudonymize_spark
+from governance.readiness import check_readiness
 from governance.profiling import profile_spark
 from governance.provenance import pipeline_run, record_dataset_version, verify_input
 from governance.sources import load_sources
@@ -42,13 +47,13 @@ from pipeline.spark_session import get_spark
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
-STD_DIR = os.path.join(DATA_DIR, "standardized")
-AI_DIR = os.path.join(DATA_DIR, "ai_ready")
+STD_DIR = lake.tier_dir("standardized")       # MinIO khi có LAKE_URI, không thì data/standardized
+AI_DIR = lake.tier_dir("ai_ready")
 
 AI = "ai_ready_icu_mortality"
 ACTOR = "pipeline_service"
 
-COT_AI = ["patient_hash", "age", "gender", "weight_kg", "heartrate_mean",
+COT_AI = ["patient_hash", "person_hash", "age", "gender", "weight_kg", "heartrate_mean",
           "creatinine_max", "glucose_mean", "icu_mortality"]
 
 # ----- Bảng cho mô hình dự đoán tử vong trong bệnh viện từ 24 giờ đầu (intelligence/ml_mortality) -----
@@ -61,7 +66,7 @@ COT_SINH_HIEU_24H = ("heartrate_mean", "heartrate_min", "heartrate_max", "system
                      "respiration_mean", "respiration_max", "temperature_mean")
 # 23 đặc trưng, đúng thứ tự của notebook merge_features (mô hình đọc theo tên cột)
 DAC_TRUNG_24H = ["age", "male_sex", "bmi", "gcs", *COT_SINH_HIEU_24H, *COT_XET_NGHIEM_24H]
-COT_AI_24H = ["patient_hash", "source_system", *DAC_TRUNG_24H, "mortality"]
+COT_AI_24H = ["patient_hash", "person_hash", "source_system", *DAC_TRUNG_24H, "mortality"]
 
 # Tên xét nghiệm (chữ thường, bỏ khoảng trắng hai đầu) -> nhóm (giống LAB_MAP của notebook process_lab)
 TEN_XET_NGHIEM_24H = {
@@ -70,6 +75,24 @@ TEN_XET_NGHIEM_24H = {
     "platelets": "platelets", "platelets x 1000": "platelets", "bilirubin": "bilirubin",
     "total bilirubin": "bilirubin", "glucose": "glucose", "bedside glucose": "glucose",
 }
+
+
+def _cot_nguoi(df):
+    """Cột person_id (mã NGƯỜI); bảng standardized cũ / nguồn không có -> trống."""
+    from pyspark.sql import functions as F
+
+    return (F.col("person_id") if "person_id" in df.columns else F.lit(None).cast("string")).alias("person_id")
+
+
+def _gia_danh(df, secret=None):
+    """
+    patient_id -> patient_hash (mã lượt nằm ICU) và person_id -> person_hash (mã NGƯỜI, để chia train / test theo
+    người khi một người nằm ICU nhiều lượt), cùng HMAC-SHA256 với khóa bí mật; person_id trống -> person_hash trống.
+    """
+    if "person_id" not in df.columns:
+        df = df.select("*", _cot_nguoi(df))
+    df = pseudonymize_spark(df, "patient_id", "patient_hash", secret)
+    return pseudonymize_spark(df, "person_id", "person_hash", secret)
 
 
 def calc_lab_features(lab):
@@ -94,9 +117,9 @@ def build_ai_ready(benh_nhan, xet_nghiem=None, secret=None):
                      .withColumn("glucose_mean", F.lit(None).cast("double")))
 
     # Giả danh patient_id -> patient_hash (HMAC-SHA256, không dò ngược được nếu không có khóa)
-    benh_nhan = pseudonymize_spark(benh_nhan, "patient_id", "patient_hash", secret)
+    benh_nhan = _gia_danh(benh_nhan, secret)
     return benh_nhan.select(
-        "patient_hash", "age", "gender", "weight_kg",
+        "patient_hash", "person_hash", "age", "gender", "weight_kg",
         F.col("heartrate_mean").cast("double").alias("heartrate_mean"),
         "creatinine_max", "glucose_mean",
         # Nhãn icu_mortality: 1 nếu tử vong trong ICU, còn lại 0 (lỗi pipeline giả lập: đảo nhãn)
@@ -178,7 +201,7 @@ def build_mortality_24h(benh_nhan, sinh_hieu=None, xet_nghiem=None, secret=None)
     chieu_cao_m = F.col("height_cm") / 100
     bmi = _trong_khoang(_trong_khoang(F.col("weight_kg"), 20.0, 300.0) / (chieu_cao_m * chieu_cao_m), 10.0, 80.0)
     cohort = cohort.select(
-        "patient_id", source_system_col().alias("source_system"), "age",
+        "patient_id", _cot_nguoi(cohort), source_system_col().alias("source_system"), "age",
         F.when(F.col("gender") == "M", 1).when(F.col("gender") == "F", 0).alias("male_sex"),
         bmi.alias("bmi"), F.col("gcs").cast("int").alias("gcs"),
         F.when(tinh_trang == "Expired", 1).otherwise(0).alias("mortality"),
@@ -192,14 +215,17 @@ def build_mortality_24h(benh_nhan, sinh_hieu=None, xet_nghiem=None, secret=None)
         if cot not in cohort.columns:
             cohort = cohort.withColumn(cot, F.lit(None).cast("double"))
 
-    cohort = pseudonymize_spark(cohort, "patient_id", "patient_hash", secret)
+    cohort = _gia_danh(cohort, secret)
     return cohort.select(
-        "patient_hash", "source_system", F.col("age").cast("int").alias("age"), "male_sex", "bmi", "gcs",
+        "patient_hash", "person_hash", "source_system", F.col("age").cast("int").alias("age"), "male_sex", "bmi", "gcs",
         *[F.col(c).cast("double").alias(c) for c in (*COT_SINH_HIEU_24H, *COT_XET_NGHIEM_24H)], "mortality")
 
 
-def _kiem_tra_va_ghi(spark, db_path, ten_bang, bang, dau_vao, out, mo_ta_dau_vao):
-    """gate1 + gate2 + lệch đầu ra khi code đổi, rồi ghi Delta, ghi phiên bản, đăng ký catalog. Trả về hồ sơ hoặc None."""
+def _kiem_tra_va_ghi(spark, db_path, ten_bang, bang, dau_vao, out, mo_ta_dau_vao, bang_std=None):
+    """
+    gate1 + gate2 + lệch đầu ra khi code đổi + gate3 (AI readiness, trên `bang` và các bảng standardized
+    `bang_std`), rồi ghi Delta, ghi phiên bản, đăng ký catalog. Trả về hồ sơ hoặc None nếu bị chặn.
+    """
     ho_so = profile_spark(bang, find_contract(ten_bang))
     print(f"Tạo {ho_so['so_dong']} dòng {ten_bang} từ {mo_ta_dau_vao}")
     for gate in ("gate1", "gate2"):
@@ -212,6 +238,14 @@ def _kiem_tra_va_ghi(spark, db_path, ten_bang, bang, dau_vao, out, mo_ta_dau_vao
     if not dat:
         print(f"{ten_bang.upper()} BỊ CHẶN: đầu ra lệch khi code pipeline đổi:")
         print("\n".join(lech))
+        return None
+    dat, loi, bao_cao = check_readiness(ten_bang, bang, bang_std or {}, db_path, TEN_XET_NGHIEM_24H)
+    if bao_cao:
+        print(f"gate3 (AI readiness) {ten_bang}: {'ĐẠT' if dat else 'BỊ CHẶN'} - {bao_cao['so_chan']} lỗi chặn, "
+              f"{bao_cao['so_canh_bao']} cảnh báo")
+    if not dat:
+        print(f"{ten_bang.upper()} BỊ CHẶN ở gate3 (AI readiness):")
+        print("\n".join(x for x in loi if x.startswith("[BREAKING]")))
         return None
     write_table_spark(spark, ACTOR, ten_bang, bang, path=out, db_path=db_path, so_file=1)
     print(f"Đã lưu bảng Delta {out}")
@@ -227,7 +261,7 @@ def _doc_dau_vao(spark, db_path, std_dir, ten_bang, bat_buoc, dau_vao, bang_ai):
     Đọc một bảng standardized qua cổng provenance (checksum phải khớp một phiên bản pipeline đã ghi).
     Trả về (DataFrame hoặc None, đạt?). Bảng không bắt buộc chưa có -> (None, True).
     """
-    duong_dan = os.path.join(std_dir, ten_bang)
+    duong_dan = lake.join(std_dir, ten_bang)
     if not is_delta_table(duong_dan):
         if bat_buoc:
             print(f"Không tìm thấy bảng Delta {duong_dan}")
@@ -255,88 +289,40 @@ def _tao_mortality_24h(spark, db_path, std_dir, ai_dir):
         return None
     bang = build_mortality_24h(doc["standardized_patients"], doc["standardized_vitals"],
                                doc["standardized_labs"]).cache()
-    out = os.path.join(ai_dir, AI_24H)
+    out = lake.join(ai_dir, AI_24H)
     try:
         ho_so = _kiem_tra_va_ghi(spark, db_path, AI_24H, bang, dau_vao, out,
-                                 " + ".join(t for t, df in doc.items() if df is not None))
+                                 " + ".join(t for t, df in doc.items() if df is not None), doc)
     finally:
         bang.unpersist()
     if ho_so is None:
         return None
-    from deltalake import DeltaTable
-    return DeltaTable(out).to_pandas()
+    return lake.delta_table(out).to_pandas()
 
 
 def _tao_ai_ready(spark, db_path, std_dir, ai_dir):
-    path_p = os.path.join(std_dir, "standardized_patients")
-    path_l = os.path.join(std_dir, "standardized_labs")
-    if not is_delta_table(path_p):
-        print(f"Không tìm thấy bảng Delta {path_p}")
-        return None
-
+    """Tạo ai_ready_icu_mortality. Trả về DataFrame pandas đã lưu, None nếu bị chặn / thiếu đầu vào."""
     # Cổng provenance: đầu vào phải đúng là phiên bản pipeline đã ghi (khớp checksum)
     dau_vao = []
-    ma_p = verify_input("standardized_patients", path_p, db_path)
-    if ma_p is None:
-        print("AI_READY BỊ CHẶN: standardized_patients không truy được nguồn gốc")
-        return None
-    dau_vao.append(("dataset_version", ma_p))
-    benh_nhan = read_table_spark(spark, ACTOR, "standardized_patients", path=path_p, db_path=db_path)
-
-    xet_nghiem = None
-    if is_delta_table(path_l):
-        ma_l = verify_input("standardized_labs", path_l, db_path)
-        if ma_l is None:
-            print("AI_READY BỊ CHẶN: standardized_labs không truy được nguồn gốc")
-            return None
-        dau_vao.append(("dataset_version", ma_l))
-        xet_nghiem = read_table_spark(spark, ACTOR, "standardized_labs", path=path_l, db_path=db_path)
-
-    # Giữ trong bộ nhớ: bảng được dùng 2 lần (lập hồ sơ cho cổng, rồi ghi Delta)
-    ai = build_ai_ready(benh_nhan, xet_nghiem).cache()
-    out = os.path.join(ai_dir, AI)
-    try:
-        # Check gate: gate1 (schema + hợp đồng + quyền riêng tư) rồi gate2 (chất lượng)
-        ho_so = profile_spark(ai, find_contract(AI))
-        print(f"Tạo {ho_so['so_dong']} dòng AI-ready từ standardized_patients"
-              + (" + standardized_labs" if xet_nghiem is not None else ""))
-        for gate in ("gate1", "gate2"):
-            dat, loi = check_gate(AI, ho_so, gate, db_path)
-            if not dat:
-                print(f"AI_READY BỊ CHẶN ở {gate}:")
-                print("\n".join(loi))
-                return None
-        # Code pipeline đổi mà đầu ra lệch so với phiên bản trước -> chặn (governance/pipeline_drift.py)
-        dat, lech = check_pipeline_drift(AI, ho_so, dau_vao, db_path)
+    doc = {}
+    for ten_bang, bat_buoc in (("standardized_patients", True), ("standardized_labs", False)):
+        doc[ten_bang], dat = _doc_dau_vao(spark, db_path, std_dir, ten_bang, bat_buoc, dau_vao, AI)
         if not dat:
-            print("AI_READY BỊ CHẶN: đầu ra lệch khi code pipeline đổi:")
-            print("\n".join(lech))
             return None
 
-        # Lineage standardized -> ai_ready đã được ghi đủ ở standardize.py (record_sample_lineage)
-
-        # Lưu bảng Delta, ghi provenance
-        write_table_spark(spark, ACTOR, AI, ai, path=out, db_path=db_path, so_file=1)
+    # Giữ trong bộ nhớ: bảng được dùng nhiều lần (hồ sơ cho cổng, gate3, rồi ghi Delta).
+    # Lineage standardized -> ai_ready đã được ghi đủ ở standardize.py (record_sample_lineage)
+    ai = build_ai_ready(doc["standardized_patients"], doc["standardized_labs"]).cache()
+    out = lake.join(ai_dir, AI)
+    try:
+        ho_so = _kiem_tra_va_ghi(spark, db_path, AI, ai, dau_vao, out,
+                                 " + ".join(t for t, df in doc.items() if df is not None), doc)
     finally:
         ai.unpersist()
-    print(f"Đã lưu bảng Delta {out}")
-    record_dataset_version(AI, "ai_ready", out, ho_so["so_dong"], dau_vao, db_path=db_path, ho_so=ho_so)
-
-    # Đăng ký catalog; tầng AI-ready đã giả danh hóa nên hợp đồng không còn cột nhạy cảm
-    register_dataset(
-        AI,
-        hospital="Toàn hệ thống",
-        tier="ai_ready",
-        owner="Nhóm nghiên cứu AI",
-        registered_by=ACTOR,
-        db_path=db_path,
-        file_path=to_catalog_path(out),
-        row_count=ho_so["so_dong"],
-        **catalog_metadata(AI),
-    )
+    if ho_so is None:
+        return None
     # Bảng AI-ready chỉ vài nghìn dòng: trả về dạng pandas cho tiện in / so sánh (đọc bằng deltalake)
-    from deltalake import DeltaTable
-    return DeltaTable(out).to_pandas()
+    return lake.delta_table(out).to_pandas()
 
 
 def main(db_path=None, std_dir=STD_DIR, ai_dir=AI_DIR, spark=None, ket_qua_24h=None):
@@ -345,7 +331,7 @@ def main(db_path=None, std_dir=STD_DIR, ai_dir=AI_DIR, spark=None, ket_qua_24h=N
     ai_ready_icu_mortality, None nếu bị chặn. Truyền dict `ket_qua_24h` để nhận thêm bảng ai_ready_mortality_24h
     (khóa "df": DataFrame pandas, None nếu bị chặn).
     """
-    os.makedirs(ai_dir, exist_ok=True)
+    lake.makedirs(ai_dir)
     spark = spark or get_spark()
     with pipeline_run(ACTOR, "tạo tầng AI-ready", db_path):
         ket_qua = _tao_ai_ready(spark, db_path, std_dir, ai_dir)

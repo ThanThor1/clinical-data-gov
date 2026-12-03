@@ -6,6 +6,7 @@
 # Cohort: tuổi >= 18, nằm ICU >= 240 phút (nguồn không ghi thời gian nằm ICU thì giữ: Challenge 2012 chỉ gồm
 # các lượt nằm ICU >= 48 giờ), có nhãn hospitaldischargestatus.
 # Cửa sổ quan sát: 0 <= offset <= 1440 phút. Giá trị thiếu để trống (XGBoost tự xử lý), không điền.
+# v1.1: thêm person_hash (mã người giả danh) để chia train / test theo người.
 # Mô hình dùng 23 cột từ age tới glucose_max; patient_hash và source_system không đưa vào mô hình.
 
 name: ai_ready_mortality_24h
@@ -13,7 +14,7 @@ description: 23 đặc trưng 24 giờ đầu + nhãn tử vong trong bệnh vi�
 applies_to:
   - ai_ready_mortality_24h
 owner: Nhóm nghiên cứu AI
-version: "1.0"
+version: "1.1"
 tier: ai_ready
 
 columns:
@@ -25,6 +26,16 @@ columns:
     pattern: "^[0-9a-f]{64}$"
     sensitive: false
     description: Mã giả danh của bệnh nhân (HMAC-SHA256, không dò ngược được nếu không có khóa)
+
+  # Mã giả danh của NGƯỜI (HMAC-SHA256 của person_id = uniquepid): một người có thể nằm ICU nhiều lượt.
+  # Dùng để chia train / test theo người (gate3: MULTIPLE_STAYS). Nguồn không có mã người -> trống.
+  person_hash:
+    type: string
+    required: true
+    nullable: true
+    pattern: "^[0-9a-f]{64}$"
+    sensitive: false
+    description: Mã giả danh của người bệnh (HMAC-SHA256 của mã người); trống nếu nguồn không ghi mã người
 
   source_system:
     type: string
@@ -246,3 +257,36 @@ columns:
     sensitive: false
     semantics: in_hospital_death
     description: Nhãn - 1 nếu tử vong trong bệnh viện (hospitaldischargestatus == 'Expired'), 0 nếu sống
+
+# ---------------------------------------------------------------------------------------------------------------
+# gate3 - AI READINESS (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU, sau gate1 / gate2 (mức dòng).
+# Hai mục tiêu: che danh tính và dùng tốt cho học máy (chưa xét feature). Dựa trên METRIC (npj Digit Med 2024), Bridge2AI,
+# Datasheets for Datasets (Gebru et al.). Kết quả + datasheet lưu ở bảng readiness_reports, xem trên dashboard.
+# ---------------------------------------------------------------------------------------------------------------
+readiness:
+  intended_use: >-
+    Dự đoán tử vong trong bệnh viện từ dữ liệu 24 giờ đầu nằm ICU của người lớn. Chỉ dùng cho nghiên cứu,
+    không dùng để ra quyết định điều trị cho từng bệnh nhân.
+  label: mortality
+  label_definition: 1 nếu hospitaldischargestatus = Expired (tử vong trong bệnh viện), 0 nếu Alive
+  label_source_column: hospitaldischargestatus
+  label_missing: excluded            # bệnh nhân không có nhãn bị loại khỏi cohort (không gán 0)
+  # Tỷ lệ nhãn dương (%) hợp lý; ngoài khoảng -> BREAKING (nghi đảo nhãn / ánh xạ nhãn sai).
+  # Tham chiếu: eICU 8,3% (Sheikhalishahi et al. 2019), Challenge 2012 set A 13,85% (554/4.000)
+  label_pct: [3, 30]
+  label_pct_by_source:
+    eicu_demo: [4, 15]
+    challenge2012: [8, 20]
+  quasi_identifiers: [age, male_sex, source_system]
+  k_min: 5
+  # Biến của tầng standardized được so phân phối giữa các lô gửi (phát hiện sai đơn vị đo)
+  consistency:
+    standardized_patients: [age, weight_kg, height_cm, gcs]
+    standardized_vitals: [heartrate, systemicmean, sao2, respiration, temperature]
+    standardized_labs: [creatinine, bun, lactate, wbc, hemoglobin, platelets, bilirubin, glucose]
+  limitations:
+    - Hai nguồn có định nghĩa khác nhau cho sao2 (eICU SpO2 đo qua da, Challenge 2012 SaO2 khí máu) và gcs
+      (eICU từ APACHE, Challenge 2012 là GCS thấp nhất 24 giờ đầu)
+    - Challenge 2012 không có mã người (person_hash trống), nên không kiểm tra được một người nhiều lượt nằm ICU
+      cho nguồn này
+    - Giá trị thiếu để trống, không điền

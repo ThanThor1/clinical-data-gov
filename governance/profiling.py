@@ -167,7 +167,7 @@ def profile_spark(sdf, hop_dong: Optional[dict] = None, nhom: Optional[str] = No
         la_so = ~rong & so.isNotNull()
         nguyen = la_so & (so == F.floor(so))
 
-        def _dem(dieu_kien, ten_so):
+        def _dem(dieu_kien, ten_so, i=i):            # i=i: gắn chỉ số cột của vòng lặp hiện tại
             return F.sum(F.when(dieu_kien, 1).otherwise(0)).alias(f"{ten_so}__{i}")
 
         bieu_thuc += [_dem(cot.isNull(), "null"), _dem(rong, "rong"), _dem(~rong, "co_gia_tri"),
@@ -179,7 +179,7 @@ def profile_spark(sdf, hop_dong: Optional[dict] = None, nhom: Optional[str] = No
         if luat is None:
             continue
 
-        def _vi_pham(dieu_kien, ma, gia_tri=chuoi):
+        def _vi_pham(dieu_kien, ma, gia_tri=chuoi, i=i):
             return [_dem(dieu_kien, f"vp_{ma}"),
                     F.slice(F.collect_set(F.when(dieu_kien, F.trim(gia_tri))), 1, SO_VI_DU).alias(f"vd_{ma}__{i}")]
 
