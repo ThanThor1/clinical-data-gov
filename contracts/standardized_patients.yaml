@@ -3,13 +3,14 @@
 # v1.1: thêm source_batch (mỗi dòng biết mình đến từ đợt gửi nào -> provenance mức dòng)
 # v1.2: thêm height_cm, icu_los_min, hospitaldischargestatus, gcs (cho ai_ready_mortality_24h).
 #       min / max của các cột mới là luật LÀM SẠCH: giá trị ngoài khoảng bị để trống khi chuẩn hóa
+# v1.3: thêm person_id (mã NGƯỜI, từ uniquepid) - gate3 kiểm tra một người nằm ICU nhiều lượt (governance/readiness.py)
 
 name: standardized_patients
 description: Bệnh nhân của cả 3 bệnh viện sau khi chuẩn hóa tên cột, kiểu và đơn vị
 applies_to:
   - standardized_patients
 owner: Nhóm Kỹ thuật dữ liệu (Người 1)
-version: "1.2"
+version: "1.3"
 tier: standardized
 
 columns:
@@ -122,3 +123,12 @@ columns:
     max: 15
     sensitive: false
     description: Điểm hôn mê Glasgow (3-15), tệ nhất ngày đầu nằm ICU
+
+  # ----- v1.3 -----
+  # Một người có thể nằm ICU nhiều lượt (mỗi lượt một patient_id). Nguồn không có mã người (Challenge 2012) -> trống
+  person_id:
+    type: string
+    required: false
+    nullable: true
+    sensitive: true
+    description: Mã người bệnh (từ uniquepid, định danh); trống nếu nguồn không ghi

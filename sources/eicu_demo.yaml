@@ -10,6 +10,8 @@ format: csv_wide                  # mỗi đợt 3 file CSV dạng bảng: patie
 description: Mỗi bệnh viện gửi 3 file CSV với đúng tên cột của schema chuẩn
 license: ODbL 1.0
 url: https://physionet.org/content/eicu-crd-demo/2.0.1/
+collection_period: 2014-2015         # thời gian nhập viện của các lượt nằm ICU (datasheet tầng AI-ready)
+person_id: true                   # có mã NGƯỜI (uniquepid): một người có thể nằm ICU nhiều lượt
 landing: data/01_landing          # patient.csv, lab.csv, vitalPeriodic.csv (pipeline/split_hospitals.py)
 hospitals: default                # mọi viện không được nguồn khác nhận
 

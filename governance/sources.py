@@ -38,7 +38,7 @@ def load_sources(sources_dir: Optional[str] = None) -> list[dict]:
     if da_luu is None or da_luu[0] != dau_vet:
         cac_nguon = []
         for duong_dan in cac_file:
-            with open(duong_dan, "r", encoding="utf-8") as f:
+            with open(duong_dan, encoding="utf-8") as f:
                 nguon = yaml.safe_load(f)
             for truong in ("name", "system", "format", "hospitals"):
                 if truong not in nguon:

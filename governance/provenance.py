@@ -37,6 +37,7 @@ from functools import lru_cache
 from typing import Optional
 from urllib.parse import unquote, urlparse
 
+import lake
 from catalog_access import audit_context, get_audit_context, log_event
 from catalog_access.data_access import from_catalog_path, is_delta_table, to_catalog_path
 from catalog_access.init_db import get_db_connection, now_str
@@ -54,7 +55,7 @@ MA_NGUON_PIPELINE = ("pipeline/*.py", "governance/*.py", "sources/*.yaml")
 def file_checksum(duong_dan: str) -> str:
     """SHA-256 nội dung file (đọc từng khối 1 MB, file lớn cũng không tốn RAM)."""
     bam = hashlib.sha256()
-    with open(duong_dan, "rb") as f:
+    with lake.open(duong_dan, "rb") as f:
         for khoi in iter(lambda: f.read(1 << 20), b""):
             bam.update(khoi)
     return bam.hexdigest()
@@ -64,7 +65,7 @@ def _bam_danh_sach(thu_muc: str, cac_file) -> str:
     """Checksum của một tập file: SHA-256 của các dòng 'đường_dẫn_tương_đối:sha256' đã sắp xếp."""
     bam = hashlib.sha256()
     for ten in sorted(cac_file):
-        bam.update(f"{ten}:{file_checksum(os.path.join(thu_muc, ten))}\n".encode("utf-8"))
+        bam.update(f"{ten}:{file_checksum(lake.join(thu_muc, ten))}\n".encode("utf-8"))
     return bam.hexdigest()
 
 
@@ -72,8 +73,7 @@ def delta_version(duong_dan: str) -> Optional[int]:
     """Phiên bản hiện tại của bảng Delta (None nếu không phải bảng Delta)."""
     if not is_delta_table(duong_dan):
         return None
-    from deltalake import DeltaTable
-    return DeltaTable(duong_dan).version()
+    return lake.delta_table(duong_dan).version()
 
 
 def path_checksum(duong_dan: str, version: Optional[int] = None) -> str:
@@ -82,18 +82,21 @@ def path_checksum(duong_dan: str, version: Optional[int] = None) -> str:
       - bảng Delta : các file Parquet thuộc phiên bản `version` (mặc định phiên bản hiện tại)
       - thư mục khác (Parquet): mọi file dữ liệu trong thư mục (bỏ file ẩn / file bắt đầu bằng '_')
     """
-    if os.path.isfile(duong_dan):
+    if lake.isfile(duong_dan):
         return file_checksum(duong_dan)
     if is_delta_table(duong_dan):
-        from deltalake import DeltaTable
-        cac_uri = DeltaTable(duong_dan, version=version).file_uris()
-        return _bam_danh_sach(duong_dan, [os.path.relpath(unquote(urlparse(u).path), duong_dan) for u in cac_uri])
-    cac_file = []
-    for goc, thu_muc_con, ten_file in os.walk(duong_dan):
-        thu_muc_con[:] = [d for d in thu_muc_con if not d.startswith(("_", "."))]
-        cac_file += [os.path.relpath(os.path.join(goc, f), duong_dan) for f in ten_file
-                     if not f.startswith(("_", "."))]
+        cac_uri = lake.delta_table(duong_dan, version=version).file_uris()
+        return _bam_danh_sach(duong_dan, [_tuong_doi(u, duong_dan) for u in cac_uri])
+    cac_file = [f for f in lake.walk_files(duong_dan)
+                if not any(phan.startswith(("_", ".")) for phan in f.split("/"))]
     return _bam_danh_sach(duong_dan, cac_file)
+
+
+def _tuong_doi(uri: str, thu_muc_bang: str) -> str:
+    """Đường dẫn của một file Parquet (từ DeltaTable.file_uris) tương đối với thư mục bảng; s3:// hay file:// đều được."""
+    if lake.is_remote(thu_muc_bang):
+        return lake.normalize(uri)[len(lake.normalize(thu_muc_bang).rstrip("/")) + 1:]
+    return os.path.relpath(unquote(urlparse(uri).path), thu_muc_bang)
 
 
 @lru_cache(maxsize=1)
@@ -426,7 +429,7 @@ def verify_version(version_id: int, db_path: Optional[str] = None) -> dict:
         nonlocal da_kiem
         da_kiem += 1
         duong_dan = from_catalog_path(duong_dan_catalog)
-        if not os.path.exists(duong_dan):
+        if not lake.exists(duong_dan):
             van_de.append(f"{nhan}: không còn file {duong_dan_catalog}")
             return
         try:

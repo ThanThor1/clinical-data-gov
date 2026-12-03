@@ -48,6 +48,11 @@ qua cổng, provenance của lô ghi ánh xạ đã áp, lineage có thêm cạn
 vi phạm OPEN của các lần chạy trước chuyển **RESOLVED** nếu lô / bảng đó được kiểm tra lại và qua cổng, hoặc
 **SUPERSEDED** nếu lần chạy này ghi lại đúng lỗi đó (cùng bảng, lô, loại lỗi).
 
+**Chấp nhận rủi ro:** mỗi vi phạm có một chữ ký `bảng | lô | loại lỗi | khóa`. Kỹ sư dữ liệu xem xét một CẢNH BÁO và
+gọi `violation_engine.acknowledge_violations(người, [id], lý_do)` (hoặc bấm trên dashboard): cảnh báo chuyển
+**ACKNOWLEDGED**, ghi audit, lưu ở `violation_acknowledgements`; lần chạy sau gặp lại đúng chữ ký đó thì vi phạm mới
+tự nhận ACKNOWLEDGED. Lỗi BREAKING không chấp nhận được. `revoke_acknowledgement` để bỏ chấp nhận.
+
 ## 1b. Vi phạm do pipeline đổi code (`pipeline_drift.py`)
 
 Hợp đồng chỉ bắt giá trị sai luật. Lỗi code có thể cho ra dữ liệu đúng luật nhưng sai nghĩa (cân nặng đổi sang
@@ -63,6 +68,14 @@ code không đổi, khi đã có phiên bản do chính code này tạo từ cù
 Sổ đăng ký `sources/*.yaml` mô tả từng hệ thống nguồn và ánh xạ về schema chuẩn (= các hợp đồng `raw_*`). Từ đó:
 lineage từ **tham số gốc** của nguồn (`nguon_challenge2012.Weight → raw_patient_hospital_c2012.admissionweight`),
 và cảnh báo `SEMANTIC_MISMATCH` khi `semantics` của nguồn khác `semantics` của cột trong hợp đồng.
+
+## 1d. gate3 – AI readiness (`readiness.py`)
+
+Chạy khi tạo bảng AI-ready (sau gate1, gate2 và kiểm tra lệch đầu ra), trên cả bộ dữ liệu, cho hai mục tiêu:
+**che danh tính** (k-anonymity trên các cột gần định danh; mã bệnh nhân / mã người đã giả danh, luật quyền riêng tư
+ở gate1) và **dùng tốt cho học máy** (phân phối nhất quán giữa các lô gửi, tỷ lệ nhãn, nhãn mâu thuẫn / thiếu, trùng
+bản ghi, một người nhiều lượt). Cấu hình ở mục `readiness` của hợp đồng `ai_ready_*`. Phát hiện của dữ liệu nguồn
+ghi vào bảng standardized một lần mỗi lần chạy; báo cáo + datasheet lưu ở `readiness_reports`.
 
 ## 2. Loại lỗi và mức độ
 
@@ -81,6 +94,11 @@ và cảnh báo `SEMANTIC_MISMATCH` khi `semantics` của nguồn khác `semanti
 | `PROVENANCE_UNVERIFIED` | file đầu vào không khớp checksum với phiên bản nào pipeline đã ghi (`provenance.verify_input`) | BREAKING |
 | `PIPELINE_OUTPUT_DRIFT` | code pipeline đổi mà đầu ra lệch so với phiên bản trước (`pipeline_drift.check_pipeline_drift`) | BREAKING nếu cùng đầu vào, không thì WARNING |
 | `SEMANTIC_MISMATCH` | nguồn định nghĩa một cột khác hợp đồng (`sources.check_source_semantics`) | WARNING |
+| `DISTRIBUTION_INCONSISTENCY` | gate3: trung vị một biến trong lô gửi lệch so với toàn hệ thống | BREAKING nếu ≥ 3 lần (nghi sai đơn vị), WARNING nếu ≥ 2 lần |
+| `LABEL_INTEGRITY` | gate3: tỷ lệ nhãn ngoài khoảng tham chiếu / nhãn mâu thuẫn / nhãn thiếu bị gán 0 | BREAKING với tỷ lệ nhãn; hai loại sau theo luật > 1% và ≥ `min_bad_rows` |
+| `DUPLICATE_RECORD` | gate3: `patient_hash` lặp | BREAKING |
+| `MULTIPLE_STAYS` | gate3: một người nằm ICU nhiều lượt (chia train / test theo `person_hash`) | WARNING |
+| `REIDENTIFICATION_RISK` | gate3: tổ hợp cột gần định danh xuất hiện dưới `k_min` lần | WARNING |
 
 **Vì sao có `min_bad_rows`:** chia 186 viện thành 3 đợt thì trung vị chỉ 4 bệnh nhân / lô. Lô 4 bệnh nhân thiếu
 2 cân nặng đã là 50% > 40% → không có luật này thì 20 lô patient của dữ liệu thật bị chặn chỉ vì 1–3 ô lỗi.
@@ -126,5 +144,6 @@ python -m governance.violation_engine            # thống kê vi phạm trong m
 
 Module: `contracts.py` (đọc YAML) · `schema_registry.py` (+ duyệt đổi tên cột) · `lineage.py` · `provenance.py`
 (lần chạy, lô, phiên bản, checksum, phiên bản code) · `pipeline_drift.py` · `sources.py` (sổ đăng ký nguồn) ·
-`privacy.py` (giả danh HMAC, luật tầng AI-ready) · `violation_engine.py` (+ vòng đời vi phạm) · `gates.py` ·
+`privacy.py` (giả danh HMAC, luật tầng AI-ready) · `violation_engine.py` (+ vòng đời vi phạm, chấp nhận rủi ro) ·
+`readiness.py` (gate3 + datasheet) · `gates.py` ·
 `sample_data.py` (dữ liệu giả, kể cả nguồn giả dạng Challenge 2012) · `demo_governance.py`.

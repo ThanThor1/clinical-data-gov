@@ -30,6 +30,10 @@ Kịch bản:
      23 đặc trưng 24 giờ đầu + nhãn tử vong trong bệnh viện; phần eICU tái tạo ĐÚNG cohort của notebook
      (2.326 bệnh nhân, 191 ca tử vong); nhà nghiên cứu đọc qua lớp phân quyền; truy được lô nguồn; GCS truy
      được về bảng APACHE (eICU) và tham số GCS gốc (Challenge 2012).
+  9. gate3 - AI readiness (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU trước khi lên AI-ready (phân phối
+     nhất quán giữa các lô, nhãn, một người nhiều lượt, k-anonymity) + datasheet. Viện hạng 1 gửi glucose
+     theo mmol/L ở đợt 3 (inject_errors --loi glucose_mmol): giá trị vẫn hợp lệ từng dòng nên gate1 / gate2 cho
+     qua, gate3 chặn cả hai bảng AI-ready (DISTRIBUTION_INCONSISTENCY) và chỉ đúng lô; viện gửi lại -> RESOLVED.
 """
 
 import argparse
@@ -42,10 +46,12 @@ from collections import Counter
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
+import lake  # noqa: E402
 from catalog_access import AccessDenied, read_table, verify_audit_chain  # noqa: E402
 from catalog_access.init_db import DEFAULT_DB_PATH, backup_database, get_db_connection, init_database  # noqa: E402
 from governance import provenance  # noqa: E402
 from governance.lineage import get_impact_paths  # noqa: E402
+from governance.readiness import KET_QUA, get_readiness_reports  # noqa: E402
 from governance.schema_registry import approve_rename  # noqa: E402
 from governance.sources import load_sources, native_table, source_of_hospital  # noqa: E402
 from governance.violation_engine import get_violations  # noqa: E402
@@ -113,9 +119,7 @@ def in_lo_bi_chan(vi_pham_breaking):
 
 def kich_ban_nguon_khac(run_id):
     """Kịch bản 1b. Trả về True nếu mọi kỳ vọng đều đúng."""
-    from deltalake import DeltaTable
-
-    std = DeltaTable(os.path.join(standardize.STD_DIR, "standardized_patients")).to_pandas(columns=["source_hospital"])
+    std = lake.delta_table(lake.join(standardize.STD_DIR, "standardized_patients")).to_pandas(columns=["source_hospital"])
     nguon_cua = {m: source_of_hospital(m)["name"] for m in std["source_hospital"].unique()}
     theo_nguon = Counter(std["source_hospital"].map(nguon_cua))
     for nguon in load_sources():
@@ -137,10 +141,8 @@ def kich_ban_nguon_khac(run_id):
 
 def kich_ban_loi_pipeline(spark):
     """Kịch bản 7. Trả về True nếu mọi kỳ vọng đều đúng."""
-    from deltalake import DeltaTable
-
     def _can_nang_ai():
-        return DeltaTable(os.path.join(build_ai_ready.AI_DIR, AI)).to_pandas(columns=["weight_kg"])["weight_kg"].mean()
+        return lake.delta_table(lake.join(build_ai_ready.AI_DIR, AI)).to_pandas(columns=["weight_kg"])["weight_kg"].mean()
 
     truoc = _can_nang_ai()
     with inject_errors.gay_loi_pipeline("can_nang_pound"):
@@ -212,11 +214,9 @@ def kich_ban_du_lieu_mo_hinh():
 
 def eicu_vien_dau():
     """Mã viện eICU đầu tiên có gửi bảng APACHE ở tầng raw (rỗng nếu chưa tải apacheApsVar.csv)."""
-    import glob
-
     from pipeline.split_snapshots import danh_sach_vien
     return next((v for v in danh_sach_vien(ingest_raw.RAW_DIR) if source_of_hospital(v)["hospitals"] == "default"
-                 and glob.glob(os.path.join(ingest_raw.RAW_DIR, f"hospital_{v}", "*", "apacheApsVar.csv"))), "")
+                 and lake.glob(lake.join(ingest_raw.RAW_DIR, f"hospital_{v}", "*", "apacheApsVar.csv"))), "")
 
 
 def kich_ban_phan_quyen(vien):
@@ -255,7 +255,6 @@ def kich_ban_phan_quyen(vien):
 
 def kich_ban_provenance(spark):
     """Kịch bản 5. Trả về True nếu mọi kỳ vọng đều đúng."""
-    from deltalake import DeltaTable
     from pyspark.sql import functions as F
 
     phien_ban = provenance.get_latest_version(AI)
@@ -278,11 +277,11 @@ def kich_ban_provenance(spark):
     print(f"  Kiểm tra lại checksum: {'OK' if kiem_tra['ok'] else 'CÓ VẤN ĐỀ'} ({kiem_tra['da_kiem']} file / bảng)")
 
     print("\n  Ai đó chạy một job Spark ngoài pipeline, ghi đè bảng standardized_patients (sửa 1 ô cân nặng):")
-    duong_dan = os.path.join(standardize.STD_DIR, "standardized_patients")
-    goc = spark.read.format("delta").load(duong_dan)
+    duong_dan = lake.join(standardize.STD_DIR, "standardized_patients")
+    goc = spark.read.format("delta").load(lake.spark_uri(duong_dan))
     ma_dau = goc.select(F.min("patient_id")).first()[0]
     (goc.withColumn("weight_kg", F.when(F.col("patient_id") == ma_dau, F.lit(999.0)).otherwise(F.col("weight_kg")))
-     .write.format("delta").mode("overwrite").save(duong_dan))
+     .write.format("delta").mode("overwrite").save(lake.spark_uri(duong_dan)))
     with provenance.pipeline_run(ACTOR, "thử tạo AI-ready từ bảng bị ghi ngoài pipeline") as run_id:
         ai_df = build_ai_ready.main(spark=spark)
     vp = get_violations(run_id=run_id)
@@ -291,7 +290,7 @@ def kich_ban_provenance(spark):
           f"{trang_thai_run(run_id)}")
 
     print("\n  Lịch sử phiên bản Delta của standardized_patients (mới nhất trước):")
-    for h in DeltaTable(duong_dan).history()[:4]:
+    for h in lake.delta_table(duong_dan).history()[:4]:
         print(f"     v{h['version']:<3} {h.get('operation', ''):<8} {h.get('engineInfo', '')}")
 
     print("\n  Chạy lại pipeline để khôi phục tầng standardized và AI-ready từ dữ liệu raw:")
@@ -325,6 +324,54 @@ def kich_ban_audit():
     return that["ok"] and not bi_sua["ok"] and bi_sua["dong_loi"] == dong[0]
 
 
+def kich_ban_ai_readiness(spark, lo_kem_co_san):
+    """Kịch bản 9. Trả về True nếu mọi kỳ vọng đều đúng."""
+    cac_bang = (AI, build_ai_ready.AI_24H)
+    print("  a) Báo cáo gate3 của lần chạy sạch gần nhất (dashboard: trang Dữ liệu AI-ready):")
+    sach = True
+    for bang in cac_bang:
+        bao_cao = get_readiness_reports(bang, limit=1)
+        if not bao_cao:
+            print(f"     ❌ {bang}: chưa có báo cáo gate3")
+            sach = False
+            continue
+        bc = bao_cao[0]["report"]
+        sach &= bc["dat"]
+        print(f"     {bang}: {'ĐẠT' if bc['dat'] else 'BỊ CHẶN'} | {bc['so_dong']} dòng | {bc['so_canh_bao']} cảnh báo")
+        for k in bc["kiem_tra"]:
+            if k["ket_qua"] != "PASS":
+                print(f"       [{KET_QUA[k['ket_qua']]:<9}] {k['ten']}: {k['chi_tiet'][:110]}")
+
+    def _glucose_ai():
+        return lake.delta_table(lake.join(build_ai_ready.AI_DIR, AI)).to_pandas(columns=["glucose_mean"])["glucose_mean"].mean()
+
+    vien = inject_errors.xep_hang_vien()[inject_errors.MAPPING_HANG["glucose_mmol"] - 1]
+    print(f"\n  b) Viện {vien} gửi glucose theo mmol/L ở đợt 3 (inject_errors --loi glucose_mmol):")
+    truoc = _glucose_ai()
+    inject_errors.gay_loi("glucose_mmol", vien=vien)
+    kq_std, ai_df, run_id = chay_pipeline(spark, f"kịch bản 9: viện {vien} gửi glucose sai đơn vị")
+    breaking = get_violations(severity="BREAKING", run_id=run_id)
+    lech = [v for v in breaking if v["error_type"] == "DISTRIBUTION_INCONSISTENCY"]
+    dung_lo = [v for v in lech if f"hospital_{vien}/" in v["details"] and "'glucose'" in v["details"]]
+    qua_gate12 = set(kq_std["bi_chan"]) == lo_kem_co_san
+    for v in dung_lo:
+        print(f"     ⛔ [{v['severity']}] {v['error_type']} tại {v['affected_table']}\n        {v['details']}")
+    sau = _glucose_ai()
+    print(f"     gate1 / gate2 ở tầng standardized: {'cho qua (giá trị vẫn hợp lệ từng dòng)' if qua_gate12 else 'có chặn'}"
+          f" | glucose_mean tầng AI-ready {truoc:.1f} -> {sau:.1f} mg/dL")
+    # Vi phạm ghi vào bảng nguồn (standardized_labs) một lần, kèm các bảng AI-ready bị ảnh hưởng (qua lineage)
+    bang_bi_chan = {b for v in dung_lo for b in v["affected_ai_table"].split(",") if b}
+
+    print(f"\n  c) Viện {vien} gửi lại đợt 3 đúng đơn vị, chạy lại:")
+    inject_errors.sua_lai(vien)
+    _, ai_df_sua, run_sua = chay_pipeline(spark, f"kịch bản 9: viện {vien} gửi lại glucose đúng đơn vị")
+    da_dong = all(v["status"] == "RESOLVED" for v in get_violations() if v["id"] in {x["id"] for x in lech})
+    print(f"     -> {'✅' if da_dong and ai_df_sua is not None else '❌'} AI-ready được tạo lại, vi phạm gate3 "
+          f"{'đã RESOLVED' if da_dong else 'vẫn mở'} ({run_sua})")
+    return (sach and qua_gate12 and ai_df is None and build_ai_ready.AI_24H in bang_bi_chan and abs(sau - truoc) < 1e-9
+            and da_dong and ai_df_sua is not None)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Chạy toàn bộ kịch bản demo governance")
     parser.add_argument("--reset", action="store_true", help="xóa metadata.db cũ trước khi chạy")
@@ -341,6 +388,8 @@ def main(argv=None):
         print(f"Đã xóa DB cũ: {DEFAULT_DB_PATH}")
     init_database(seed_sample_data=False)
     print(f"DB: {DEFAULT_DB_PATH}")
+    lake.ensure_bucket()
+    print(f"Kho dữ liệu: {lake.lake_root()}" + (f" (MinIO {lake.s3_endpoint()})" if lake.lake_uri() else " (đĩa local)"))
 
     tieu_de("BƯỚC 1: Tách dữ liệu eICU demo theo bệnh viện + chuyển nguồn khác về schema chuẩn")
     split_hospitals.main(args.top)
@@ -467,6 +516,11 @@ def main(argv=None):
     tieu_de("KỊCH BẢN 8: Dữ liệu AI-ready cho mô hình XGBoost của nhóm AI (23 đặc trưng 24 giờ đầu)")
     ket_qua.append(("Kịch bản 8: bảng 23 đặc trưng cho mô hình, phần eICU khớp đúng cohort của notebook "
                     "(2.326 bệnh nhân, 191 ca tử vong), truy được nguồn gốc", kich_ban_du_lieu_mo_hinh()))
+
+    # -----------------------------------------------------------------------
+    tieu_de("KỊCH BẢN 9: gate3 – AI readiness: dữ liệu sạch từng dòng nhưng sai đơn vị đo ở một viện")
+    ket_qua.append(("Kịch bản 9: gate3 kiểm tra mức bộ dữ liệu + datasheet; glucose sai đơn vị lọt qua gate1 / gate2 "
+                    "nhưng bị gate3 chặn đúng lô, gửi lại thì RESOLVED", kich_ban_ai_readiness(spark, lo_kem_co_san)))
 
     # -----------------------------------------------------------------------
     tieu_de("TỔNG KẾT")

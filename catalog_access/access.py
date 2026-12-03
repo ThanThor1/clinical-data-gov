@@ -56,7 +56,7 @@ def load_policies(policy_path: Optional[str] = None) -> Dict[str, Any]:
     dau_vet = os.stat(path).st_mtime_ns
     da_doc = _CHINH_SACH_DA_DOC.get(path)
     if da_doc is None or da_doc[0] != dau_vet:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             da_doc = _CHINH_SACH_DA_DOC[path] = (dau_vet, yaml.safe_load(f))
     return da_doc[1]
 

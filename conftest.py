@@ -2,6 +2,12 @@
 
 import os
 
+# Test chạy trên đĩa local (thư mục tạm), không phụ thuộc MinIO: bỏ LAKE_URI của shell trước khi import pipeline
+# (hằng RAW_DIR / STD_DIR / AI_DIR được tính lúc import). Test MinIO thật: đặt TEST_LAKE_URI.
+os.environ.pop("LAKE_URI", None)
+if os.environ.get("TEST_LAKE_URI"):
+    os.environ["LAKE_URI"] = os.environ["TEST_LAKE_URI"]
+
 import pytest
 
 from catalog_access.init_db import init_database

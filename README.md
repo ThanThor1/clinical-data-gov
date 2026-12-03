@@ -16,6 +16,7 @@ nhãn tử vong trong bệnh viện mà mô hình XGBoost + SHAP của nhóm AI 
 | Data contract + quality gate | `contracts/*.yaml`, `governance/gates.py` (gate1: schema + hợp đồng + quyền riêng tư, gate2: Kahn) trên hồ sơ dữ liệu tính bằng Spark (`governance/profiling.py`) |
 | Theo dõi thay đổi schema và phiên bản | `governance/schema_registry.py` – phát hiện đổi tên / xóa / đổi kiểu cột theo từng viện; kỹ sư dữ liệu **duyệt** đổi tên cột hợp lệ (`approve_rename`) thay cho việc bắt bệnh viện gửi lại; phiên bản bảng Delta + phiên bản code của từng lần chạy |
 | Audit + phân quyền | `catalog_access/access.py`, `data_access.py`, `audit.py` – RBAC được thực thi khi đọc/ghi (pandas và Spark), sổ audit có chuỗi băm HMAC; dashboard đăng nhập bằng mật khẩu băm PBKDF2 (`catalog_access/auth.py`) |
+| Dữ liệu **AI-ready** (sẵn sàng cho AI, chưa tới tầng feature) | `governance/readiness.py` – **gate3** kiểm tra MỨC BỘ DỮ LIỆU cho hai mục tiêu. **Che danh tính**: mã bệnh nhân và mã người đã giả danh (`patient_hash`, `person_hash`), không cột định danh / cột lạ (gate1), k-anonymity. **Dùng tốt cho học máy**: phân phối nhất quán giữa các lô gửi (bắt sai đơn vị đo), tỷ lệ nhãn hợp lý, nhãn mâu thuẫn / thiếu, trùng bản ghi, một người nhiều lượt nằm ICU (chia train / test theo `person_hash`). Phát hiện của dữ liệu nguồn ghi một lần vào bảng standardized. Mỗi lần chạy ghi báo cáo + **datasheet** (mục đích, nhãn, nguồn, giấy phép, thời gian thu thập, hạn chế, từ điển cột, nhãn theo nhóm) vào `readiness_reports` |
 | Phát hiện vi phạm do **pipeline hoặc schema** thay đổi | `governance/violation_engine.py` – ghi vi phạm, chỉ ra bảng AI-ready bị ảnh hưởng và lô gây lỗi, vòng đời OPEN → RESOLVED / SUPERSEDED; `governance/pipeline_drift.py` – code pipeline đổi mà đầu ra lệch (cùng đầu vào) → chặn; nguồn định nghĩa cột khác hợp đồng → cảnh báo `SEMANTIC_MISMATCH` |
 
 ---
@@ -46,6 +47,8 @@ data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake)        ←
    │   cổng provenance: bảng đầu vào phải khớp checksum một phiên bản pipeline đã ghi
    │   giả danh patient_id bằng HMAC-SHA256 (hàm có sẵn của Spark), đặc trưng xét nghiệm (groupBy)
    │   gate1 (+ luật quyền riêng tư tầng AI-ready), gate2, kiểm tra lệch đầu ra khi code đổi
+   │   gate3 – AI readiness (mức bộ dữ liệu): phân phối giữa các lô, nhãn, một người nhiều lượt,
+   │   k-anonymity ... + datasheet (readiness_reports); BREAKING -> không ghi, giữ phiên bản trước
    │   bảng 24h: cohort (tuổi ≥ 18, nằm ICU ≥ 4 giờ, có nhãn), cửa sổ 0–1440 phút, 9 đặc trưng sinh hiệu +
    │   10 đặc trưng xét nghiệm (groupBy), BMI, GCS, nhãn tử vong trong bệnh viện
    ▼
@@ -54,13 +57,17 @@ data/ai_ready/ai_ready_mortality_24h/                 (Delta Lake)              
 
 metadata.db (SQLite, chế độ WAL): datasets, schema_versions, schema_approvals, lineage_edges, violations,
              audit_log, pipeline_runs, batch_ingestions, batch_profiles, dataset_versions,
-             dataset_version_inputs, code_approvals
-dashboard/app.py (Streamlit, đăng nhập bằng mật khẩu): Catalog · Truy cập dữ liệu · Lineage · Provenance ·
-             Vi phạm (kèm duyệt đổi tên cột) · Audit
+             dataset_version_inputs, code_approvals, readiness_reports
+dashboard/app.py (Streamlit, đăng nhập bằng mật khẩu): Tổng quan · Demo trực tiếp · Dữ liệu AI-ready · Sự cố & vi phạm (kèm duyệt đổi tên
+             cột) · Catalog · Truy cập dữ liệu · Lineage · Provenance · Audit
 Spark chạy local[*] trên một máy, hoặc trên cụm Spark standalone (1 master + 2 worker) bằng docker-compose.
 ```
 
 Mức độ vi phạm: **BREAKING** chặn lô, **WARNING** cho qua nhưng ghi lại, **INFO** chỉ để biết.
+**Chấp nhận rủi ro:** kỹ sư dữ liệu xem xét một cảnh báo (hoặc cả một loại cảnh báo) và chấp nhận rủi ro kèm lý do
+ngay trên dashboard (trang Sự cố) -> cảnh báo chuyển **ACKNOWLEDGED**, ghi sổ audit; mỗi vi phạm có một chữ ký
+(bảng | lô | loại lỗi | khóa) nên lần chạy sau gặp lại đúng vấn đề đó sẽ tự đóng thay vì mở lại. Lỗi BREAKING không
+chấp nhận được. Bỏ chấp nhận được (cảnh báo mở lại ở lần chạy sau).
 Trạng thái vi phạm: **OPEN** → **RESOLVED** (lô / bảng qua cổng ở lần chạy sau) hoặc **SUPERSEDED** (lần chạy sau
 ghi lại đúng lỗi đó), tự cập nhật khi mỗi lần chạy kết thúc.
 Lỗi theo tỷ lệ chỉ BREAKING khi vượt ngưỡng (1% dòng, hoặc `max_null_pct` với ô trống) **và** có ít nhất
@@ -144,6 +151,23 @@ Thư mục `data/` không được commit (xem `.gitignore`). Khi dùng dữ li�
 
 ---
 
+### 3.1. Kho dữ liệu MinIO + Delta Lake
+
+Ba tầng **raw** (CSV), **standardized** và **AI-ready** (bảng Delta Lake) nằm trong bucket `lakehouse` của
+**MinIO** (kho đối tượng tương thích S3). Không có Hadoop / HDFS: Spark chỉ dùng jar `hadoop-aws` làm thư viện client
+S3 (`s3a://`); dashboard và `read_table` đọc Delta bằng thư viện `deltalake` (không cần Java). Đầu vào
+`data/01_landing`, `data/02_staging` vẫn nằm trên đĩa. Mọi truy cập file đi qua lớp `lake/`.
+
+```bash
+cp .env.example .env                 # tài khoản MinIO, LAKE_URI, S3_ENDPOINT
+docker compose up -d minio           # API :9000, giao diện web http://localhost:9001 (minioadmin / minioadmin)
+set -a; source .env; set +a          # chạy pipeline từ máy: nạp biến môi trường
+python run_demo.py --reset           # bucket được tạo tự động
+```
+
+Không đặt `LAKE_URI` thì dữ liệu nằm trong `data/raw`, `data/standardized`, `data/ai_ready` như trước (kiểm thử
+luôn chạy ở chế độ này). Lần đầu chạy với MinIO, Spark tải thêm jar `hadoop-aws` + AWS SDK (khoảng 40 MB).
+
 ## 4. Chạy
 
 ### 4.1. Demo một lệnh
@@ -153,7 +177,7 @@ python run_demo.py --reset            # 186 viện eICU + Challenge 2012, khoả
 python run_demo.py --reset --top 3    # chạy nhanh với 3 viện eICU đông bệnh nhân nhất (+ Challenge 2012 nếu có)
 ```
 
-Chạy 9 kịch bản và in ✅ / ❌ cho từng kịch bản:
+Chạy 10 kịch bản và in ✅ / ❌ cho từng kịch bản:
 
 1. Dữ liệu thật của 187 nguồn gửi đi qua 3 tầng. Các lô kém chất lượng **có sẵn** trong eICU bị chặn đúng lô
    (6 lô vital: viện 246 thiếu 64–100% nhịp tim, 3 lô có nhiều nhịp tim < 20); 6.520 bệnh nhân lên AI-ready
@@ -181,7 +205,15 @@ Chạy 9 kịch bản và in ✅ / ❌ cho từng kịch bản:
    quyền; phần eICU **khớp đúng cohort của notebook** `process_patient.ipynb` (2.326 bệnh nhân, 191 ca tử vong);
    truy được lô nguồn và lineage của GCS (bảng APACHE của eICU, tham số `GCS` gốc của Challenge 2012).
 
-`--reset` xóa `metadata.db` cũ trước khi chạy. Bỏ `--reset` thì chạy tiếp trên DB hiện có.
+9. **gate3 – AI readiness**: báo cáo kiểm tra mức bộ dữ liệu + datasheet của hai bảng AI-ready (dữ liệu thật qua
+   cổng, kèm cảnh báo: 5 lượt chết ở ICU nhưng ra viện còn sống, 416 người eICU nằm ICU nhiều lượt,
+   k-anonymity ...; GCS của hai nguồn khác định nghĩa được khai báo ở sổ nguồn -> SEMANTIC_MISMATCH).
+   Viện hạng 1 gửi glucose theo mmol/L ở đợt 3: giá trị vẫn hợp lệ từng dòng nên gate1 / gate2 cho qua, gate3 chặn
+   (`DISTRIBUTION_INCONSISTENCY` ghi một lần vào `standardized_labs`, chỉ ra đúng lô và hai bảng AI-ready bị ảnh
+   hưởng), tầng AI-ready giữ phiên bản sạch; viện gửi lại -> RESOLVED.
+
+`--reset` xóa `metadata.db` cũ trước khi chạy. **Cần `--reset` sau khi cập nhật lên phiên bản có gate3 / person_hash**:
+`standardized_patients` có thêm cột `person_id` và hai bảng AI-ready có thêm `person_hash` (mã NGƯỜI giả danh, để chia train / test theo người), DB cũ sẽ coi đó là đầu ra lệch do code đổi (`PIPELINE_OUTPUT_DRIFT`). Bỏ `--reset` thì chạy tiếp trên DB hiện có.
 Trong lúc chạy, giao diện Spark ở http://localhost:4040.
 
 ### 4.2. Chạy từng bước
@@ -194,7 +226,7 @@ python -m pipeline.standardize            # raw -> standardized (Spark + Delta)
 python -m pipeline.build_ai_ready         # standardized -> ai_ready (Spark + Delta)
 
 # Gây lỗi giả lập cho đợt 3 rồi chạy lại standardize để xem bị chặn
-python -m pipeline.inject_errors --loi doi_ten               # doi_ten | doi_kieu | xoa_cot | nhip_tim_500 | thieu_can_nang
+python -m pipeline.inject_errors --loi doi_ten               # doi_ten | doi_kieu | xoa_cot | nhip_tim_500 | thieu_can_nang | glucose_mmol
 python -m pipeline.inject_errors --loi xoa_cot --vien 264    # chỉ định viện
 python -m pipeline.inject_errors --sua-lai --vien 123        # khôi phục đợt 3 của viện 123
 
@@ -237,6 +269,25 @@ streamlit run dashboard/app.py            # http://localhost:8501
 
 Đây là mật khẩu demo, **đổi khi triển khai thật**: `python -m catalog_access.auth "<mật khẩu mới>"` rồi dán chuỗi
 băm vào mục `passwords` của `catalog_access/policies.yaml`.
+Dashboard nhiều trang (`st.navigation`, mã ở `dashboard/app_pages/`), mỗi trang trả lời câu hỏi của một nhóm người xem;
+menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền của tôi; chỉ kỹ sư thấy Nhật ký audit):
+
+| Trang | Trả lời câu hỏi |
+|---|---|
+| Tổng quan | Hệ thống có ổn không? Dữ liệu AI-ready dùng được chưa? Việc gì cần xử lý (kèm cách xử lý)? Biểu đồ lỗi chặn theo lần chạy và sự cố đang mở theo loại |
+| Demo trực tiếp (chỉ kỹ sư) | Chọn một tình huống lỗi (đổi tên cột, xóa cột, sai kiểu, giá trị phi lý, thiếu giá trị, sai đơn vị đo) → làm hỏng đợt 3 của một viện → chạy pipeline ở nền → xem lỗi bị chặn ở cổng nào, bảng AI nào được bảo vệ → khôi phục dữ liệu gốc. Có kịch bản trình bày 5 phút |
+| Dữ liệu AI-ready | Bảng có qua gate3 không, cần lưu ý gì khi dùng (danh tính, học máy), nhãn theo nhóm, datasheet (tải JSON) |
+| Danh mục dữ liệu | Có những bảng nào, của ai, hợp đồng nào, cột nào nhạy cảm, cấu trúc thực tế |
+| Quyền của tôi | Tôi được đọc tầng nào, cột nào bị ẩn; đọc thử một bảng qua lớp phân quyền |
+| Sự cố & vi phạm | Cái gì đang hỏng (gom theo loại, kèm việc cần làm), ở viện / lô nào, ảnh hưởng bảng AI nào; duyệt đổi tên cột |
+| Nguồn gốc (lineage) | Một biến AI-ready đến từ đâu (sơ đồ Graphviz); một cột nguồn hỏng thì ảnh hưởng gì |
+| Lịch sử tạo dữ liệu | Bảng tạo khi nào, từ bao nhiêu lô / viện, kiểm tra checksum, time travel Delta, các lần chạy |
+| Nhật ký audit | Sổ có toàn vẹn không, ai đã làm gì |
+
+Thanh bên của mọi trang báo pipeline đang chạy hay đang nghỉ (tự làm mới 3 giây một lần, kể cả lần chạy từ lịch /
+dòng lệnh); chạy xong thì trang tự tải lại số liệu. Pipeline khởi động từ trang Demo chạy trong tiến trình con
+(`python -m pipeline.run_pipeline`), trạng thái và nhật ký ghi ở `.dashboard/` cạnh `metadata.db`.
+Giao diện dùng theme ở `.streamlit/config.toml` (font Be Vietnam Pro, icon Material Symbols); chạy lệnh từ gốc repo.
 Trang **Truy cập dữ liệu** đọc bảng thật qua `read_table` nên kết quả (được phép / bị từ chối / bị ẩn cột)
 và dòng audit giống hệt khi đọc từ code. Dashboard đọc bảng Delta bằng thư viện `deltalake`, không cần Java.
 
@@ -250,7 +301,30 @@ python run_eval.py --out ket_qua_eval     # ghi thêm CSV + tong_hop.json
 
 Chạy trên thư mục tạm và DB tạm, không đụng `data/` hay `metadata.db` thật.
 
-### 4.5. Kiểm thử
+### 4.5. Chạy định kỳ (vận hành)
+
+Pipeline vận hành chạy một lệnh: raw -> standardized -> AI-ready trong **một** lần chạy, và chỉ chạy khi có việc:
+file raw mới / bị sửa (checksum chưa từng thấy), code pipeline hoặc hợp đồng / sổ nguồn đổi, hoặc vừa duyệt đổi
+tên cột. Có khóa (`metadata.db.lock`) nên hai lần chạy không chồng nhau.
+
+```bash
+python -m pipeline.run_pipeline --chi-kiem-tra     # có việc không? mã thoát 0 = có, 99 = không
+python -m pipeline.run_pipeline --chi-khi-co-moi   # chạy nếu có việc
+python -m pipeline.lich_chay --moi-phut 15         # tự kiểm tra 15 phút một lần (Ctrl+C để dừng)
+```
+
+Ba cách lập lịch, chọn một:
+
+| Cách | Lệnh / cấu hình |
+|---|---|
+| Bộ lập lịch có sẵn (Docker) | `docker compose --profile scheduler up -d scheduler` (đổi chu kỳ: `LICH_MOI_PHUT=5`) |
+| cron | `*/15 * * * * cd /đường/dẫn/repo && .venv/bin/python -m pipeline.run_pipeline --chi-khi-co-moi >> logs/pipeline.log 2>&1` |
+| Airflow | chép `orchestration/airflow/clinical_data_gov_dag.py` vào `dags/`, đặt `CLINICAL_GOV_REPO`, `CLINICAL_GOV_PYTHON`; DAG `clinical_data_gov_pipeline`: `kiem_tra_co_viec` (không có việc -> skipped) -> `chay_pipeline` -> `tom_tat_vi_pham`, 30 phút một lần, không chạy bù. Đã nạp thử không lỗi với Airflow 3.4 |
+
+Mã thoát của `run_pipeline`: 0 thành công / một phần bị chặn / không có việc, 1 bị chặn hoàn toàn, 2 lỗi. Mỗi lần
+chạy hiện trên dashboard (Lịch sử tạo dữ liệu) với mô tả "chạy theo lịch: <lý do>".
+
+### 4.6. Kiểm thử
 
 ```bash
 pytest                    # toàn bộ (test Spark mất vài phút)
@@ -346,6 +420,16 @@ cho mọi viện, kể cả nguồn Challenge 2012 sau khi ánh xạ). Mỗi c�
 có cột nào là `sensitive` ở bất kỳ hợp đồng nào. Các hợp đồng `raw_*` cũng là **schema chuẩn** mà mọi nguồn phải
 được ánh xạ về.
 
+Hợp đồng tầng `ai_ready` có thêm mục `readiness` – cấu hình **gate3** (`governance/readiness.py`):
+
+| Trường | Ý nghĩa |
+|---|---|
+| `intended_use`, `label_definition`, `limitations` | mục đích sử dụng, định nghĩa nhãn, hạn chế đã biết – đưa vào datasheet |
+| `label`, `label_source_column`, `label_missing` | cột nhãn, cột gốc ở standardized, nhãn thiếu bị `excluded` (loại) hay `zero` (gán 0 → cảnh báo) |
+| `label_pct`, `label_pct_by_source` | khoảng tỷ lệ nhãn dương hợp lý (%), toàn bảng / theo nguồn; ngoài khoảng → BREAKING (≥ 200 dòng mới xét) |
+| `quasi_identifiers`, `k_min` | cột gần định danh và k của k-anonymity |
+| `consistency` | biến của từng bảng standardized được so phân phối giữa các lô (≥ 10 bệnh nhân; lệch ≥ 3 lần → BREAKING, ≥ 2 → WARNING). Khác biệt định nghĩa giữa các nguồn khai báo ở `semantics` của sổ nguồn |
+
 ### 6.4. Sổ đăng ký nguồn – `sources/*.yaml`
 
 Mỗi hệ thống nguồn một file (`python -m governance.sources` để xem). Đúng một nguồn có `hospitals: default`
@@ -354,6 +438,7 @@ Mỗi hệ thống nguồn một file (`python -m governance.sources` để xem)
 | Trường | Ý nghĩa |
 |---|---|
 | `name`, `system`, `license`, `url` | tên, mô tả, giấy phép, nơi tải – hiện trong catalog |
+| `collection_period`, `person_id` | thời gian thu thập, nguồn có mã người hay không – đưa vào datasheet của gate3 |
 | `format` | `csv_wide` (đúng schema chuẩn) hoặc `eav_long` (dạng dài, cần bộ chuyển) |
 | `landing`, `files` | thư mục và các file gốc (bộ chuyển đọc thẳng `.tar.gz`, không giải nén) |
 | `missing_value`, `id_parameter`, `time_column` | giá trị "không có" của nguồn, tham số mã lượt nằm ICU, cột thời gian `hh:mm` |
@@ -431,22 +516,20 @@ Không chạy `VACUUM` trên bảng Delta nếu còn muốn kiểm tra lại phi
 
 ## 8. Kết quả đánh giá (`python run_eval.py`)
 
-> Số liệu bên dưới đo **trước** khi thêm bảng APACHE và bảng `ai_ready_mortality_24h` (tầng raw lúc đó có 1.683
-> file, nay 2.244 file). Chạy lại `python run_eval.py` để cập nhật trước khi đưa vào báo cáo.
-
-Chạy trên toàn bộ dữ liệu: 186 bệnh viện eICU + nguồn Challenge 2012 (187 nguồn gửi), 561 đợt gửi, 1.683 file,
-khoảng 2,54 triệu dòng; Spark `local[*]` trên laptop 12 core; cả lần đánh giá mất khoảng 13 phút.
+Đo ngày 02/12/2026 trên toàn bộ dữ liệu: 186 bệnh viện eICU + nguồn Challenge 2012 (187 nguồn gửi), 561 đợt gửi,
+2.244 lô, khoảng 2,56 triệu dòng; laptop AMD Ryzen 5 6600H (12 luồng, 14 GB RAM), Spark `local[*]`; cả lần đánh giá
+khoảng 30 phút. Kết quả chi tiết (CSV + `tong_hop.json`): `docs/bao_cao/so_lieu/`.
 
 | Phép đo | Kết quả |
 |---|---|
-| Dữ liệu thật, hai hệ thống nguồn | 1.677 / 1.683 lô qua cổng; chặn 6 lô vital kém chất lượng có sẵn của eICU; 210 cảnh báo; làm sạch 342 nhịp tim và 2 cân nặng ngoài khoảng hợp lý; **6.520 bệnh nhân lên AI-ready (2.520 eICU + 4.000 Challenge 2012)**; 1 cảnh báo `SEMANTIC_MISMATCH` (nhãn tử vong của Challenge 2012 là tử vong trong bệnh viện) |
-| 5 loại lỗi dữ liệu giả lập – có governance | phát hiện đúng loại 5/5, chặn đúng lô 5/5, chỉ ra bảng AI-ready 5/5, **0 dòng nhiễm bẩn** |
-| 5 loại lỗi – không governance (Spark đọc CSV theo vị trí, không cổng) | 4/5 lỗi ảnh hưởng AI-ready, đều **âm thầm**: xóa cột làm lệch cột (8 dòng sai), nhịp tim 500 (10 dòng sai), đổi kiểu và thiếu cân nặng (9 và 3 dòng mất giá trị); đổi tên cột bị che vì Spark khớp theo vị trí |
-| 2 loại lỗi **pipeline** giả lập (đổi cân nặng sang pound, đảo nhãn tử vong) | cổng hợp đồng bắt được 0/2 (dữ liệu sai vẫn đúng luật); bộ phát hiện lệch đầu ra bắt 2/2, chỉ ra bảng AI-ready 2/2, **0 dòng nhiễm bẩn**; tắt bộ phát hiện thì **12.544 dòng** AI-ready bị sai (6.024 cân nặng + 6.520 nhãn); sửa code chạy lại thì tầng AI-ready trở về như lúc sạch |
-| Hiệu năng | lập hồ sơ 1.683 lô: Spark 14,1 s (pandas từng file 19,4 s); cả pipeline 31–42 s; theo số core: 1 core 83,3 s → 8 core 38,1 s (nhanh 2,2 lần); theo lượng dữ liệu: 0,75 → 2,54 triệu dòng (×3,4) thì thời gian 18,3 → 33,1 s (×1,8); chạy lại khi không file nào đổi 17,4 s (lần đầu 31,5 s) |
-| Phân quyền | 24/24 ô (vai trò × tầng × đọc/ghi) đúng thiết kế; người lạ bị từ chối; gõ tên vai trò (`data_engineer`) không được cấp quyền; cột định danh bị ẩn với analyst |
-| Sổ audit | phát hiện 4/4 kiểu can thiệp: sửa dòng, xóa dòng giữa, chèn dòng giả (không có khóa), xóa dòng cuối |
-| Provenance | truy ngược AI-ready về 1.677 lô của 187 nguồn gửi; chặn bảng bị ghi ngoài pipeline; kiểm tra lại phiên bản cũ bằng time travel; phát hiện file raw bị sửa sau khi nạp |
+| E1. Dữ liệu thật, hai hệ thống nguồn | 2.238 / 2.244 lô qua cổng; chặn 6 lô vital kém chất lượng có sẵn của eICU (3 PLAUSIBILITY, 3 COMPLETENESS); 220 cảnh báo; làm sạch 13.527 nhịp thở, 1.186 SaO2, 413 MAP, 342 nhịp tim TB, 310 nhiệt độ, 2 cân nặng ngoài khoảng hợp lý; **6.520 lượt nằm ICU lên AI-ready (2.520 eICU + 4.000 Challenge 2012)**, bảng 24h 6.320; 3 cảnh báo `SEMANTIC_MISMATCH`; **gate3: cả hai bảng đạt, 0 lô bị chặn oan**, 3 lô lệch phân phối 2–3 lần chỉ cảnh báo |
+| E2. 6 loại lỗi dữ liệu giả lập – có governance | phát hiện đúng loại 6/6, chặn đúng lô 6/6, chỉ ra bảng AI-ready 6/6, **0 dòng nhiễm bẩn**; glucose gửi theo mmol/L (đúng từng dòng) chỉ gate3 bắt được |
+| E2. – không governance (Spark đọc CSV theo vị trí, không cổng) | 5/6 lỗi ảnh hưởng AI-ready, đều **âm thầm**: xóa cột (8 dòng sai, 8 mất giá trị), nhịp tim 500 (10 dòng sai), glucose mmol/L (9 dòng sai), đổi kiểu và thiếu cân nặng (9 và 3 dòng mất giá trị); đổi tên cột bị che vì Spark khớp theo vị trí |
+| E7. 2 loại lỗi **pipeline** giả lập (cân nặng sang pound, đảo nhãn tử vong) | cổng hợp đồng bắt được 0/2; bộ phát hiện lệch đầu ra bắt 2/2, **0 dòng nhiễm bẩn**; tắt bộ phát hiện thì gate3 vẫn chặn lỗi đảo nhãn (1/2), lỗi pound làm sai **6.024 dòng** AI-ready; sửa code chạy lại thì tầng AI-ready trở về như lúc sạch |
+| E3. Hiệu năng | lập hồ sơ 2.244 lô: Spark 22,4 s (pandas từng file 37,9 s); cả pipeline 86,9 s, chạy lại khi không file nào đổi 61,5 s; theo số core: 1 core 206,6 s → 8 core 73,8 s (nhanh 2,8 lần), 12 luồng 73,5 s; theo lượng dữ liệu: 0,76 → 2,56 triệu dòng (×3,4) thì thời gian 34,8 → 68,8 s (×2,0) |
+| E4. Phân quyền | 24/24 ô (vai trò × tầng × đọc/ghi) đúng thiết kế; người lạ bị từ chối; gõ tên vai trò (`data_engineer`) không được cấp quyền; cột định danh bị ẩn với analyst |
+| E5. Sổ audit | phát hiện 4/4 kiểu can thiệp: sửa dòng, xóa dòng giữa, chèn dòng giả (không có khóa), xóa 5 dòng cuối |
+| E6. Provenance | truy ngược AI-ready về 2.238 lô của 187 nguồn gửi; 2.241 checksum khớp; chặn bảng bị ghi ngoài pipeline; kiểm tra lại phiên bản cũ bằng time travel; phát hiện file raw bị sửa sau khi nạp |
 
 (Thời gian chạy có thể chênh tùy máy.)
 
@@ -463,7 +546,7 @@ khoảng 2,54 triệu dòng; Spark `local[*]` trên laptop 12 core; cả lần �
 - Người có **cả** khóa sổ audit và quyền ghi DB vẫn có thể ghi lại toàn bộ chuỗi băm. Nên định kỳ lưu
   băm dòng cuối (`hash_cuoi`) ra một nơi khác để đối chiếu.
 - Phần ra quyết định của cổng kiểm tra và ghi metadata (SQLite) chạy tuần tự trên driver, nên thêm core
-  quá 8 không nhanh hơn (đo được: 8 core 38,1 s, 12 core 40,8 s – đúng định luật Amdahl). Muốn mở rộng tiếp
+  quá 8 không nhanh hơn (đo được: 8 core 73,8 s, 12 luồng 73,5 s – đúng định luật Amdahl). Muốn mở rộng tiếp
   cần ghi metadata theo lô lớn hoặc dùng cơ sở dữ liệu chịu được ghi song song.
 - 186 "bệnh viện" eICU có cùng cấu trúc; tính không đồng nhất thật đến từ nguồn thứ hai (Challenge 2012: khác định
   dạng, tên biến, mã hóa, giá trị thiếu, cách ghi thời gian, định nghĩa nhãn). Nguồn này được coi là một "viện"

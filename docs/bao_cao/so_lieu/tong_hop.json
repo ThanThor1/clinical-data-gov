@@ -1,0 +1,178 @@
+{
+  "E1_du_lieu_that": {
+    "so_vien": 187,
+    "so_vien_theo_nguon": {
+      "eicu_demo": 186,
+      "challenge2012": 1
+    },
+    "so_dot_gui": 561,
+    "lo_theo_ket_qua": {
+      "apache:ACCEPTED": 561,
+      "lab:ACCEPTED": 561,
+      "patient:ACCEPTED": 561,
+      "vital:ACCEPTED": 555,
+      "vital:BLOCKED": 6
+    },
+    "breaking_theo_loai": {
+      "PLAUSIBILITY": 3,
+      "COMPLETENESS": 3
+    },
+    "lo_bi_chan": [
+      "raw_vital_hospital_184 / 2026-12-02_20-00-00",
+      "raw_vital_hospital_246 / 2026-12-02_08-00-00",
+      "raw_vital_hospital_246 / 2026-12-02_14-00-00",
+      "raw_vital_hospital_246 / 2026-12-02_20-00-00",
+      "raw_vital_hospital_266 / 2026-12-02_08-00-00",
+      "raw_vital_hospital_267 / 2026-12-02_20-00-00"
+    ],
+    "warning": 220,
+    "canh_bao_ngu_nghia": [
+      "raw_apache_hospital_c2012",
+      "raw_vital_hospital_c2012",
+      "raw_patient_hospital_c2012"
+    ],
+    "lam_sach": {
+      "weight_kg": 2,
+      "heartrate_mean": 342,
+      "systemicmean": 413,
+      "sao2": 1186,
+      "respiration": 13527,
+      "temperature": 310,
+      "temperature_doi_F_sang_C": 2912
+    },
+    "so_dong_ai_ready": 6520,
+    "gate3": {
+      "ai_ready_mortality_24h": {
+        "dat": true,
+        "so_dong": 6320,
+        "so_chan": 0,
+        "so_canh_bao": 6,
+        "lo_lech_bi_chan": 0,
+        "lo_lech_canh_bao": 3,
+        "khong_pass": [
+          "Phân phối nhất quán giữa các lô gửi: WARNING",
+          "Nhãn mâu thuẫn (ICU / bệnh viện): WARNING",
+          "Nhãn thiếu: INFO",
+          "Một người nhiều lượt nằm ICU: WARNING",
+          "k-anonymity (k = 5): WARNING"
+        ]
+      },
+      "ai_ready_icu_mortality": {
+        "dat": true,
+        "so_dong": 6520,
+        "so_chan": 0,
+        "so_canh_bao": 7,
+        "lo_lech_bi_chan": 0,
+        "lo_lech_canh_bao": 3,
+        "khong_pass": [
+          "Phân phối nhất quán giữa các lô gửi: WARNING",
+          "Nhãn mâu thuẫn (ICU / bệnh viện): WARNING",
+          "Nhãn thiếu: WARNING",
+          "Một người nhiều lượt nằm ICU: WARNING",
+          "k-anonymity (k = 5): WARNING"
+        ]
+      }
+    },
+    "thoi_gian_giay": 93.7
+  },
+  "E2_loi": {
+    "phat_hien": "6/6",
+    "chan_dung_lo": "6/6",
+    "dong_nhiem_ban_co_governance": 0,
+    "loi_anh_huong_khi_khong_governance": 5
+  },
+  "E3_hieu_nang": {
+    "lap_ho_so": {
+      "so_file": 2244,
+      "pandas_tung_file_giay": 37.9,
+      "spark_giay": 22.4
+    },
+    "tang_dan": {
+      "lan_dau_giay": 86.9,
+      "chay_lai_giay": 61.5
+    },
+    "theo_so_core": [
+      {
+        "so_core": 1,
+        "giay": 206.6,
+        "tang_toc": 1.0
+      },
+      {
+        "so_core": 2,
+        "giay": 129.6,
+        "tang_toc": 1.59
+      },
+      {
+        "so_core": 4,
+        "giay": 85.1,
+        "tang_toc": 2.43
+      },
+      {
+        "so_core": 8,
+        "giay": 73.8,
+        "tang_toc": 2.8
+      },
+      {
+        "so_core": 12,
+        "giay": 73.5,
+        "tang_toc": 2.81
+      }
+    ],
+    "theo_so_vien": [
+      {
+        "so_vien": 25,
+        "so_dong_raw": 761851,
+        "giay": 34.8,
+        "dong_moi_giay": 21889
+      },
+      {
+        "so_vien": 50,
+        "so_dong_raw": 1125644,
+        "giay": 39.8,
+        "dong_moi_giay": 28287
+      },
+      {
+        "so_vien": 100,
+        "so_dong_raw": 1746338,
+        "giay": 52.4,
+        "dong_moi_giay": 33299
+      },
+      {
+        "so_vien": 187,
+        "so_dong_raw": 2558219,
+        "giay": 68.8,
+        "dong_moi_giay": 37162
+      }
+    ]
+  },
+  "E4_phan_quyen": {
+    "dung_ky_vong": "24/24",
+    "nguoi_la_bi_tu_choi": true,
+    "ten_vai_tro_bi_tu_choi": true,
+    "read_table_nem_AccessDenied": true,
+    "an_patient_id_voi_analyst": true,
+    "ky_su_thay_patient_id": true
+  },
+  "E5_audit": {
+    "so_goc_toan_ven": true,
+    "so_dong": 111218,
+    "phat_hien": "4/4"
+  },
+  "E6_provenance": {
+    "so_lo_nguon_cua_ai_ready": 2238,
+    "so_vien_nguon": 187,
+    "so_file_kiem_checksum": 2241,
+    "checksum_khop_het": true,
+    "chan_bang_ghi_ngoai_pipeline": true,
+    "kiem_tra_phien_ban_cu_bang_time_travel": true,
+    "phat_hien_file_raw_bi_sua_sau_khi_nap": true
+  },
+  "E7_loi_pipeline": {
+    "phat_hien": "2/2",
+    "hop_dong_bat_duoc": "0/2",
+    "dong_nhiem_ban_co_bo_phat_hien": 0,
+    "dong_nhiem_ban_khong_co_bo_phat_hien": 6024,
+    "gate3_chan_khi_khong_co_bo_phat_hien": "1/2",
+    "khoi_phuc_sach": true
+  }
+}

@@ -1,0 +1,13 @@
+vai_tro,tang,doc,ghi,dung_ky_vong
+data_engineer,raw,True,True,True
+data_engineer,standardized,True,True,True
+data_engineer,ai_ready,True,True,True
+analyst,raw,False,False,True
+analyst,standardized,True,False,True
+analyst,ai_ready,True,False,True
+researcher,raw,False,False,True
+researcher,standardized,False,False,True
+researcher,ai_ready,True,False,True
+guest,raw,False,False,True
+guest,standardized,False,False,True
+guest,ai_ready,False,False,True

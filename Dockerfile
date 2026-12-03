@@ -17,7 +17,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     CLINICAL_GOV_DB=/app/state/metadata.db \
     PATIENT_HASH_KEY_FILE=/app/state/secrets/patient_hash.key \
     AUDIT_LOG_KEY_FILE=/app/state/secrets/audit_log.key \
-    MPLCONFIGDIR=/tmp/matplotlib \
     SPARK_HOME=/usr/local/lib/python3.12/site-packages/pyspark \
     PATH=/usr/local/lib/python3.12/site-packages/pyspark/bin:$PATH
 
@@ -34,8 +33,9 @@ RUN useradd --create-home --uid 1000 app \
     && chown -R app:app /app
 USER app
 
-# Tải sẵn jar Delta Lake vào ảnh (~/.ivy2.5.2) để lúc chạy không cần mạng
-RUN SPARK_UI=0 python -c "from pipeline.spark_session import get_spark; get_spark('tai-jar').stop()"
+# Tải sẵn jar Delta Lake + hadoop-aws (client S3 để Spark đọc / ghi MinIO) vào ảnh (~/.ivy2.5.2),
+# lúc chạy không cần mạng. LAKE_URI chỉ đặt cho lệnh này để bật nhánh S3; không cần MinIO đang chạy.
+RUN SPARK_UI=0 LAKE_URI=s3://lakehouse python -c "from pipeline.spark_session import get_spark; get_spark('tai-jar').stop()"
 
 # 8501 dashboard | 4040 giao diện Spark của driver | 7077, 8080 Spark master | 8081 Spark worker
 EXPOSE 8501 4040 7077 8080 8081

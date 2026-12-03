@@ -1,6 +1,7 @@
 """
 Kiểm thử dashboard bằng streamlit.testing (chạy app không cần trình duyệt) trên DB tạm
 đã có dữ liệu giả đi qua pipeline Spark. Tự bỏ qua nếu máy chưa cài streamlit hoặc chưa có Spark.
+App nhiều trang (st.navigation): vào trang bằng AppTest.switch_page("app_pages/<tệp>.py").
 """
 
 import os
@@ -14,12 +15,7 @@ from catalog_access import get_audit_logs  # noqa: E402
 from pipeline import build_ai_ready, inject_errors, standardize  # noqa: E402
 
 APP = os.path.join(os.path.dirname(__file__), "..", "app.py")
-TRANG = ["1. 📚 Catalog (Danh bạ dữ liệu)",
-         "2. 🔐 Truy cập dữ liệu (RBAC)",
-         "3. 🔗 Lineage (Đồ thị nguồn gốc)",
-         "4. 🧾 Provenance (Lần chạy & lô dữ liệu)",
-         "5. ⚠️ Vi phạm (Violations & Chặn lỗi)",
-         "6. 📋 Audit (Sổ nhật ký)"]
+TRANG = ["tong_quan", "demo", "du_lieu_ai", "danh_muc", "quyen_cua_toi", "su_co", "nguon_goc", "lich_su", "audit"]
 
 
 @pytest.fixture(scope="module")
@@ -42,6 +38,9 @@ def mt(du_lieu):
 def app(du_lieu, monkeypatch):
     import catalog_access.init_db as init_db
     monkeypatch.setattr(init_db, "DEFAULT_DB_PATH", du_lieu["db"])
+    # Trang Demo gây / gỡ lỗi giả lập trên tầng raw của DB tạm, không đụng tới dữ liệu thật của repo
+    monkeypatch.setattr(inject_errors, "RAW_DIR", du_lieu["raw"])
+    monkeypatch.setattr(inject_errors, "BACKUP_DIR", du_lieu["backup"])
     at = AppTest.from_file(APP, default_timeout=120)
     at.run()
     assert not at.exception
@@ -52,10 +51,14 @@ def _mo_trang(at, trang, nguoi_dung="engineer_alice"):
     """Vào trang `trang` bằng phiên đã đăng nhập của `nguoi_dung` (form đăng nhập có test riêng bên dưới)."""
     at.session_state["nguoi_dung"] = nguoi_dung
     at.run()
-    at.sidebar.radio[0].set_value(trang)
-    at.run()
+    if trang != "tong_quan":
+        at.switch_page(f"app_pages/{trang}.py").run()
     assert not at.exception, at.exception
     return at
+
+
+def _tieu_de(cac_alert):
+    return [a.proto.title for a in cac_alert]
 
 
 @pytest.mark.parametrize("trang", TRANG)
@@ -63,47 +66,75 @@ def test_moi_trang_hien_thi_khong_loi(app, trang):
     _mo_trang(app, trang)
 
 
-def test_trang_thai_theo_lan_chay_gan_nhat(app):
-    at = _mo_trang(app, TRANG[0])
-    canh_bao = " ".join(e.value for e in at.sidebar.error)
-    assert "LẦN CHẠY GẦN NHẤT CÓ LỖI BREAKING" in canh_bao
+@pytest.mark.parametrize("nguoi_dung, thay, khong_thay", [
+    ("guest_charlie", ["danh_muc", "quyen_cua_toi"],
+     ["demo", "du_lieu_ai", "su_co", "nguon_goc", "lich_su", "audit"]),
+    ("researcher_bob", ["du_lieu_ai", "su_co", "lich_su"], ["audit", "demo"]),
+    ("analyst_dave", ["du_lieu_ai", "su_co"], ["demo"]),
+])
+def test_menu_theo_vai_tro(app, nguoi_dung, thay, khong_thay):
+    for trang in thay:
+        _mo_trang(app, trang, nguoi_dung)
+    for trang in khong_thay:
+        with pytest.raises(ValueError):
+            _mo_trang(app, trang, nguoi_dung)
+
+
+def test_tong_quan_bao_du_lieu_hong_da_bi_chan(app):
+    at = _mo_trang(app, "tong_quan")
+    assert "Đã chặn dữ liệu hỏng, cần xử lý" in _tieu_de(at.warning)
+    noi_dung = " ".join(m.value for m in at.markdown)
+    assert "Bệnh viện đổi tên cột" in noi_dung                       # việc cần xử lý, tên dễ hiểu
+    assert "ai_ready_mortality_24h" in noi_dung                      # trạng thái gate3
 
 
 def test_nha_nghien_cuu_doc_raw_bi_tu_choi_va_ghi_audit(app, mt):
-    at = _mo_trang(app, TRANG[1], "researcher_bob")
-    lua_chon = next(o for o in at.selectbox[0].options if o.startswith("raw_patient_hospital_B"))
-    at.selectbox[0].set_value(lua_chon)
+    at = _mo_trang(app, "quyen_cua_toi", "researcher_bob")
+    at.selectbox[0].set_value("raw_patient_hospital_B")
     at.button[0].click()
     at.run()
-    assert any("TỪ CHỐI TRUY CẬP" in e.value for e in at.error)
+    assert "TỪ CHỐI TRUY CẬP" in _tieu_de(at.error)
     dong = get_audit_logs(db_path=mt["db"])[0]
     assert (dong["ai"], dong["bang_nao"], dong["ket_qua"]) == ("researcher_bob", "raw_patient_hospital_B", "DENIED")
 
 
 def test_chuyen_vien_phan_tich_bi_an_cot_dinh_danh(app):
-    at = _mo_trang(app, TRANG[1], "analyst_dave")
-    at.selectbox[0].set_value(next(o for o in at.selectbox[0].options if o.startswith("standardized_patients")))
+    at = _mo_trang(app, "quyen_cua_toi", "analyst_dave")
+    at.selectbox[0].set_value("standardized_patients")
     at.button[0].click()
     at.run()
-    assert any("ĐƯỢC PHÉP" in s.value for s in at.success)
+    assert "ĐƯỢC PHÉP" in _tieu_de(at.success)
     assert any("patient_id" in w.value for w in at.warning)
-    assert "patient_id" not in at.dataframe[-1].value.columns
+    assert "patient_id" not in at.dataframe[0].value.columns          # bảng vừa đọc (trước ma trận phân quyền)
 
 
-def test_khach_khong_xem_duoc_so_audit(app):
-    at = _mo_trang(app, TRANG[5], "guest_charlie")
-    assert any("không được xem nội dung sổ audit" in w.value for w in at.warning)
-    assert any("Chuỗi băm toàn vẹn" in s.value for s in at.success)
+def test_nha_nghien_cuu_khong_xem_duoc_audit_nhung_ky_su_thi_duoc(app):
+    with pytest.raises(ValueError):
+        _mo_trang(app, "audit", "researcher_bob")
+    at = _mo_trang(app, "audit")
+    assert "Sổ audit toàn vẹn" in _tieu_de(at.success)
+    assert len(at.dataframe[0].value) > 0
 
 
-def test_vi_pham_hien_lo_gay_loi(app):
-    at = _mo_trang(app, TRANG[4])
-    noi_dung = " ".join(m.value for m in at.markdown)
-    assert "SCHEMA_COLUMN_RENAMED" in noi_dung and "hospital_B/" in noi_dung
+def test_su_co_gom_theo_loai_va_chi_ra_lo(app):
+    at = _mo_trang(app, "su_co")
+    theo_loai = at.dataframe[0].value
+    assert "Bệnh viện đổi tên cột" in set(theo_loai["loai"])
+    danh_sach = at.dataframe[1].value
+    doi_ten = danh_sach[danh_sach["error_type"] == "SCHEMA_COLUMN_RENAMED"]
+    assert len(doi_ten) == 1 and doi_ten.iloc[0]["batch"].startswith("hospital_B/")
+    assert doi_ten.iloc[0]["affected_table"] == "raw_patient_hospital_B"
+    assert any(m.label == "Đang chặn dữ liệu" and int(m.value) > 0 for m in at.metric)
 
 
 def test_provenance_kiem_tra_checksum(app):
-    at = _mo_trang(app, TRANG[3])
+    at = _mo_trang(app, "lich_su")
+    # Bảng AI-ready (mặc định) được tạo TRƯỚC khi viện B sửa file đợt 3 -> kiểm tra phải báo file nguồn đã đổi
+    at.button[0].click()
+    at.run()
+    assert "Có file không còn khớp provenance" in _tieu_de(at.error)
+    # Bảng standardized tạo ở lần chạy sau (lô sửa đã bị chặn, không là nguồn) -> khớp
+    at.selectbox[0].set_value("standardized_vitals").run()
     at.button[0].click()
     at.run()
     assert any("khớp checksum" in s.value for s in at.success)
@@ -123,39 +154,34 @@ def _dang_nhap(at, ten, mat_khau):
 
 
 def test_chua_dang_nhap_chi_thay_form(app):
-    assert len(app.sidebar.radio) == 0 and len(app.text_input) == 2
+    assert len(app.text_input) == 2 and not any(b.label == "Đăng xuất" for b in app.button)
 
 
 def test_sai_mat_khau_bi_tu_choi_va_ghi_audit(app, mt):
     at = _dang_nhap(app, "researcher_bob", "mat-khau-sai")
     assert any("Sai tài khoản hoặc mật khẩu" in e.value for e in at.error)
-    assert "nguoi_dung" not in at.session_state and len(at.sidebar.radio) == 0
+    assert "nguoi_dung" not in at.session_state
     dong = get_audit_logs(db_path=mt["db"])[0]
     assert (dong["ai"], dong["lam_gi"], dong["ket_qua"]) == ("researcher_bob", "login", "DENIED")
 
 
 def test_dung_mat_khau_thi_vao_duoc(app, mt):
     at = _dang_nhap(app, "analyst_dave", "dave@2026")
-    assert at.session_state["nguoi_dung"] == "analyst_dave" and len(at.sidebar.radio) == 1
+    assert at.session_state["nguoi_dung"] == "analyst_dave"
     assert any("analyst_dave" in m.value for m in at.sidebar.markdown)
+    assert any(b.label == "Đăng xuất" for b in at.button)
     dong = get_audit_logs(db_path=mt["db"])[0]
     assert (dong["ai"], dong["lam_gi"], dong["ket_qua"]) == ("analyst_dave", "login", "ALLOWED")
 
 
 # ---------------------------------------------------------------------------
-# Vòng đời vi phạm và duyệt đổi tên cột trên trang Vi phạm
+# Duyệt đổi tên cột trên trang Sự cố
 # ---------------------------------------------------------------------------
-
-def test_vi_pham_co_trang_thai(app):
-    at = _mo_trang(app, TRANG[4])
-    assert any(m.label == "Vi phạm đang mở" and int(m.value) > 0 for m in at.metric)
-    assert "Đang mở" in " ".join(m.value for m in at.markdown)
-
 
 def test_ky_su_duyet_doi_ten_cot_tren_dashboard(app, mt):
     from governance.schema_registry import get_schema_approvals
 
-    at = _mo_trang(app, TRANG[4])
+    at = _mo_trang(app, "su_co")
     next(b for b in at.button if b.label == "Duyệt đổi tên cột").click()
     at.run()
     assert not at.exception, at.exception
@@ -166,6 +192,66 @@ def test_ky_su_duyet_doi_ten_cot_tren_dashboard(app, mt):
 
 
 def test_chuyen_vien_phan_tich_khong_duyet_duoc(app):
-    at = _mo_trang(app, TRANG[4], "analyst_dave")
+    at = _mo_trang(app, "su_co", "analyst_dave")
     assert any("không duyệt được" in i.value for i in at.info)
     assert not any(b.label == "Duyệt đổi tên cột" for b in at.button)
+
+
+# ---------------------------------------------------------------------------
+# gate3 - Dữ liệu AI-ready
+# ---------------------------------------------------------------------------
+
+def test_trang_du_lieu_ai_hien_ket_luan_va_datasheet(app):
+    at = _mo_trang(app, "du_lieu_ai")
+    assert any(t.endswith("dùng được cho AI") for t in _tieu_de(at.success))
+    kiem_tra = at.dataframe[0].value
+    assert {"Nhãn", "Học máy", "Danh tính"} <= set(kiem_tra["nhom"])
+    assert any(m.label == "Số dòng" for m in at.metric)
+
+
+# ---------------------------------------------------------------------------
+# Chấp nhận rủi ro cho cảnh báo
+# ---------------------------------------------------------------------------
+
+def test_ky_su_chap_nhan_rui_ro_cho_canh_bao(app, mt):
+    from governance.violation_engine import get_acknowledgements, get_violations
+
+    at = _mo_trang(app, "su_co")
+    at.segmented_control(key="sc_trang_thai").set_value("Đang mở")
+    at.pills(key="sc_muc").set_value(["Cảnh báo"]).run()
+    assert not at.exception, at.exception
+    ma = int(at.dataframe[1].value.iloc[0]["id"])                    # dòng đầu danh sách (đang được xem)
+    at.text_input(key="sc_ly_do_mot").input("đặc điểm thật của dữ liệu nguồn")
+    next(b for b in at.button if b.label == "Chấp nhận rủi ro").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Đã chấp nhận rủi ro" in s.value for s in at.success)
+    assert next(v for v in get_violations(mt["db"]) if v["id"] == ma)["status"] == "ACKNOWLEDGED"
+    assert get_acknowledgements(mt["db"])[0]["acknowledged_by"] == "engineer_alice"
+
+
+# ---------------------------------------------------------------------------
+# Demo trực tiếp: gây lỗi giả lập rồi khôi phục (không chạy pipeline trong test)
+# ---------------------------------------------------------------------------
+
+def test_demo_gay_loi_roi_khoi_phuc(app, mt):
+    from governance.provenance import file_checksum
+
+    at = _mo_trang(app, "demo")
+    # Fixture đã gây lỗi đổi tên cột cho viện B (không khôi phục): trang nhận ra viện đang có lỗi
+    assert any("Viện B" in m.value for m in at.markdown)
+    at.segmented_control(key="demo_loai").set_value("nhip_tim_500").run()
+    vien = next(b for b in at.button if b.label.startswith("Làm hỏng dữ liệu viện")).label.rsplit(" ", 1)[-1]
+    next(b for b in at.button if b.label.startswith("Làm hỏng dữ liệu viện")).click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Đã gây lỗi" in s.value for s in at.success)
+    goc = os.path.join(mt["backup"], f"hospital_{vien}", "vitalPeriodic.csv")
+    dot_3 = inject_errors.get_batch_3_dir(vien, mt["raw"])
+    assert file_checksum(goc) != file_checksum(os.path.join(dot_3, "vitalPeriodic.csv"))
+
+    at.button(key=f"demo_go_{vien}").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert file_checksum(goc) == file_checksum(os.path.join(dot_3, "vitalPeriodic.csv"))
+    assert any("Đã khôi phục" in s.value for s in at.success)

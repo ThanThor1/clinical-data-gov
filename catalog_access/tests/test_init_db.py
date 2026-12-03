@@ -27,7 +27,7 @@ def _cac_cot(db, bang):
 
 
 def test_tao_du_cac_bang(db_path):
-    assert CAC_BANG <= _cac_bang(db_path)
+    assert _cac_bang(db_path) >= CAC_BANG
     assert {"run_id", "batch"} <= set(_cac_cot(db_path, "violations"))
     assert {"description", "contract", "file_path", "row_count", "updated_at"} <= set(_cac_cot(db_path, "datasets"))
 
@@ -86,7 +86,7 @@ def test_nang_cap_db_phien_ban_cu(tmp_path):
     assert verify_audit_chain(db)["ok"]
     assert {"run_id", "batch"} <= set(_cac_cot(db, "violations"))
     assert "file_path" in _cac_cot(db, "datasets")
-    assert CAC_BANG <= _cac_bang(db)
+    assert _cac_bang(db) >= CAC_BANG
 
 
 def test_bien_moi_truong_doi_duong_dan_db(tmp_path):

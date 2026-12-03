@@ -8,6 +8,8 @@ format: eav_long                  # dạng dài: mỗi lượt nằm ICU một f
 description: Mỗi lượt nằm ICU một file Time,Parameter,Value (48 giờ đầu); kết quả điều trị ở file riêng
 license: ODC-By 1.0
 url: https://physionet.org/content/challenge-2012/1.0.0/
+collection_period: 2001-2008 (MIMIC-II)   # datasheet tầng AI-ready
+person_id: false                  # chỉ có RecordID của lượt nằm ICU, không có mã người
 landing: data/01_landing/challenge2012
 files:
   records: set-a.tar.gz           # set-a/<RecordID>.txt
@@ -72,3 +74,4 @@ lab:
 semantics:
   unitdischargestatus: in_hospital_death     # tử vong trong BỆNH VIỆN, không phải lúc ra ICU như eICU
   sao2: arterial_oxygen_saturation           # SaO2 khí máu động mạch, không phải SpO2 đo qua da như eICU
+  gcs: min_gcs_first_24h                     # GCS thấp nhất trong 24 giờ đầu, không phải điểm APACHE của eICU

@@ -8,3 +8,9 @@ __pycache__/
 *.db
 .secrets/
 data/
+*.log
+*.bak
+*.db.lock
+
+# Trạng thái chạy pipeline / lỗi giả lập của dashboard (cạnh metadata.db)
+.dashboard/

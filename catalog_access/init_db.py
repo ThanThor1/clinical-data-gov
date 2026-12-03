@@ -213,7 +213,27 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
         ("resolved_at", "TEXT DEFAULT ''"),
         ("resolved_run_id", "TEXT DEFAULT ''"),
         ("resolution", "TEXT DEFAULT ''"),
+        # Chữ ký bảng | lô | loại lỗi | khóa: cùng vấn đề lặp lại ở lần chạy sau thì cùng chữ ký
+        ("signature", "TEXT DEFAULT ''"),
     ])
+    # Chấp nhận rủi ro cho cảnh báo (governance/violation_engine.acknowledge_violations): lần chạy sau ghi lại đúng
+    # chữ ký đó thì cảnh báo tự đóng (ACKNOWLEDGED). Bỏ chấp nhận -> revoked_at khác rỗng
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS violation_acknowledgements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        signature TEXT NOT NULL,
+        error_type TEXT NOT NULL,
+        affected_table TEXT NOT NULL,
+        batch TEXT DEFAULT '',
+        acknowledged_by TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        acknowledged_at TEXT NOT NULL,
+        violation_id INTEGER,
+        revoked_at TEXT DEFAULT '',
+        revoked_by TEXT DEFAULT ''
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_violation_signature ON violations(signature);")
 
     # Thay đổi schema đã được kỹ sư dữ liệu DUYỆT: cột `source_column` bệnh viện gửi chính là cột
     # `target_column` của hợp đồng -> pipeline đổi tên khi đọc, lô qua cổng (governance/schema_registry.py)
@@ -314,6 +334,19 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
         PRIMARY KEY (checksum, contract, profiler_version)
     );
     """)
+    # gate3 - AI readiness: kết quả kiểm tra mức bộ dữ liệu + datasheet của mỗi lần tạo bảng AI-ready
+    # (governance/readiness.py); ghi cả khi bị chặn để biết vì sao
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS readiness_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT DEFAULT '',
+        table_name TEXT NOT NULL,
+        passed INTEGER NOT NULL,
+        report_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_readiness_table ON readiness_reports(table_name);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_batch_run ON batch_ingestions(run_id);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_version_table ON dataset_versions(table_name);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_violation_run ON violations(run_id);")

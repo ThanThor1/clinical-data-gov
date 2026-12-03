@@ -1,0 +1,871 @@
+==========================================================================================
+NỘI DUNG BÁO CÁO (bản chữ, chưa định dạng LaTeX)
+Đề tài 5: Quản trị dữ liệu lâm sàng và truy vết nguồn gốc cho dữ liệu AI từ nhiều bệnh viện
+(Trustworthy Clinical Data Governance and Provenance for Multi-Hospital AI-Ready Data)
+Nhóm: Vũ Xuân Dũng, Nguyễn Xuân Dũng, Nguyễn Nho Dương
+==========================================================================================
+
+QUY ƯỚC TRONG FILE NÀY
+  [HÌNH n: ...]   chỗ đặt hình, kèm mô tả cần vẽ / chụp
+  [BẢNG n: ...]   chỗ đặt bảng
+  [CẬP NHẬT]      số liệu đo trước khi thêm gate3 và bảng 24h; chạy lại `python run_eval.py` rồi thay số
+  [CẦN CHỐT]      nội dung phụ thuộc quyết định của nhóm / thầy
+  [n]             trích dẫn, xem mục TÀI LIỆU THAM KHẢO cuối file
+Dung lượng gợi ý (IEEE hai cột) ghi ở đầu mỗi phần; tổng khoảng 21 trang.
+
+
+==========================================================================================
+TÓM TẮT  (~0,3 trang)
+==========================================================================================
+
+Dữ liệu hồi sức tích cực (ICU) gom từ nhiều bệnh viện là nguyên liệu chính cho các mô hình AI dự đoán nguy cơ tử
+vong, nhưng mỗi bệnh viện ghi dữ liệu một kiểu, có thể đổi tên cột, gửi thiếu, gửi sai đơn vị, và người dùng dữ liệu
+thường không biết một bảng được tạo ra từ đâu hay ai đã đọc nó. Những lỗi này đi thẳng vào mô hình mà không ai phát
+hiện. Bài báo trình bày một hệ thống quản trị dữ liệu lâm sàng chạy trên Apache Spark và Delta Lake, đưa dữ liệu của
+187 nguồn gửi (186 bệnh viện của eICU-CRD Demo và bộ PhysioNet Challenge 2012 có định dạng, mã hóa và định nghĩa nhãn
+khác hẳn) qua ba tầng raw → standardized → AI-ready. Hệ thống gồm: danh mục dữ liệu (catalog) cho nguồn không đồng
+nhất; hợp đồng dữ liệu YAML và ba cổng kiểm tra – gate1 (schema, hợp đồng, quyền riêng tư), gate2 (ba nhóm chất lượng
+của Kahn) và gate3 (mức sẵn sàng cho AI của cả bộ dữ liệu: che danh tính và dùng tốt cho học máy); theo dõi thay đổi
+schema có quy trình duyệt; lineage mức cột và provenance theo checksum có kiểm tra lại bằng Delta time travel; phát
+hiện lỗi do chính code pipeline thay đổi; phân quyền theo vai trò mặc định từ chối và sổ audit chống sửa bằng chuỗi
+băm HMAC. Trên khoảng 2,5 triệu dòng dữ liệu thật, hệ thống phát hiện đúng loại, chặn đúng lô và chỉ ra đúng bảng
+AI-ready bị ảnh hưởng với cả 6 loại lỗi dữ liệu giả lập và 2 loại lỗi pipeline, không để dòng lỗi nào lọt lên tầng
+AI-ready, trong khi một pipeline không có governance để 5/6 lỗi đi vào dữ liệu một cách âm thầm. Toàn bộ dữ liệu chạy
+dưới 1,5 phút trên một laptop.
+
+Từ khóa: quản trị dữ liệu, dữ liệu lâm sàng, provenance, lineage, hợp đồng dữ liệu, chất lượng dữ liệu, AI-ready,
+giả danh hóa, Delta Lake, Apache Spark.
+
+
+==========================================================================================
+I. GIỚI THIỆU  (~1,5 trang)
+==========================================================================================
+
+A. Bối cảnh
+
+Các bệnh viện ngày càng muốn dùng dữ liệu bệnh nhân để huấn luyện mô hình AI, ví dụ dự đoán nguy cơ tử vong của
+người bệnh nằm ICU. Một bệnh viện đơn lẻ thường không đủ dữ liệu, nên dữ liệu được gom từ nhiều nơi. Các bộ dữ liệu
+công khai như eICU-CRD [3] (hơn 200 bệnh viện Hoa Kỳ) hay PhysioNet Challenge 2012 [4] cho thấy rõ cả lợi ích lẫn
+khó khăn của cách làm này.
+
+Khó khăn không nằm ở thuật toán học máy mà ở dữ liệu. Sambasivan và cộng sự [17] gọi đây là "data cascades": lỗi dữ
+liệu nhỏ ở đầu nguồn lan dần và chỉ lộ ra khi mô hình đã được triển khai. Trong bối cảnh nhiều bệnh viện, các lỗi
+điển hình gồm:
+  - Mỗi nơi ghi dữ liệu một kiểu: tên biến, mã hóa (Alive/Expired so với 0/1), cách ghi thời gian, cách biểu diễn
+    giá trị thiếu (ô trống so với -1) đều khác nhau.
+  - Bệnh viện đổi cấu trúc file giữa các đợt gửi: đổi tên cột, xóa cột, đổi kiểu.
+  - Dữ liệu sai nhưng vẫn "hợp lệ" từng dòng: một viện gửi glucose theo mmol/L thay cho mg/dL; giá trị 6,8 vẫn nằm
+    trong khoảng cho phép nhưng nhỏ hơn thực tế 18 lần.
+  - Không ai biết một bảng huấn luyện được tạo từ những file nào, bằng phiên bản code nào, và ai đã đọc nó.
+
+B. Vấn đề
+
+Nếu dữ liệu sai đi thẳng vào mô hình thì mô hình cũng sai, và thường sai một cách âm thầm. Ví dụ xuyên suốt bài
+báo: bệnh viện B, ở đợt gửi thứ ba, đổi tên cột "admissionweight" thành "weight". Một pipeline thông thường đọc CSV
+theo vị trí cột sẽ không báo lỗi gì; một pipeline đọc theo tên cột sẽ để trống toàn bộ cân nặng của viện B. Trong cả
+hai trường hợp, người huấn luyện mô hình không được báo. Câu hỏi đặt ra: làm sao để (1) lỗi bị phát hiện và chặn
+ngay tại lô gây lỗi, (2) các lô tốt vẫn đi tiếp, (3) ai cũng biết bảng AI nào bị ảnh hưởng, và (4) mọi bảng dùng cho
+AI đều truy ngược được về file nguồn?
+
+C. Đóng góp
+
+Nhóm xây dựng và đánh giá một hệ thống quản trị dữ liệu lâm sàng với các đóng góp:
+  1. Pipeline ba tầng raw → standardized → AI-ready trên Apache Spark và Delta Lake, nhận hai hệ thống nguồn không
+     đồng nhất qua sổ đăng ký nguồn khai báo bằng YAML; thêm nguồn cùng định dạng không cần sửa code.
+  2. Ba cổng kiểm tra dựa trên hợp đồng dữ liệu: gate1 (schema, hợp đồng, quyền riêng tư), gate2 (ba nhóm chất lượng
+     của Kahn [1]) chặn theo từng lô, và gate3 kiểm tra mức sẵn sàng cho AI của cả bộ dữ liệu.
+  3. Lineage mức cột từ tham số gốc của nguồn tới cột AI-ready, và provenance theo checksum cho từng lần chạy, từng
+     lô, từng phiên bản bảng; kiểm tra lại được cả phiên bản cũ nhờ Delta time travel.
+  4. Bộ phát hiện lỗi do chính pipeline thay đổi (cùng đầu vào nhưng đầu ra lệch) – loại lỗi mà hợp đồng dữ liệu
+     không bắt được.
+  5. Phân quyền theo vai trò mặc định từ chối, ẩn cột nhạy cảm, sổ audit chuỗi băm HMAC phát hiện được sửa / xóa /
+     chèn; dashboard cho từng vai trò.
+  6. Đánh giá định lượng trên khoảng 2,56 triệu dòng dữ liệu thật với 8 loại lỗi giả lập, so sánh có và không có
+     governance.
+
+D. Cấu trúc bài báo
+
+Phần II trình bày nền tảng và các công trình liên quan. Phần III mô tả dữ liệu. Phần IV nêu yêu cầu. Phần V trình
+bày kiến trúc, phần VI thiết kế chi tiết các cơ chế governance, phần VII cài đặt. Phần VIII đánh giá thực nghiệm.
+Phần IX thảo luận hạn chế, phần X kết luận.
+
+
+==========================================================================================
+II. NỀN TẢNG VÀ CÔNG TRÌNH LIÊN QUAN  (~2,5 trang)
+==========================================================================================
+
+A. Kiến trúc Lakehouse và Delta Lake
+
+Kiến trúc Lakehouse [6] kết hợp kho dữ liệu dạng file giá rẻ (data lake) với các tính chất của kho dữ liệu (data
+warehouse): giao dịch ACID, schema, phiên bản. Delta Lake [5] hiện thực điều này bằng một nhật ký giao dịch đặt cạnh
+các file Parquet: mỗi lần ghi tạo một phiên bản mới, ghi là nguyên tử, và có thể đọc lại phiên bản cũ (time travel).
+Cách tổ chức "medallion" chia dữ liệu thành các tầng có mức tin cậy tăng dần (bronze / silver / gold). Hệ thống của
+nhóm dùng ba tầng tương ứng: raw (nguyên trạng), standardized (đã chuẩn hóa) và AI-ready (sẵn sàng cho AI).
+Apache Spark [7] là engine xử lý phân tán, chạy được cả trên một máy (local) và trên cụm.
+
+B. Chất lượng dữ liệu y tế
+
+Kahn và cộng sự [1] đề xuất khung thuật ngữ thống nhất cho chất lượng dữ liệu bệnh án điện tử, gồm ba nhóm:
+  - Conformance (đúng định dạng): giá trị đúng kiểu, đúng miền giá trị, đúng cấu trúc.
+  - Completeness (đầy đủ): dữ liệu cần có thì phải có.
+  - Plausibility (hợp lý): giá trị có thể tin được về mặt lâm sàng (nhịp tim 500 là không hợp lý).
+Khung này được nhóm dùng làm cơ sở cho gate2.
+
+Trong học máy, Breck và cộng sự [14] (TFX Data Validation) và Schelter và cộng sự [13] (Deequ) đề xuất kiểm tra dữ
+liệu theo schema và ràng buộc trước khi huấn luyện, gồm cả so sánh phân phối giữa các lô. Polyzotis và cộng sự [15]
+tổng hợp các thách thức về vòng đời dữ liệu trong học máy, trong đó dữ liệu sai ở đầu vào là nguyên nhân lỗi khó
+phát hiện nhất. Riêng với dữ liệu y tế nhiều bệnh viện, Zech và cộng sự [19] cho thấy mô hình có thể học các đặc
+điểm riêng của từng bệnh viện thay cho đặc điểm bệnh, và Nestor và cộng sự [20] cho thấy thay đổi cách ghi dữ liệu
+theo thời gian làm giảm hiệu năng mô hình – đây là lý do gate3 so phân phối giữa các lô gửi.
+
+C. Hợp đồng dữ liệu
+
+Hợp đồng dữ liệu (data contract) là thỏa thuận có thể đọc bằng máy giữa bên cung cấp và bên dùng dữ liệu: cột nào
+bắt buộc, kiểu gì, khoảng giá trị nào, ai sở hữu [21]. Thay vì viết luật kiểm tra trong code, luật được khai báo
+trong file cấu hình và được thực thi tự động.
+
+D. Lineage và provenance
+
+Lineage mô tả dữ liệu chảy từ đâu tới đâu (cột nào sinh ra cột nào); provenance ghi lại lịch sử tạo ra một sản phẩm
+dữ liệu: ai, khi nào, từ đầu vào nào, bằng quy trình nào. Mô hình W3C PROV [9] định nghĩa ba khái niệm Entity –
+Activity – Agent; hệ thống của nhóm ánh xạ chúng thành phiên bản bảng / lô dữ liệu – lần chạy pipeline – tài khoản
+chạy. Nguyên tắc FAIR [8] yêu cầu dữ liệu khoa học có metadata và nguồn gốc rõ ràng để tái sử dụng được. Các hệ
+thống catalog công nghiệp như Goods của Google [22], DataHub hay Unity Catalog cung cấp catalog và lineage, nhưng là
+hệ thống lớn, không gắn với cổng chất lượng và không có kiểm tra mức sẵn sàng cho AI của dữ liệu y tế.
+
+E. Quyền riêng tư
+
+Giả danh hóa (pseudonymization) thay mã định danh bằng một mã không đảo ngược được nếu không có khóa bí mật; nhóm dùng
+HMAC-SHA256 [11]. Giả danh hóa khác ẩn danh hóa hoàn toàn: người có khóa vẫn liên kết lại được, phù hợp khi cần nối
+dữ liệu của cùng một bệnh nhân qua nhiều lần chạy. Mô hình k-anonymity [10] yêu cầu mỗi tổ hợp các cột gần định danh
+(quasi-identifier, ví dụ tuổi + giới) xuất hiện ở ít nhất k bản ghi, để không thể nhận ra một người qua các cột này.
+
+F. Tài liệu hóa bộ dữ liệu
+
+Gebru và cộng sự [2] đề xuất "Datasheets for Datasets": mỗi bộ dữ liệu đi kèm một bản mô tả mục đích, cách thu thập,
+thành phần, hạn chế và cách dùng phù hợp. Gate3 của nhóm tự sinh datasheet cho mỗi bảng AI-ready ở mỗi lần chạy.
+
+G. Kiểm soát truy cập và sổ audit
+
+Kiểm soát truy cập theo vai trò (RBAC) [23] gán quyền cho vai trò thay vì cho từng người. Kiến trúc Zero Trust [16]
+yêu cầu mặc định từ chối và kiểm tra quyền ở mọi lần truy cập. Sổ audit chống sửa (tamper-evident log) [18] dùng
+chuỗi băm: mỗi dòng chứa băm của dòng trước, nên sửa / xóa / chèn một dòng làm đứt chuỗi.
+
+H. Khoảng trống
+
+[BẢNG 1: So sánh hệ thống của nhóm với Great Expectations / Deequ, DataHub / Unity Catalog theo các tiêu chí: hợp
+đồng dữ liệu, chặn theo lô, lineage mức cột, provenance có checksum, phát hiện lỗi pipeline, kiểm tra mức bộ dữ liệu
+cho AI, RBAC + audit chống sửa, nguồn không đồng nhất.]
+
+Các công cụ kiểm tra chất lượng (Great Expectations, Deequ) không quản lý lineage, provenance hay quyền truy cập; các
+hệ thống catalog không chặn dữ liệu lỗi. Chưa có hệ thống gọn nhẹ nào gắn tất cả các cơ chế này vào cùng một
+pipeline để trả lời trọn câu hỏi "bảng AI này có tin được không, vì sao". Hệ thống của nhóm nhắm vào khoảng trống đó
+ở quy mô một nhóm nghiên cứu.
+
+
+==========================================================================================
+III. DỮ LIỆU VÀ BÀI TOÁN  (~1,5 trang)
+==========================================================================================
+
+A. Hai hệ thống nguồn
+
+  1) eICU Collaborative Research Database – bản Demo [3]: dữ liệu ICU của 186 bệnh viện Hoa Kỳ (2014–2015), dạng
+     bảng CSV. Nhóm dùng bốn bảng: patient (thông tin lượt nằm ICU và nhãn), lab (xét nghiệm), vitalPeriodic (sinh
+     hiệu theo chu kỳ) và apacheApsVar (thành phần GCS). Tổng khoảng 2,07 triệu dòng, 2.520 lượt nằm ICU.
+     Có mã người (uniquepid), nên biết được một người có nhiều lượt nằm ICU.
+  2) PhysioNet/CinC Challenge 2012, set A [4]: 4.000 lượt nằm ICU, mỗi lượt là một file dạng dài
+     "Time, Parameter, Value" (mô hình EAV), thời gian dạng hh:mm, giá trị thiếu ghi -1, nhãn là tử vong trong bệnh
+     viện mã hóa 0/1 ở file Outcomes-a.txt. Không có mã người.
+
+[BẢNG 2: Thống kê hai nguồn: số bệnh viện, số lượt nằm ICU, số dòng, định dạng, mã hóa nhãn, có mã người không,
+tỷ lệ tử vong (eICU cohort người lớn 191/2.326 = 8,2%; Challenge 2012 554/4.000 = 13,85%), giấy phép.]
+
+B. Tính không đồng nhất thật
+
+186 "bệnh viện" eICU có chung cấu trúc; tính không đồng nhất thật đến từ nguồn thứ hai. Hai nguồn khác nhau ở:
+  - Định dạng: bảng rộng so với dạng dài EAV.
+  - Tên biến: admissionweight so với Weight, ...
+  - Mã hóa: Alive/Expired so với 0/1; -1 nghĩa là thiếu.
+  - Cách ghi thời gian: phút từ lúc vào ICU so với hh:mm.
+  - Định nghĩa: nhãn tử vong ICU so với tử vong trong bệnh viện; SaO2 của eICU là SpO2 đo qua da, của Challenge
+    2012 là khí máu động mạch; GCS của eICU lấy từ APACHE, của Challenge 2012 là GCS thấp nhất trong 24 giờ đầu.
+Khác biệt định nghĩa không sửa tự động được, chỉ khai báo và cảnh báo (mục VI-E).
+
+C. Giả lập nhiều đợt gửi
+
+Để mô phỏng bệnh viện gửi dữ liệu định kỳ, mỗi nguồn được chia thành 3 đợt gửi (snapshot) theo thời điểm. Tổng cộng
+187 nguồn gửi × 3 đợt = 561 đợt, 2.244 file ở tầng raw (khoảng 2,5 triệu dòng). Mỗi file là một "lô"
+(batch), đơn vị nhỏ nhất được kiểm tra và chặn.
+
+D. Bài toán mẫu
+
+Bài toán mẫu là chuẩn bị dữ liệu cho mô hình dự đoán tử vong trong bệnh viện của người bệnh ICU. Nhóm không huấn
+luyện mô hình (ngoài phạm vi theo charter); nhóm AI dùng dữ liệu đầu ra cho mô hình XGBoost của mình. Tầng AI-ready
+có hai bảng:
+  - ai_ready_icu_mortality: mỗi dòng một lượt nằm ICU, vài biến cơ bản và nhãn – bảng minh họa luồng dữ liệu.
+  - ai_ready_mortality_24h: cohort người lớn (tuổi ≥ 18, nằm ICU ≥ 4 giờ, có nhãn), dữ liệu trong 24 giờ đầu,
+    nhãn tử vong trong bệnh viện, 27 cột.
+[CẦN CHỐT] Bảng 24h hiện tóm tắt dữ liệu 24 giờ đầu thành 23 đặc trưng cho mô hình của nhóm AI. Nếu nhóm theo ý
+thầy "AI-ready chưa tới tầng feature", phần này cần viết lại: tầng AI-ready chỉ gồm dữ liệu mức lượt nằm ICU kèm nhãn
+đã kiểm định, bước tóm tắt 24 giờ thuộc phía người dùng dữ liệu.
+
+
+==========================================================================================
+IV. YÊU CẦU  (~1,5 trang)
+==========================================================================================
+
+A. Yêu cầu chức năng
+
+Theo charter, hệ thống phải có 6 chức năng:
+  F1. Catalog: ghi lại mỗi bảng thuộc bệnh viện nào, tầng nào, ai phụ trách, có cột nhạy cảm nào.
+  F2. Lineage / provenance: theo dõi nguồn gốc từ dữ liệu thô tới bảng AI-ready.
+  F3. Hợp đồng dữ liệu và cổng kiểm tra chất lượng: dữ liệu không đạt thì không đi tiếp.
+  F4. Theo dõi thay đổi schema và phiên bản dữ liệu.
+  F5. Audit log và phân quyền theo vai trò.
+  F6. Tự phát hiện vi phạm khi pipeline hoặc schema thay đổi.
+Kèm các yêu cầu chi tiết: giả danh mã bệnh nhân trước tầng AI-ready; lineage mức cột; provenance mỗi lần chạy và
+mỗi lô (thời điểm, người chạy, checksum); kiểm tra theo ba nhóm của Kahn; chặn lô lỗi nhưng lô khác vẫn đi tiếp;
+phân loại thay đổi schema (thêm, xóa, đổi tên, đổi kiểu); cho kỹ sư dữ liệu duyệt thay đổi hợp lệ; chỉ ra bảng
+AI-ready bị ảnh hưởng; phát hiện lỗi do chính pipeline thay đổi; dashboard.
+
+B. Yêu cầu phi chức năng (ISO/IEC 25010 [12])
+
+[BẢNG 3: Yêu cầu phi chức năng và cách đo]
+  N1 Tính đúng đắn      100% đợt gửi vi phạm hợp đồng bị phát hiện và chặn; 0 dòng lỗi lọt vào AI-ready.
+  N2 Tính chính xác     Không báo động nhầm trên dữ liệu thật; ngưỡng min_bad_rows tránh chặn oan lô nhỏ.
+  N3 Hiệu năng          Chạy toàn bộ dữ liệu demo trong vài phút trên laptop; chạy lại chỉ xử lý dữ liệu mới.
+  N4 Tương thích        Thêm nguồn cùng định dạng chỉ cần khai báo cấu hình.
+  N5 Bảo mật thông tin  Mặc định từ chối; không còn cột định danh ở tầng AI-ready; mật khẩu và khóa được bảo vệ.
+  N6 Toàn vẹn dữ liệu   Phát hiện sửa, xóa, chèn trái phép vào audit log.
+  N7 Tin cậy            Một lô lỗi không dừng cả lần chạy; ghi bảng nguyên tử, quay lại được phiên bản trước.
+  N8 Bảo trì            Luật kiểm tra và hợp đồng quản lý bằng YAML, không sửa code pipeline.
+  N9 Linh hoạt          Chạy được trên một máy và trên cụm nhiều máy.
+
+Bảng này là "đề bài" của phần VIII: mỗi yêu cầu được trả lời bằng ít nhất một thí nghiệm (bảng truy vết, BẢNG 11).
+
+C. Vai trò người dùng
+
+  - Kỹ sư dữ liệu (data_engineer): vận hành pipeline, đọc / ghi mọi tầng, duyệt thay đổi schema, chấp nhận rủi ro.
+  - Chuyên viên phân tích (analyst): đọc standardized và AI-ready, cột nhạy cảm bị ẩn.
+  - Nhà nghiên cứu (researcher): chỉ đọc AI-ready.
+  - Khách (guest): chỉ xem catalog.
+  - Người không có trong danh sách: bị từ chối mọi tầng dữ liệu.
+
+
+==========================================================================================
+V. KIẾN TRÚC TỔNG THỂ  (~2 trang)
+==========================================================================================
+
+[HÌNH 1: Kiến trúc tổng thể. Trái sang phải: Landing (file gốc) → Bộ chuyển nguồn + chia đợt → RAW (CSV, theo
+bệnh viện / đợt) → Chuẩn hóa (Spark, gate1 + gate2) → STANDARDIZED (Delta) → Tạo AI-ready (Spark, gate1 + gate2 +
+gate3) → AI-READY (Delta). Phía dưới: lớp Governance (hợp đồng, schema registry, lineage, provenance, vi phạm,
+phát hiện lệch pipeline). Bên phải: metadata.db (SQLite), lớp kiểm soát truy cập, dashboard Streamlit. Phía trên:
+bộ lập lịch (Airflow / scheduler).]
+
+A. Các tầng dữ liệu
+
+  1) Landing: file gốc tải từ PhysioNet, không bao giờ sửa.
+  2) Raw: dữ liệu theo đúng schema chuẩn của hợp đồng raw, chia theo bệnh viện và đợt gửi
+     (raw/hospital_<mã>/<thời điểm gửi>/). Bộ chuyển nguồn (source adapter) đọc sổ đăng ký nguồn sources/*.yaml để
+     đưa dữ liệu không đồng nhất về schema chuẩn: đổi tên tham số, đổi mã 0/1, -1 thành trống, hh:mm thành phút,
+     dạng dài EAV thành dạng bảng. Nội dung giữ nguyên.
+  3) Standardized: ba bảng Delta (patients, labs, vitals). Chỉ lô đã qua gate1 + gate2 mới được chuẩn hóa: ép
+     kiểu, đổi đơn vị (nhiệt độ °F → °C), đưa giá trị ngoài khoảng hợp lý về trống theo hợp đồng.
+  4) AI-ready: hai bảng Delta, mã bệnh nhân và mã người đã giả danh, đã qua gate3.
+
+B. Lớp governance
+
+  - Hợp đồng dữ liệu (contracts/*.yaml): mỗi bảng một hợp đồng.
+  - Hồ sơ dữ liệu (profiling): số dòng, kiểu, % trống, số giá trị ngoài khoảng của từng cột, tính bằng Spark.
+  - Cổng kiểm tra gate1, gate2, gate3.
+  - Schema registry: lịch sử schema từng bảng raw, phân loại thay đổi, duyệt đổi tên.
+  - Lineage mức cột, provenance, bộ phát hiện lệch đầu ra pipeline, bộ ghi vi phạm.
+
+C. Lớp catalog và truy cập
+
+  - Catalog: 753 bảng (748 bảng raw của 187 nguồn gửi × 4 loại, 3 bảng standardized, 2 bảng AI-ready).
+  - Lớp đọc / ghi có kiểm soát (read_table, write_table, bản pandas và Spark): kiểm tra quyền, ẩn cột nhạy cảm,
+    ghi audit trước khi trả dữ liệu.
+  - Sổ audit chuỗi băm.
+
+D. Kho metadata
+
+metadata.db (SQLite, chế độ WAL) chứa: datasets (catalog), schema_versions, schema_approvals, lineage_edges,
+violations, violation_acknowledgements, audit_log, pipeline_runs, batch_ingestions, batch_profiles,
+dataset_versions, dataset_version_inputs, code_approvals, readiness_reports.
+
+E. Luồng một lần chạy
+
+[HÌNH 2: Sơ đồ tuần tự một lần chạy]
+  1. Bộ lập lịch kiểm tra có việc không: có file raw mới (checksum mới), code pipeline đổi, có duyệt đổi tên mới,
+     hoặc chưa từng chạy. Không có thì bỏ qua.
+  2. Mở một lần chạy (pipeline_run): ghi thời điểm, tài khoản chạy, phiên bản code.
+  3. Chuẩn hóa: với mỗi loại dữ liệu, một job Spark tính hồ sơ của mọi lô cùng lúc; hồ sơ lưu theo checksum nên
+     lần sau chỉ tính file mới / file bị sửa. gate1 + gate2 trên hồ sơ từng lô → ACCEPTED / BLOCKED. Lô qua cổng
+     được chuẩn hóa. Trước khi ghi: kiểm tra lệch đầu ra pipeline. Ghi Delta, ghi provenance.
+  4. Tạo AI-ready: cổng provenance (bảng đầu vào phải khớp checksum đã ghi) → giả danh → gate1 + gate2 → lệch
+     đầu ra → gate3 → ghi Delta hoặc giữ phiên bản cũ.
+  5. Kết thúc: cập nhật trạng thái vi phạm (RESOLVED / SUPERSEDED), trạng thái lần chạy (SUCCESS / PARTIAL /
+     FAILED).
+
+F. Lựa chọn công nghệ
+
+  - Apache Spark 4.2: xử lý 2,5 triệu dòng song song, chạy local và trên cụm không đổi code (N9).
+  - Delta Lake 4.4: ghi nguyên tử, phiên bản, time travel (N7, provenance).
+  - Thư viện deltalake (Rust): dashboard đọc bảng Delta không cần JVM.
+  - MinIO / S3 tùy chọn: lớp lake/ trừu tượng hóa hệ thống file, chạy được trên thư mục local hoặc kho đối tượng.
+  - SQLite: metadata gọn, không cần máy chủ; đủ cho một nhóm nhỏ (hạn chế ở mục IX).
+  - Streamlit: dashboard Python, gần với code governance.
+  - YAML: hợp đồng, nguồn, phân quyền đều là cấu hình (N8).
+  - Airflow 3 (tùy chọn) hoặc bộ lập lịch Python đơn giản.
+
+Vì sao không chia phân vùng theo bệnh viện ở tầng standardized: mỗi viện chỉ vài nghìn dòng, 186 phân vùng sẽ sinh
+hàng trăm file Parquet rất nhỏ (small files problem). Bảng được gom thành ít file; Delta vẫn lưu min/max từng file
+để bỏ qua file khi lọc.
+
+
+==========================================================================================
+VI. THIẾT KẾ CÁC CƠ CHẾ GOVERNANCE  (~5 trang – phần chính)
+==========================================================================================
+
+Mỗi mục trình bày: vấn đề → thiết kế → quy tắc / thuật toán.
+
+------------------------------------------------------------------
+A. Sổ đăng ký nguồn, catalog và hợp đồng dữ liệu
+------------------------------------------------------------------
+
+Vấn đề: thêm một nguồn mới không được đòi hỏi sửa code; mọi bảng phải có chủ sở hữu và cột nhạy cảm rõ ràng.
+
+Thiết kế:
+  - Sổ đăng ký nguồn (sources/<nguồn>.yaml): hệ thống, định dạng gốc (csv_table / eav_long), giấy phép, nơi tải,
+    thời gian thu thập, có mã người hay không, ánh xạ từng cột chuẩn về tham số gốc (tên, cách đổi mã, đơn vị), và
+    "ngữ nghĩa" của từng biến nếu khác chuẩn (ví dụ gcs: min_gcs_first_24h). Bộ chuyển nguồn đọc sổ này; lineage
+    cũng sinh từ chính sổ này nên không lệch với code.
+  - Hợp đồng dữ liệu (contracts/<bảng>.yaml), một hợp đồng cho mỗi loại bảng ở mỗi tầng: chủ sở hữu, phiên bản, cột
+    (kiểu, bắt buộc, khoảng hợp lý, nhạy cảm, % trống tối đa), khóa, min_bad_rows, và với bảng AI-ready có thêm mục
+    readiness cho gate3.
+  - Catalog: mỗi bảng một dòng – tầng, bệnh viện / hệ thống nguồn, định dạng gốc, chủ sở hữu, cột nhạy cảm, hợp
+    đồng áp dụng, vị trí, số dòng.
+
+[HÌNH 3: Trích một hợp đồng YAML (raw_patient) và một sổ nguồn (challenge2012.yaml), đặt cạnh nhau.]
+
+------------------------------------------------------------------
+B. gate1: schema, hợp đồng và quyền riêng tư; schema registry
+------------------------------------------------------------------
+
+Vấn đề: bệnh viện đổi cấu trúc file; dữ liệu nhạy cảm không được lọt lên tầng trên.
+
+gate1 kiểm tra trên hồ sơ của từng lô:
+  - Đủ cột bắt buộc, kiểu khớp hợp đồng, không có cột lạ.
+  - So với schema đã đăng ký của chính nguồn đó, phân loại thay đổi: COLUMN_ADDED, COLUMN_REMOVED, COLUMN_RENAMED,
+    TYPE_CHANGED. Đổi tên được nhận ra khi một cột biến mất và một cột mới xuất hiện với kiểu và phân phối tương tự.
+  - Ở tầng AI-ready, luật quyền riêng tư: không còn cột định danh (patient_id, uniquepid, ...) và không có cột
+    ngoài hợp đồng.
+
+Mức độ: xóa cột, đổi tên, đổi kiểu là BREAKING (chặn lô); thêm cột là WARNING.
+
+Schema của lô bị chặn không trở thành chuẩn cho các lô sau, nên lỗi không "tự hợp thức hóa".
+
+Duyệt thay đổi hợp lệ: nếu viện B chỉ đổi tên "admissionweight" thành "weight" mà nội dung không đổi, bắt viện gửi
+lại là lãng phí. Kỹ sư dữ liệu bấm "Duyệt đổi tên cột" trên dashboard; ánh xạ được lưu vào schema_approvals kèm người
+duyệt, thời điểm, và ghi audit. Lần chạy sau, pipeline áp ánh xạ khi đọc và lô qua cổng.
+
+------------------------------------------------------------------
+C. gate2: chất lượng theo Kahn, chặn theo lô
+------------------------------------------------------------------
+
+Vấn đề: dữ liệu đúng cấu trúc nhưng giá trị sai; đồng thời không được chặn oan vì vài ô lỗi lẻ tẻ.
+
+Ba nhóm kiểm tra [1]:
+  - Conformance: giá trị đúng kiểu, đúng miền (ví dụ trạng thái ra viện chỉ là Alive / Expired).
+  - Completeness: % ô trống của cột không vượt max_null_pct.
+  - Plausibility: giá trị trong khoảng hợp lý lâm sàng (nhịp tim, cân nặng, nhiệt độ, ...).
+
+Luật quyết định theo tỷ lệ: một lỗi giá trị chỉ BREAKING khi đồng thời
+      số dòng lỗi > 1% số dòng của lô   VÀ   số dòng lỗi ≥ min_bad_rows (mặc định 5);
+có lỗi nhưng chưa tới ngưỡng thì WARNING. Điều kiện thứ hai sinh ra từ dữ liệu thật: một viện nhỏ chỉ có vài chục
+bệnh nhân, 1–2 ô trống đã vượt 1% và sẽ bị chặn oan (yêu cầu N2).
+
+Chặn theo lô: đơn vị quyết định là một file của một viện ở một đợt. Lô bị chặn không lên standardized; các lô khác
+của cùng viện và của viện khác vẫn đi tiếp, lần chạy có trạng thái PARTIAL (N7).
+
+Lô qua cổng vẫn có thể có vài giá trị ngoài khoảng: bước chuẩn hóa đưa chúng về trống theo hợp đồng standardized
+(ví dụ MAP < 20, nhịp thở < 5), không xóa dòng.
+
+Hiệu năng: hồ sơ của mọi lô cùng loại được tính trong một job Spark (groupBy theo file) thay vì một job mỗi file;
+hồ sơ lưu theo checksum file nên lần chạy lại chỉ tính file mới / bị sửa. Spark đọc nhiều CSV sẽ khớp cột theo vị
+trí, nên file được gom theo dòng tiêu đề trước khi đọc – nếu không, một file bị xóa cột sẽ làm lệch cột âm thầm.
+
+------------------------------------------------------------------
+D. gate3: kiểm định mức sẵn sàng cho AI
+------------------------------------------------------------------
+
+Vấn đề: gate1 và gate2 xét TỪNG DÒNG. Một bộ dữ liệu mà dòng nào cũng hợp lệ vẫn có thể không dùng được cho AI:
+  - Một viện gửi glucose theo mmol/L: 6,8 vẫn hợp lệ từng dòng nhưng nhỏ hơn 18 lần.
+  - Nhãn bị đảo: vẫn là 0/1.
+  - Cùng một người xuất hiện ở nhiều lượt: chia train / test ngẫu nhiên sẽ rò thông tin.
+  - Tổ hợp tuổi + giới đủ hiếm để nhận ra người bệnh.
+
+Tầng AI-ready vì vậy đảm bảo thêm hai điều so với tầng standardized:
+  (A) Danh tính được che.
+  (B) Dữ liệu dùng tốt cho học máy – nhưng không làm thay việc của người xây mô hình (không chọn / tạo đặc trưng).
+
+[BẢNG 4: So sánh đảm bảo của standardized và AI-ready]
+  Standardized: đúng schema, đúng kiểu và đơn vị, giá trị trong khoảng hợp lý, đủ dữ liệu bắt buộc – xét từng
+  dòng của từng lô; vẫn còn mã bệnh nhân thật.
+  AI-ready: thêm giả danh và kiểm tra nguy cơ nhận ra người; nhãn đáng tin; phân phối nhất quán giữa các lô; không
+  trùng bản ghi; biết người nằm nhiều lượt; có datasheet – xét trên cả bộ dữ liệu.
+
+Che danh tính:
+  - Giả danh: patient_hash = HMAC-SHA256(khóa bí mật, mã lượt nằm ICU), person_hash = HMAC-SHA256(khóa, mã người).
+    Khóa nằm ngoài kho dữ liệu (.secrets/). Tính bằng hàm có sẵn của Spark nên không phải kéo dữ liệu về driver.
+  - gate1 tầng AI-ready cấm cột định danh và cột lạ (mục B).
+  - A1 – k-anonymity: đếm số dòng thuộc tổ hợp (tuổi, giới, nguồn) có dưới k = 5 dòng. Có thì WARNING, kèm số dòng
+    hiếm còn lại nếu gộp tuổi theo nhóm 5 năm, để người dùng quyết định.
+
+Dùng tốt cho học máy:
+  - B1 – Phân phối nhất quán giữa các lô gửi. Với mỗi biến khai báo trong hợp đồng (tuổi, cân nặng, nhịp tim,
+    glucose, creatinine, ...), tính giá trị theo bệnh nhân (trung vị các lần đo của bệnh nhân đó), rồi trung vị của
+    lô; so với trung vị của toàn hệ thống trừ lô đó:
+        lệch = max(a, b) / min(a, b)
+        lệch ≥ 3 lần → BREAKING;  lệch ≥ 2 lần → WARNING;  chỉ xét lô có ≥ 10 bệnh nhân có biến đó.
+    Ngưỡng 3 lần chọn theo cỡ của lỗi đơn vị (glucose mg/dL / mmol/L = 18; pound / kg = 2,2 nằm ở mức cảnh báo).
+    Trên dữ liệu thật (186 viện eICU + Challenge 2012, 2.277 cặp lô × biến), ngưỡng 3 lần không chặn oan lô nào.
+    Lấy trung vị theo bệnh nhân trước để một bệnh nhân đo nhiều lần không lấn át cả lô.
+    Khác biệt định nghĩa giữa hai nguồn (GCS, SaO2) không bị xem là lỗi ở đây; chúng đã được khai báo ở sổ nguồn và
+    cảnh báo riêng (SEMANTIC_MISMATCH).
+  - B2 – Tỷ lệ nhãn dương trong khoảng tham chiếu của hợp đồng (toàn bảng 3–30%; eICU 4–15%; Challenge 2012
+    8–20%, dựa trên tỷ lệ công bố [3], [4], [24]); ngoài khoảng → BREAKING (nghi đảo nhãn / ánh xạ sai). Chỉ đánh
+    giá khi có ≥ 200 dòng, vì mẫu nhỏ dao động ngẫu nhiên lớn.
+  - B3 – Nhãn mâu thuẫn: tử vong lúc ra ICU nhưng ra viện còn sống.
+  - B4 – Nhãn thiếu bị gán 0 (nếu hợp đồng khai báo label_missing: zero); mặc định nhóm loại bỏ dòng thiếu nhãn.
+    B3, B4 dùng chung luật tỷ lệ với gate2 (> 1% và ≥ min_bad_rows → BREAKING).
+  - B5 – Bản ghi trùng (patient_hash lặp) → BREAKING.
+  - B6 – Một người nhiều lượt nằm ICU → WARNING, kèm hướng dẫn: chia train / test theo person_hash.
+    Challenge 2012 không có mã người nên chỉ báo số lượt không kiểm tra được.
+
+Một phát hiện của dữ liệu nguồn (B1, B3, B6 – tính trên tầng standardized) được ghi vào đúng bảng standardized và
+chỉ một lần mỗi lần chạy, dù cả hai bảng AI-ready cùng kiểm tra; lineage vẫn chỉ ra mọi bảng AI-ready bị ảnh hưởng.
+Bảng AI-ready có lỗi BREAKING thì không được ghi; tầng AI-ready giữ nguyên phiên bản đạt trước đó.
+
+Datasheet [2]: mỗi lần chạy, gate3 ghi một báo cáo vào readiness_reports – kể cả khi bị chặn – gồm kết quả từng
+kiểm tra, chi tiết lệch phân phối, nhãn theo nguồn / giới / nhóm tuổi, k-anonymity, và datasheet: mục đích sử dụng,
+định nghĩa nhãn, nguồn, giấy phép, thời gian thu thập, hạn chế đã biết, từ điển cột. Người dùng tải về dạng JSON
+trên dashboard.
+
+Những gì gate3 cố ý KHÔNG làm: không chọn hay tạo đặc trưng, không điền giá trị thiếu, không cân bằng nhãn, không
+chia train / test. Đó là quyết định của người xây mô hình; gate3 chỉ cung cấp thông tin để họ quyết định đúng.
+
+[HÌNH 4: Ví dụ gate3 bắt lô glucose mmol/L: biểu đồ trung vị glucose theo lô, một lô thấp hơn ~18 lần.]
+
+------------------------------------------------------------------
+E. Vi phạm: ghi nhận, ảnh hưởng, vòng đời và chấp nhận rủi ro
+------------------------------------------------------------------
+
+Vấn đề: một lỗi phải được ghi lại đủ để người vận hành hành động: ở đâu, lô nào, ảnh hưởng tới bảng AI nào, đã xử
+lý chưa. Đồng thời không được để hàng trăm cảnh báo lặp lại mỗi lần chạy làm người dùng bỏ qua tất cả.
+
+Thiết kế:
+  - Mỗi vi phạm: loại lỗi, mức độ (BREAKING / WARNING / INFO), bảng, cột, lô (hospital_<mã>/<đợt>), chi tiết, lần
+    chạy, có chặn không, và bảng AI-ready bị ảnh hưởng – tính bằng cách đi theo đồ thị lineage từ bảng lỗi xuống.
+  - Chữ ký: bảng | lô | loại lỗi | khóa; dùng để nhận ra "cùng một vấn đề" giữa các lần chạy.
+  - Vòng đời: OPEN → RESOLVED (lô / bảng qua cổng ở lần chạy sau) hoặc SUPERSEDED (lần chạy sau ghi lại đúng lỗi
+    đó). Tự cập nhật khi mỗi lần chạy kết thúc.
+  - Chấp nhận rủi ro: kỹ sư dữ liệu chấp nhận một cảnh báo hoặc cả một nhóm cảnh báo, bắt buộc có lý do → trạng
+    thái ACKNOWLEDGED, ghi audit. Lần chạy sau gặp lại đúng chữ ký đó thì tự đóng thay vì mở lại. Lỗi BREAKING
+    không chấp nhận được. Có thể bỏ chấp nhận.
+  - Ngữ nghĩa khác chuẩn (SEMANTIC_MISMATCH): nguồn khai báo định nghĩa khác hợp đồng (nhãn, SaO2, GCS) → WARNING
+    cho qua và ghi lại, không tự sửa.
+
+------------------------------------------------------------------
+F. Phát hiện lỗi do chính pipeline thay đổi
+------------------------------------------------------------------
+
+Vấn đề: cổng hợp đồng chỉ bắt dữ liệu sai luật. Nếu chính code pipeline bị sửa sai – ví dụ chuẩn hóa cân nặng sang
+pound mà vẫn ghi vào cột weight_kg, hoặc đảo nhãn tử vong – đầu ra vẫn đúng kiểu, vẫn nằm trong khoảng, và lọt qua
+mọi cổng.
+
+Thiết kế:
+  - Phiên bản code của mỗi lần chạy = git describe + băm nội dung pipeline/*.py, governance/*.py, sources/*.yaml;
+    sửa một dòng là phiên bản đổi.
+  - Trước khi ghi một bảng, so hồ sơ đầu ra mới với hồ sơ của phiên bản trước:
+      nếu đầu vào không đổi (cùng checksum) mà code đổi, thì đầu ra phải giống;
+      lệch số dòng, kiểu cột, % ô trống tăng ≥ 10 điểm, hoặc trung bình cột số lệch ≥ 20% → PIPELINE_OUTPUT_DRIFT,
+      BREAKING, không ghi bảng.
+  - Nếu thay đổi là cố ý (sửa lỗi thật), kỹ sư dữ liệu duyệt phiên bản code đó; lần chạy sau được ghi.
+  - Khi cả code lẫn dữ liệu đầu vào cùng đổi: chỉ cảnh báo (không phân biệt được nguyên nhân).
+
+------------------------------------------------------------------
+G. Lineage mức cột và provenance
+------------------------------------------------------------------
+
+Lineage: đồ thị có hướng (networkx) với cạnh "cột → cột", sinh tự động từ sổ nguồn và định nghĩa phép biến đổi,
+không vẽ tay. Ví dụ: tham số "Weight" của Challenge 2012 → raw.admissionweight → standardized_patients.weight_kg →
+ai_ready_mortality_24h.weight_kg / bmi; uniquepid → person_id → person_hash. Hai câu hỏi trả lời được: cột này lấy từ
+đâu (ngược), và nếu cột nguồn này lỗi thì ảnh hưởng tới đâu (xuôi – dùng cho mục E).
+
+Provenance (theo W3C PROV [9]):
+  - Lần chạy (Activity): thời điểm, tài khoản, phiên bản code, trạng thái.
+  - Lô (Entity): file nguồn, checksum SHA-256, số dòng, kết quả cổng.
+  - Phiên bản bảng (Entity): số phiên bản Delta, checksum, các lô / phiên bản đầu vào.
+Truy ngược: từ một phiên bản AI-ready → phiên bản standardized → các lô raw → file, kèm checksum.
+
+Cổng provenance: trước khi tạo AI-ready, bảng standardized đầu vào phải khớp checksum của một phiên bản do pipeline
+ghi. Nếu ai đó ghi đè bảng bằng một job ngoài pipeline, tạo AI-ready bị chặn (PROVENANCE_UNVERIFIED).
+
+Kiểm tra lại: tính lại checksum mọi file nguồn của một phiên bản; với phiên bản cũ thì đọc lại bằng Delta time
+travel. Phát hiện được file raw bị sửa sau khi nạp.
+
+[HÌNH 5: Đồ thị lineage của cột weight_kg / gcs từ hai nguồn tới bảng AI-ready (chụp trang Nguồn gốc).]
+
+------------------------------------------------------------------
+H. Phân quyền và sổ audit
+------------------------------------------------------------------
+
+Phân quyền (catalog_access/policies.yaml): mỗi vai trò khai báo tầng được truy cập, đọc / ghi, xem cột nhạy cảm, xem
+audit. Người không có trong danh sách nhận vai trò mặc định – từ chối mọi tầng dữ liệu (Zero Trust [16]). Gõ tên
+vai trò làm tên người dùng không được cấp quyền.
+
+Thực thi: mọi lần đọc / ghi dữ liệu đi qua read_table / write_table (pandas và Spark). Hàm kiểm tra quyền, ẩn cột
+nhạy cảm theo hợp đồng nếu vai trò không được xem, ghi audit (cả ALLOWED lẫn DENIED, cả việc ẩn cột) rồi mới trả dữ
+liệu. Pipeline cũng chạy dưới một tài khoản dịch vụ (pipeline_service) và cũng bị kiểm tra.
+
+Đăng nhập dashboard: mật khẩu băm PBKDF2; đăng nhập sai / đúng đều ghi audit.
+
+Sổ audit chống sửa: mỗi dòng lưu h_i = HMAC-SHA256(khóa, nội dung_i ‖ h_{i-1}). Kiểm tra tính lại cả chuỗi:
+  - sửa một dòng → băm của dòng đó sai;
+  - xóa một dòng giữa → liên kết dòng sau sai;
+  - chèn dòng giả → không có khóa nên không tạo được băm đúng;
+  - xóa dòng cuối → phát hiện bằng cách đối chiếu băm cuối đã lưu.
+
+------------------------------------------------------------------
+I. Vận hành định kỳ
+------------------------------------------------------------------
+
+  - run_pipeline: chỉ chạy khi có lý do (file mới, code đổi, có duyệt mới, chưa từng chạy); khóa file (flock) để
+    hai lần chạy không chồng nhau.
+  - Bộ lập lịch Python đơn giản (chạy mỗi n phút) hoặc DAG Airflow: kiểm tra có việc → chạy pipeline → tóm tắt vi
+    phạm; mỗi 30 phút, không chạy bù, tối đa một lần chạy cùng lúc.
+
+
+==========================================================================================
+VII. CÀI ĐẶT HỆ THỐNG  (~1,5 trang)
+==========================================================================================
+
+A. Tổ chức mã nguồn
+
+[BẢNG 5: Thư mục – vai trò – người phụ trách]
+  pipeline/        SparkSession, tách viện, bộ chuyển nguồn, chia đợt, nạp raw, chuẩn hóa, tạo AI-ready, lập lịch,
+                   gây lỗi giả lập                                                        (Nguyễn Xuân Dũng)
+  governance/      hợp đồng, hồ sơ, gate1–3, schema registry, lineage, provenance, quyền riêng tư, vi phạm,
+                   phát hiện lệch pipeline                                                (Vũ Xuân Dũng)
+  catalog_access/  catalog, phân quyền, đọc / ghi có kiểm soát, audit, đăng nhập, khóa bí mật (Nguyễn Nho Dương)
+  dashboard/       giao diện Streamlit                                                    (Nguyễn Nho Dương)
+  contracts/, sources/  cấu hình YAML
+  orchestration/   DAG Airflow
+  run_demo.py, run_eval.py   kịch bản demo và đo đánh giá
+
+B. Một số điểm cài đặt đáng chú ý
+
+  - Hồ sơ dữ liệu bằng Spark: một job / loại dữ liệu, groupBy theo file; kết quả lưu theo checksum (xử lý tăng
+    dần, N3).
+  - Giả danh bằng hàm sha2 / HMAC có sẵn của Spark, chạy trên executor.
+  - Ghi Delta nguyên tử; lô / bảng bị chặn thì không ghi, phiên bản trước giữ nguyên (N7).
+  - metadata.db ở chế độ WAL; ghi audit sau khi giao dịch chính commit để tránh khóa cơ sở dữ liệu.
+  - Biến PYSPARK_PYTHON được ghim theo trình thông dịch đang chạy để driver và executor cùng phiên bản Python.
+  - Chạy được trên Spark local[*] và cụm Spark standalone (1 master + 2 worker) bằng docker-compose, kèm MinIO làm
+    kho đối tượng (N9).
+
+C. Dashboard
+
+Thiết kế xuất phát từ câu hỏi "người xem muốn biết gì": dữ liệu có dùng được không, có gì cần xử lý, bảng này từ đâu
+ra, tôi được làm gì. Menu thay đổi theo vai trò.
+  - Tổng quan: kết luận một câu (ổn / có dữ liệu hỏng đã bị chặn), các việc cần làm, trạng thái bảng AI-ready, các
+    lần chạy gần nhất.
+  - Dữ liệu AI-ready: kết luận gate3, những điều cần biết trước khi dùng, phân phối giữa các lô, nhãn theo nhóm,
+    datasheet tải về.
+  - Sự cố: gom vi phạm theo loại, lọc theo mức độ / trạng thái, chỉ ra lô và bảng AI bị ảnh hưởng, kèm cách xử lý;
+    duyệt đổi tên cột; chấp nhận rủi ro.
+  - Danh mục (catalog), Quyền của tôi (đọc thử bảng, thấy bị từ chối hay bị ẩn cột), Nguồn gốc (lineage), Lịch sử
+    (provenance, kiểm tra lại checksum), Audit (kiểm tra toàn vẹn sổ).
+
+[HÌNH 6: Trang Tổng quan sau khi viện B đổi tên cột.]
+[HÌNH 7: Trang Sự cố: vi phạm gom theo loại, lô gây lỗi, bảng AI-ready bị ảnh hưởng, nút duyệt.]
+
+D. Kiểm thử
+
+279 ca kiểm thử tự động (pytest), tất cả đạt, gồm kiểm thử đơn vị cho từng cổng và kiểm thử tích hợp
+chạy Spark thật trên dữ liệu giả, kể cả kiểm thử dashboard bằng streamlit.testing (không cần trình duyệt).
+
+
+==========================================================================================
+VIII. ĐÁNH GIÁ THỰC NGHIỆM  (~3,5 trang)
+==========================================================================================
+
+A. Thiết lập
+
+  - Dữ liệu: toàn bộ 187 nguồn gửi (186 viện eICU + Challenge 2012), 561 đợt, 2.244 lô (file), khoảng 2,56 triệu
+    dòng ở tầng raw.
+  - Máy: laptop AMD Ryzen 5 6600H (6 nhân / 12 luồng), 14 GB RAM; Spark 4.2 local[*], Delta Lake 4.4.
+  - Lỗi giả lập: chèn vào đợt 3 của một viện được chọn theo thứ hạng cố định (tái lập được), rồi khôi phục file gốc
+    sau mỗi thí nghiệm.
+  - Đường cơ sở "không governance": Spark đọc CSV của mọi viện một lần (khớp cột theo vị trí), không cổng kiểm tra,
+    không hợp đồng, không làm sạch – cách làm phổ biến khi chuẩn bị dữ liệu nhanh.
+  - Đo nhiễm bẩn: so từng dòng bảng AI-ready với bảng lúc dữ liệu sạch (ghép theo patient_hash). "Nhiễm bẩn" = có ô
+    khác lúc sạch; "mất giá trị" = ô lúc sạch có giá trị nhưng giờ trống.
+  - Lệnh: python run_eval.py --out docs/bao_cao/so_lieu (CSV + tong_hop.json); kịch bản minh họa:
+    python run_demo.py --reset. Cả lần đánh giá mất khoảng 30 phút.
+
+B. E1 – Dữ liệu thật, không chèn lỗi (N2)
+
+Mục tiêu: hệ thống không báo động nhầm, nhưng vẫn bắt được lỗi có sẵn của dữ liệu thật.
+
+[BẢNG 6: Kết quả trên dữ liệu thật]
+  Lô theo kết quả           patient 561/561, lab 561/561, APACHE 561/561 qua cổng; vital 555/561 (6 lô bị chặn)
+  Lỗi chặn                  3 PLAUSIBILITY + 3 COMPLETENESS, đều ở lô sinh hiệu của 4 viện eICU (184, 246, 266, 267)
+  Cảnh báo                  220
+  Khác định nghĩa           3 cảnh báo SEMANTIC_MISMATCH (bảng patient, vital, APACHE của Challenge 2012)
+  Làm sạch (đưa về trống)   nhịp thở 13.527, SaO2 1.186, MAP 413, nhiệt độ 310, nhịp tim TB 342, cân nặng 2;
+                            đổi °F → °C 2.912 giá trị nhiệt độ
+  Lên AI-ready              6.520 lượt nằm ICU (2.520 eICU + 4.000 Challenge 2012); bảng 24h 6.320 lượt
+  gate3                     Cả hai bảng ĐẠT; 0 lô bị chặn bởi kiểm tra phân phối; 3 lô lệch 2–3 lần chỉ cảnh báo;
+                            cảnh báo: nhãn mâu thuẫn ICU / bệnh viện, một người nhiều lượt nằm ICU, k-anonymity
+  Thời gian                 93,7 s cho cả lần chạy đầu (raw → standardized → AI-ready)
+
+Thảo luận:
+  - 6 lô bị chặn là lỗi thật của nguồn (nhiều ô trống hoặc nhiều giá trị phi lý trong cùng một lô), không phải báo
+    động nhầm; ngưỡng min_bad_rows giữ cho các viện nhỏ có 1–2 ô lỗi không bị chặn oan.
+  - Lượng giá trị phải làm sạch (đặc biệt nhịp thở) cho thấy dữ liệu "thật" cũng không sạch; nếu không làm sạch, các
+    giá trị này đi thẳng vào đặc trưng của mô hình.
+  - Các cảnh báo gate3 là đặc điểm thật của dữ liệu (một số người có nhiều lượt nằm ICU, tổ hợp tuổi + giới hiếm), được
+    ghi vào datasheet để người dùng biết, không chặn dữ liệu.
+
+C. E2 – Lỗi dữ liệu: có governance và không governance (N1, F3, F4, F6)
+
+[BẢNG 7: 6 loại lỗi dữ liệu]
+  Lỗi (viện)             Cổng   Phát hiện  Chặn     Chỉ ra    Nhiễm bẩn   | Không governance:
+                                đúng loại  đúng lô  AI-ready  (có gov.)   | nhiễm bẩn / mất giá trị
+  Đổi tên cột (123)      gate1  ✓          ✓        ✓         0           | 0 / 0  (bị che vì khớp theo vị trí)
+  Đổi kiểu cột (146)     gate1  ✓          ✓        ✓         0           | 0 / 9
+  Xóa cột (157)          gate1  ✓          ✓        ✓         0           | 8 / 8  (lệch cột)
+  Nhịp tim 500 (146)     gate2  ✓          ✓        ✓         0           | 10 / 0
+  Thiếu cân nặng (123)   gate2  ✓          ✓        ✓         0           | 0 / 3
+  Glucose mmol/L (146)   gate3  ✓          ✓        ✓         0           | 9 / 0
+  Tổng                          6/6        6/6      6/6       0 dòng      | 5/6 lỗi ảnh hưởng, đều âm thầm
+
+Thảo luận:
+  - Có governance: mọi lỗi bị phát hiện đúng loại, đúng lô, chỉ ra đúng bảng AI-ready bị ảnh hưởng; 0 dòng nhiễm bẩn
+    lọt lên tầng AI-ready.
+  - Không governance: 5/6 lỗi làm sai hoặc mất dữ liệu mà không có thông báo nào. Lỗi đổi tên cột "không ảnh hưởng"
+    chỉ là may mắn: Spark khớp cột theo vị trí nên vô tình đọc đúng; nếu bệnh viện vừa đổi tên vừa đổi thứ tự cột thì
+    dữ liệu sẽ sai.
+  - Số dòng tuyệt đối nhỏ vì mỗi lỗi chỉ chèn vào một lô của một viện; điểm quan trọng là không ai được báo.
+  - Cái giá của việc chặn: với lỗi nhịp tim 500, lô sinh hiệu bị chặn nên 12 lượt nằm ICU bị trống nhịp tim trung
+    bình (vẫn có trong bảng). Đây là lựa chọn thiết kế: thiếu thì người dùng biết, còn sai thì không.
+  - Lỗi glucose mmol/L là ví dụ cho vai trò của gate3: mọi dòng đều hợp lệ nên gate1 và gate2 không bắt được; gate3
+    thấy trung vị glucose của lô thấp hơn phần còn lại khoảng 18 lần và chặn. Bảng AI-ready giữ phiên bản đạt trước đó.
+
+D. E7 – Lỗi do code pipeline đổi (F6)
+
+[BẢNG 8: 2 lỗi pipeline]
+  Lỗi                         Cổng hợp đồng  Bộ phát hiện lệch  Nhiễm bẩn   Tắt bộ phát hiện:          Sửa code,
+                              bắt được       bắt được           (có)        gate3 / nhiễm bẩn          chạy lại
+  Cân nặng đổi sang pound     ✗              ✓                  0           không bắt / 6.024 dòng     sạch như cũ
+  Đảo nhãn tử vong            ✗              ✓                  0           LABEL_INTEGRITY / 0 dòng   sạch như cũ
+  Tổng                        0/2            2/2                0           1/2; 6.024 dòng
+
+Thảo luận:
+  - Cổng hợp đồng không bắt được lỗi nào: cân nặng tính bằng pound vẫn nằm trong khoảng hợp lý, nhãn đảo vẫn là 0/1.
+  - Bộ phát hiện lệch bắt cả hai, chỉ ra bảng AI-ready, không để dòng nào sai lọt lên.
+  - Khi tắt bộ phát hiện, gate3 vẫn chặn được lỗi đảo nhãn (tỷ lệ tử vong vượt khoảng tham chiếu) – hai lớp bảo vệ
+    độc lập. Lỗi pound (lệch 2,2 lần) dưới ngưỡng chặn của gate3 nên 6.024 dòng cân nặng bị sai. Điều này cho thấy
+    mỗi lớp bắt được loại lỗi mà lớp khác bỏ sót.
+  - Sửa code và chạy lại: tầng AI-ready trở về đúng như lúc sạch, vi phạm tự chuyển RESOLVED.
+
+E. E3 – Hiệu năng (N3, N9)
+
+[HÌNH 8: Hai biểu đồ: (a) thời gian theo số core; (b) thời gian theo lượng dữ liệu.]
+[BẢNG 9: Hiệu năng]
+  Lập hồ sơ 2.244 lô             Spark 22,4 s; pandas từng file 37,9 s (Spark nhanh 1,7 lần)
+  Cả pipeline, lần đầu           86,9 s
+  Chạy lại, không file nào đổi   61,5 s (giảm 29% nhờ hồ sơ lưu theo checksum)
+  Theo số core                   1 core 206,6 s; 2 core 129,6 s; 4 core 85,1 s; 8 core 73,8 s; 12 luồng 73,5 s
+                                 → 1 đến 8 core nhanh 2,8 lần
+  Theo lượng dữ liệu             25 viện 0,76 triệu dòng 34,8 s; 50 viện 1,13 triệu 39,8 s; 100 viện 1,75 triệu
+                                 52,4 s; 187 nguồn 2,56 triệu 68,8 s → dữ liệu ×3,4 thì thời gian ×2,0
+
+Phân tích:
+  - Đạt yêu cầu "vài phút trên laptop": toàn bộ dữ liệu chạy dưới 1,5 phút.
+  - Thời gian tăng chậm hơn lượng dữ liệu (×2,0 so với ×3,4) vì một phần là chi phí cố định (khởi động job Spark,
+    ghi Delta, metadata).
+  - Từ 8 core trở lên không nhanh thêm: phần quyết định cổng và ghi metadata (SQLite) chạy tuần tự trên driver – đúng
+    định luật Amdahl. Máy có 6 nhân vật lý nên 12 luồng gần như không thêm gì.
+  - Lần chạy lại vẫn mất 61,5 s dù không file nào đổi: hồ sơ lô được dùng lại, nhưng các bảng standardized / AI-ready
+    vẫn được dựng lại và kiểm tra lại (gate3, phát hiện lệch). Đây là hướng cải tiến (mục X).
+
+F. E4 – Phân quyền (F5, N5)
+
+Ma trận kỳ vọng viết tay (không đọc từ policies.yaml) so với hành vi thực tế.
+Kết quả: 24/24 ô (4 vai trò × 3 tầng × đọc / ghi) đúng thiết kế; người lạ bị từ chối; gõ tên vai trò làm tên người
+dùng không được cấp quyền; read_table ném AccessDenied; patient_id bị ẩn với analyst, kỹ sư dữ liệu vẫn thấy.
+
+G. E5 – Sổ audit chống sửa (N6)
+
+Trên bản sao của metadata.db (sổ gốc 111.218 dòng, chuỗi băm toàn vẹn), thử 4 kiểu can thiệp:
+  - Sửa 1 dòng DENIED thành ALLOWED        → phát hiện, chỉ đúng dòng bị sửa.
+  - Xóa 1 dòng ở giữa                       → phát hiện, dòng sau không nối đúng.
+  - Chèn dòng giả cuối sổ (không có khóa)   → phát hiện.
+  - Xóa 5 dòng cuối sổ                      → phát hiện, chỉ ra khoảng id bị mất.
+Kết quả: 4/4.
+
+H. E6 – Provenance (F2)
+
+Kết quả: bảng AI-ready truy ngược về 2.238 lô của 187 nguồn gửi (2.244 lô trừ 6 lô bị chặn); kiểm lại checksum của
+2.241 file / bảng: khớp hết; tạo AI-ready từ bảng bị ghi ngoài pipeline bị chặn; kiểm tra lại phiên bản cũ bằng
+Delta time travel; phát hiện được file raw bị sửa sau khi nạp.
+
+I. Kịch bản demo đầu-cuối
+
+[BẢNG 10: 10 kịch bản của run_demo.py – tất cả ĐẠT]
+  1   Dữ liệu thật qua 3 tầng; lô kém chất lượng có sẵn bị chặn đúng lô.
+  1b  Hai hệ thống nguồn khác định dạng cùng lên AI-ready; lineage từ tham số gốc; cảnh báo nhãn khác định nghĩa.
+  2   Viện 123 đổi tên cột → chặn đúng lô, chỉ ra ai_ready_icu_mortality, audit ghi BLOCKED.
+  3   Kỹ sư dữ liệu duyệt đổi tên → lô qua cổng, vi phạm RESOLVED, provenance ghi ánh xạ.
+  4   Nhà nghiên cứu đọc raw bị từ chối; cột định danh bị ẩn với chuyên viên phân tích.
+  5   Truy ngược AI-ready về lô nguồn; bảng bị ghi ngoài pipeline bị chặn; time travel.
+  6   Sổ audit toàn vẹn; sửa một dòng là bị phát hiện.
+  7   Lỗi do code pipeline lọt qua hợp đồng nhưng bị chặn vì đầu ra lệch; sửa code → RESOLVED.
+  8   Bảng cho mô hình của nhóm AI: phần eICU khớp đúng cohort của notebook (2.326 lượt, 191 ca tử vong); truy được
+      nguồn gốc.
+  9   gate3 + datasheet: glucose sai đơn vị lọt qua gate1 / gate2 nhưng bị gate3 chặn đúng lô; gửi lại → RESOLVED.
+
+J. Bảng truy vết yêu cầu – kết quả
+
+[BẢNG 11: Yêu cầu → cơ chế → thí nghiệm → kết quả]
+  F1 Catalog                  VI-A             753 bảng; trang Danh mục                             đạt
+  F2 Lineage / provenance     VI-G             E6: 2.238 lô, 187 nguồn; KB5                          đạt
+  F3 Hợp đồng + cổng          VI-B, C, D       E1, E2: 6/6; KB2, KB9                                 đạt
+  F4 Schema + phiên bản       VI-B, VI-G       E2 (3 lỗi schema); KB3                                đạt
+  F5 Audit + phân quyền       VI-H             E4: 24/24; E5: 4/4; KB4, KB6                          đạt
+  F6 Vi phạm pipeline/schema  VI-E, VI-F       E2, E7: 2/2; KB7                                      đạt
+  N1 Đúng đắn                 gate1–3          E2: chặn 6/6, 0 dòng nhiễm bẩn                        đạt
+  N2 Chính xác                min_bad_rows,    E1: chỉ chặn 6 lô lỗi thật; gate3 0 lô chặn oan       đạt
+                              ngưỡng gate3
+  N3 Hiệu năng                Spark, checksum  E3: 87 s lần đầu, 62 s chạy lại                       đạt
+  N4 Tương thích              sổ nguồn YAML    KB1b: thêm Challenge 2012 bằng cấu hình               đạt (cùng định dạng)
+  N5 Bảo mật                  VI-D, VI-H       E4; không còn cột định danh ở AI-ready                đạt
+  N6 Toàn vẹn                 chuỗi băm        E5: 4/4                                               đạt
+  N7 Tin cậy                  chặn theo lô,    E1, E2: lô khác vẫn đi tiếp; KB5: khôi phục           đạt
+                              Delta
+  N8 Bảo trì                  YAML             luật / hợp đồng / quyền đều là cấu hình               đạt
+  N9 Linh hoạt                Spark local/cụm  E3 (1–12 core); docker-compose 1 master + 2 worker    đạt
+
+
+==========================================================================================
+IX. THẢO LUẬN VÀ HẠN CHẾ  (~1 trang)
+==========================================================================================
+
+A. Những gì làm tốt
+  - Lỗi bị chặn đúng tại lô gây lỗi, các lô khác vẫn đi tiếp, và người vận hành biết ngay bảng AI nào bị ảnh hưởng.
+  - Ba lớp bảo vệ bổ sung cho nhau: hợp đồng (dữ liệu sai luật), gate3 (dữ liệu đúng luật nhưng sai ở mức bộ dữ
+    liệu), phát hiện lệch pipeline (code sai). Mỗi lớp bắt được lỗi mà lớp khác không bắt được (E2, E7).
+  - Ngưỡng được hiệu chỉnh trên dữ liệu thật để không chặn oan.
+
+B. Hạn chế
+  - Quy mô: dữ liệu demo khoảng 2,56 triệu dòng; chưa thử trên quy mô hàng tỷ dòng. Metadata trong SQLite chạy tuần tự
+    trên driver, là nút thắt khi thêm core (E3); nhiều người ghi đồng thời nên chuyển sang PostgreSQL.
+  - Không đồng nhất: 186 viện eICU cùng cấu trúc; tính không đồng nhất thật chỉ đến từ một nguồn thứ hai. Bộ chuyển
+    nguồn mới hỗ trợ CSV dạng bảng và dạng dài EAV; FHIR / HL7 cần thêm bộ chuyển.
+  - Khác biệt định nghĩa (nhãn ICU / bệnh viện, SaO2 / SpO2, GCS) chỉ được cảnh báo và ghi vào datasheet, không tự
+    sửa; người dùng phải lọc theo source_system nếu bài toán đòi hỏi.
+  - Ngưỡng cố định: gate3 B1 (2 / 3 lần) và bộ phát hiện lệch (20%, 10 điểm) không bắt được lỗi nhỏ hơn ngưỡng hay
+    lỗi chỉ đổi phân phối cột chữ (ví dụ đảo mã giới tính). Lỗi pound / kg (2,2 lần) chỉ được gate3 cảnh báo – E7
+    cho thấy nếu không có bộ phát hiện lệch, 6.024 dòng cân nặng sai sẽ lọt lên.
+  - Ngưỡng được hiệu chỉnh trên chính dữ liệu dùng để đánh giá – có nguy cơ quá khớp; cần thêm một bộ dữ liệu độc
+    lập để kiểm chứng.
+  - Bảo mật: đăng nhập đơn giản (chưa SSO, xác thực hai lớp, khóa tài khoản). Kiểm soát quyền nằm ở lớp code; ai đọc
+    thẳng thư mục dữ liệu trên máy chủ vẫn đọc được file – triển khai thật cần phân quyền ở tầng lưu trữ. Người có
+    cả khóa audit lẫn quyền ghi DB vẫn ghi lại được toàn bộ chuỗi; nên định kỳ lưu băm cuối ra nơi khác.
+  - k-anonymity chỉ là chỉ số cảnh báo, không phải bảo đảm ẩn danh hóa theo pháp lý.
+
+C. Các yếu tố có thể ảnh hưởng tới kết quả đánh giá
+  - Lỗi giả lập do nhóm tự thiết kế, nên có thể dễ hơn lỗi ngoài thực tế.
+  - Đường cơ sở "không governance" là một pipeline đơn giản, không phải công cụ chất lượng dữ liệu thương mại.
+
+
+==========================================================================================
+X. KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN  (~0,5 trang)
+==========================================================================================
+
+Bài báo trình bày một hệ thống quản trị dữ liệu lâm sàng đưa dữ liệu ICU từ 187 nguồn gửi không đồng nhất qua ba tầng
+raw → standardized → AI-ready, trong đó mọi bước đều được kiểm soát: hợp đồng dữ liệu và ba cổng kiểm tra chặn dữ liệu
+lỗi theo từng lô, gate3 bảo đảm bộ dữ liệu AI-ready che được danh tính và dùng tốt cho học máy, lineage và provenance
+cho phép truy ngược mọi bảng AI về file nguồn, bộ phát hiện lệch bắt được lỗi do chính code pipeline, và mọi truy cập
+đều được phân quyền và ghi sổ audit chống sửa. Thực nghiệm trên khoảng 2,5 triệu dòng dữ liệu thật cho thấy hệ thống
+chặn đúng toàn bộ lỗi giả lập, không để dòng lỗi nào lọt lên tầng AI-ready, không chặn oan dữ liệu thật, và chạy
+dưới 1,5 phút trên một laptop.
+
+Hướng phát triển:
+  - Chuyển metadata sang PostgreSQL, ghi metadata theo lô lớn để mở rộng theo số core.
+  - Xử lý tăng dần thật sự: chỉ dựng lại phần bảng của lô mới (Delta MERGE) thay vì dựng lại cả bảng mỗi lần chạy.
+  - Thêm bộ chuyển cho FHIR / HL7 và một nguồn dữ liệu thật thứ ba (ví dụ MIMIC-IV).
+  - Ngưỡng thích ứng (học từ lịch sử phân phối của từng nguồn) thay cho ngưỡng cố định.
+  - Xuất lineage theo chuẩn OpenLineage / W3C PROV để tích hợp với catalog doanh nghiệp.
+  - Phân quyền ở tầng lưu trữ (S3 / HDFS) và đăng nhập SSO.
+
+
+==========================================================================================
+PHÂN CÔNG
+==========================================================================================
+  - Vũ Xuân Dũng (trưởng nhóm): governance – hợp đồng, cổng kiểm tra gate1–3, schema registry, lineage, provenance,
+    vi phạm, phát hiện lệch pipeline.
+  - Nguyễn Xuân Dũng: pipeline – đọc, tách, chuyển nguồn, chuẩn hóa và tạo AI-ready bằng Spark; lập lịch.
+  - Nguyễn Nho Dương: catalog, phân quyền, audit log, dashboard.
+  - Cả nhóm: tài liệu đặc tả, báo cáo, slide.
+[CẬP NHẬT nếu phân công thực tế khác]
+
+
+==========================================================================================
+TÀI LIỆU THAM KHẢO
+==========================================================================================
+[1]  M. G. Kahn et al., "A harmonized data quality assessment terminology and framework for the secondary use of
+     electronic health record data," eGEMs, vol. 4, no. 1, art. 1244, 2016.
+[2]  T. Gebru et al., "Datasheets for datasets," Communications of the ACM, vol. 64, no. 12, pp. 86–92, 2021.
+[3]  T. J. Pollard et al., "The eICU Collaborative Research Database, a freely available multi-center database for
+     critical care research," Scientific Data, vol. 5, art. 180178, 2018.
+[4]  I. Silva et al., "Predicting in-hospital mortality of ICU patients: The PhysioNet/Computing in Cardiology
+     Challenge 2012," in Computing in Cardiology, vol. 39, pp. 245–248, 2012.
+[5]  M. Armbrust et al., "Delta Lake: High-performance ACID table storage over cloud object stores," PVLDB, vol. 13,
+     no. 12, pp. 3411–3424, 2020.
+[6]  M. Armbrust et al., "Lakehouse: A new generation of open platforms that unify data warehousing and advanced
+     analytics," in Proc. CIDR, 2021.
+[7]  M. Zaharia et al., "Apache Spark: A unified engine for big data processing," Communications of the ACM,
+     vol. 59, no. 11, pp. 56–65, 2016.
+[8]  M. D. Wilkinson et al., "The FAIR Guiding Principles for scientific data management and stewardship,"
+     Scientific Data, vol. 3, art. 160018, 2016.
+[9]  L. Moreau and P. Missier (eds.), "PROV-DM: The PROV Data Model," W3C Recommendation, 2013.
+[10] L. Sweeney, "k-anonymity: A model for protecting privacy," Int. J. Uncertainty, Fuzziness and Knowledge-Based
+     Systems, vol. 10, no. 5, pp. 557–570, 2002.
+[11] H. Krawczyk, M. Bellare, and R. Canetti, "HMAC: Keyed-hashing for message authentication," RFC 2104, 1997.
+[12] ISO/IEC 25010:2011, "Systems and software engineering – Systems and software Quality Requirements and
+     Evaluation (SQuaRE) – System and software quality models."
+[13] S. Schelter et al., "Automating large-scale data quality verification," PVLDB, vol. 11, no. 12,
+     pp. 1781–1794, 2018.
+[14] E. Breck et al., "Data validation for machine learning," in Proc. SysML (MLSys), 2019.
+[15] N. Polyzotis et al., "Data lifecycle challenges in production machine learning: A survey," SIGMOD Record,
+     vol. 47, no. 2, pp. 17–28, 2018.
+[16] S. Rose et al., "Zero Trust Architecture," NIST Special Publication 800-207, 2020.
+[17] N. Sambasivan et al., "'Everyone wants to do the model work, not the data work': Data cascades in high-stakes
+     AI," in Proc. CHI, 2021.
+[18] S. A. Crosby and D. S. Wallach, "Efficient data structures for tamper-evident logging," in Proc. USENIX
+     Security Symposium, 2009.
+[19] J. R. Zech et al., "Variable generalization performance of a deep learning model to detect pneumonia in chest
+     radiographs: A cross-sectional study," PLoS Medicine, vol. 15, no. 11, e1002683, 2018.
+[20] B. Nestor et al., "Feature robustness in non-stationary health records: Caveats to deployable model
+     performance in common clinical machine learning tasks," in Proc. Machine Learning for Healthcare (MLHC), 2019.
+[21] Z. Dehghani, Data Mesh: Delivering Data-Driven Value at Scale. O'Reilly Media, 2022.
+[22] A. Halevy et al., "Goods: Organizing Google's datasets," in Proc. ACM SIGMOD, 2016.
+[23] R. S. Sandhu et al., "Role-based access control models," IEEE Computer, vol. 29, no. 2, pp. 38–47, 1996.
+[24] S. Sheikhalishahi et al., "Benchmarking machine learning models on multi-centre eICU critical care dataset,"
+     PLoS ONE, vol. 15, no. 7, e0235424, 2020.
+(Kiểm tra lại số trang / số tập của từng tài liệu trước khi nộp.)

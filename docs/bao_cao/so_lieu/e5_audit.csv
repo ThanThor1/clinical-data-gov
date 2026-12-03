@@ -1,0 +1,5 @@
+kieu_can_thiep,phat_hien,chi_tiet
+sửa 1 dòng DENIED thành ALLOWED,True,Dòng #111215: nội dung bị sửa hoặc dòng không do hệ thống ghi
+xóa 1 dòng ở giữa,True,Dòng #55610: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm)
+chèn dòng giả cuối sổ (không có khóa),True,Dòng #111219: nội dung bị sửa hoặc dòng không do hệ thống ghi
+xóa 5 dòng cuối sổ,True,Mất 5 dòng cuối sổ (id 111214..111218 đã từng được ghi)

@@ -1,0 +1,46 @@
+# Giao diện dashboard. `streamlit run dashboard/app.py` đọc file này từ thư mục chạy lệnh (gốc repo).
+# Dựa trên theme mẫu "shadcn" của Streamlit (gọn, trung tính), màu nhấn xanh teal cho chủ đề y tế,
+# font Be Vietnam Pro (thiết kế cho tiếng Việt, dấu rõ). Font tải từ Google Fonts; máy không có mạng thì
+# Streamlit dùng font mặc định.
+
+[theme]
+base = "light"
+primaryColor = "#0F766E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F5F9"
+codeBackgroundColor = "#F4F4F5"
+textColor = "#18181B"
+linkColor = "#0F766E"
+borderColor = "#E4E4E7"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+font = "'Be Vietnam Pro':https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.8rem"
+baseFontSize = 14
+headingFontSizes = ["30px", "22px", "18px", "16px", "14px", "13px"]
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+linkUnderline = false
+chartCategoricalColors = ["#0F766E", "#3B82F6", "#F97316", "#8B5CF6", "#EF4444", "#22C55E", "#71717A"]
+
+grayColor = "#71717A"
+blueColor = "#2563EB"
+greenColor = "#16A34A"
+redColor = "#DC2626"
+yellowColor = "#CA8A04"
+orangeColor = "#EA580C"
+violetColor = "#7C3AED"
+
+dataframeBorderColor = "#E4E4E7"
+dataframeHeaderBackgroundColor = "#F8FAFC"
+
+[theme.sidebar]
+# Thanh bên nhuộm xanh teal nhạt: tách rõ vùng điều hướng với vùng nội dung
+backgroundColor = "#F0FDFA"
+secondaryBackgroundColor = "#FFFFFF"
+borderColor = "#CCFBF1"
+
+[browser]
+gatherUsageStats = false

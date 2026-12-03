@@ -101,7 +101,7 @@ def _hop_dong_da_doc(contracts_dir: Optional[str] = None) -> list[dict]:
     if da_luu is None or da_luu[0] != dau_vet:
         danh_sach = []
         for ten_file in cac_file:
-            with open(os.path.join(thu_muc, ten_file), "r", encoding="utf-8") as f:
+            with open(os.path.join(thu_muc, ten_file), encoding="utf-8") as f:
                 hop_dong = yaml.safe_load(f)
             danh_sach.append(_chuan_hoa_hop_dong(hop_dong, ten_file))
         _BO_NHO_DEM[thu_muc] = da_luu = (dau_vet, danh_sach)

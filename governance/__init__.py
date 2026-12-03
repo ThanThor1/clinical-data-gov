@@ -10,6 +10,9 @@ Các module:
 - gates            : cổng kiểm tra gate1 (schema + hợp đồng + quyền riêng tư) và gate2 (chất lượng Kahn)
 - privacy          : giả danh hóa HMAC-SHA256, luật quyền riêng tư cho tầng AI-ready
 - provenance       : lần chạy, lô dữ liệu, phiên bản bảng đầu ra (ai tạo, từ file nào, checksum)
+- pipeline_drift   : phát hiện code pipeline đổi làm đầu ra lệch
+- sources          : sổ đăng ký nguồn, ánh xạ về schema chuẩn, cảnh báo nguồn định nghĩa khác
+- readiness        : gate3 - kiểm tra mức bộ dữ liệu trước tầng AI-ready (danh tính, học máy) + datasheet
 
 Hàm dùng chung cho cả nhóm (tài liệu phân công mục 4):
     from governance.gates import check_gate
