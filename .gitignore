@@ -33,3 +33,6 @@ _delta_log/
 
 # Trạng thái chạy pipeline / lỗi giả lập của dashboard (cạnh metadata.db)
 .dashboard/
+
+# Sự kiện OpenLineage (lineage tự động từ Spark) cạnh metadata.db, xem governance/openlineage_ingest.py
+.lineage/

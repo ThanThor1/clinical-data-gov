@@ -10,7 +10,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends openjdk-17-jre-headless procps \
     && rm -rf /var/lib/apt/lists/*
 
-# metadata.db và các khóa bí mật nằm trong /app/state (volume riêng, không nằm trong ảnh)
+# metadata.db, các khóa bí mật và sự kiện OpenLineage (.lineage/) nằm trong /app/state (volume riêng, không nằm trong ảnh)
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     CODE_VERSION=${CODE_VERSION} \
@@ -33,9 +33,12 @@ RUN useradd --create-home --uid 1000 app \
     && chown -R app:app /app
 USER app
 
-# Tải sẵn jar Delta Lake + hadoop-aws (client S3 để Spark đọc / ghi MinIO) vào ảnh (~/.ivy2.5.2),
-# lúc chạy không cần mạng. LAKE_URI chỉ đặt cho lệnh này để bật nhánh S3; không cần MinIO đang chạy.
-RUN SPARK_UI=0 LAKE_URI=s3://lakehouse python -c "from pipeline.spark_session import get_spark; get_spark('tai-jar').stop()"
+# Tải sẵn jar Delta Lake + hadoop-aws (client S3 để Spark đọc / ghi MinIO) + OpenLineage (lineage tự động,
+# io.openlineage:openlineage-spark_2.13, xem pipeline/spark_session.py) vào ảnh (~/.ivy2.5.2), lúc chạy không cần
+# mạng. LAKE_URI chỉ đặt cho lệnh này để bật nhánh S3; không cần MinIO đang chạy. OPENLINEAGE_DIR tạm cho lệnh này.
+RUN SPARK_UI=0 LAKE_URI=s3://lakehouse OPENLINEAGE_ENABLED=1 OPENLINEAGE_DIR=/tmp/ol-tai-jar \
+    python -c "from pipeline.spark_session import get_spark; get_spark('tai-jar').stop()" \
+    && ls ~/.ivy2.5.2/jars | grep -q openlineage-spark && rm -rf /tmp/ol-tai-jar
 
 # 8501 dashboard | 4040 giao diện Spark của driver | 7077, 8080 Spark master | 8081 Spark worker
 EXPOSE 8501 4040 7077 8080 8081

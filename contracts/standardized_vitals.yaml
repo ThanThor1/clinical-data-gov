@@ -2,7 +2,7 @@
 # Ý nghĩa các trường: xem contracts/raw_patient.yaml
 # min / max ở đây là luật LÀM SẠCH (pipeline/standardize.py): giá trị ngoài khoảng bị để trống, không xóa dòng
 # (cùng luật với notebook xử lý dữ liệu của mô hình, intelligence/ml_mortality/data_processing/process_vital.ipynb).
-# Nhiệt độ > 45 được coi là °F và đổi sang °C TRƯỚC khi làm sạch.
+# Nhiệt độ > transform_rules.temperature_fahrenheit_above được coi là °F và đổi sang °C TRƯỚC khi làm sạch.
 
 name: standardized_vitals
 description: Sinh hiệu đo định kỳ của mọi nguồn sau khi chuẩn hóa tên cột, đơn vị và làm sạch
@@ -11,6 +11,10 @@ applies_to:
 owner: Nhóm Kỹ thuật dữ liệu (Người 1)
 version: "1.0"
 tier: standardized
+
+# Luật biến đổi (pipeline/standardize.py đọc ở đây, không gõ số trong code)
+transform_rules:
+  temperature_fahrenheit_above: 45     # nhiệt độ > ngưỡng này coi là °F, đổi sang °C trước khi làm sạch
 
 columns:
   patient_id:
@@ -70,7 +74,7 @@ columns:
     min: 30
     max: 45
     sensitive: false
-    description: Nhiệt độ (°C); > 45 coi là °F và đổi sang °C, còn ngoài [30, 45] -> trống
+    description: Nhiệt độ (°C); trên ngưỡng °F (transform_rules) đổi sang °C, còn ngoài [min, max] -> trống
 
   source_hospital:
     type: string

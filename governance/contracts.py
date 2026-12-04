@@ -12,11 +12,22 @@ Lô nhỏ (vài bệnh nhân) thì 1-2 ô trống đã vượt ngưỡng %, nên
 
 Hợp đồng được đọc một lần rồi giữ trong bộ nhớ; sửa file YAML thì lần đọc sau tự nạp lại.
 
+Hợp đồng được theo dõi phiên bản NHƯ CODE: config_version() = SHA-256 (12 ký tự đầu) nội dung mọi contracts/*.yaml
+(sắp xếp theo tên tệp), lưu kèm lần chạy / lô / phiên bản bảng (governance/provenance.py). Trường `version` gõ tay
+trong YAML chỉ để hiển thị, không dùng để biết hợp đồng có đổi không.
+
+Ngưỡng của phép biến đổi (cohort, cửa sổ thời gian, khoảng hợp lệ khi tính đặc trưng, ...) cũng nằm trong hợp đồng
+(các mục `cohort`, `feature_rules`, `transform_rules`), đọc bằng contract_rule(). Mô tả lineage có số thì viết dạng
+mẫu `{hd:<bảng>:<đường.dẫn>}` và điền bằng fill_contract_values() -> sửa số trong hợp đồng là mô tả đổi theo.
+
+Biến môi trường CONTRACTS_DIR: dùng thư mục hợp đồng khác (test dùng bản tạm).
+
 Chạy thử: python -m governance.contracts
 """
 
 import copy
 import fnmatch
+import hashlib
 import os
 import re
 from typing import Optional
@@ -48,8 +59,21 @@ CAC_TANG_HOP_LE = {"raw", "standardized", "ai_ready"}
 # Số dòng lỗi tối thiểu để lỗi theo tỷ lệ bị coi là BREAKING (ghi đè bằng min_bad_rows trong hợp đồng)
 MIN_DONG_LOI_MAC_DINH = 5
 
-# Bộ nhớ đệm: thư mục -> (dấu vết các file YAML, danh sách hợp đồng đã chuẩn hóa)
+# Bộ nhớ đệm: thư mục -> (dấu vết các file YAML, danh sách hợp đồng đã chuẩn hóa, {tệp: sha256})
 _BO_NHO_DEM: dict = {}
+
+# Các mục luật biến đổi (ngưỡng số) được phép khai báo ở mức hợp đồng
+CAC_MUC_LUAT = ("cohort", "feature_rules", "transform_rules")
+
+# Khóa luật đã cảnh báo thiếu (chỉ in một lần mỗi tiến trình)
+_DA_CANH_BAO: set = set()
+
+_MAU_GIA_TRI = re.compile(r"\{hd:([A-Za-z0-9_*]+):([A-Za-z0-9_.]+)\}")
+
+
+def thu_muc_hop_dong(contracts_dir: Optional[str] = None) -> str:
+    """Thư mục hợp đồng đang dùng: tham số > biến môi trường CONTRACTS_DIR > contracts/ ở gốc repo."""
+    return os.path.abspath(contracts_dir or os.environ.get("CONTRACTS_DIR") or CONTRACTS_DIR)
 
 
 def _chuan_hoa_hop_dong(hop_dong: dict, ten_file: str) -> dict:
@@ -84,6 +108,14 @@ def _chuan_hoa_hop_dong(hop_dong: dict, ten_file: str) -> dict:
                 raise ValueError(f"Hợp đồng '{ten_file}', cột '{ten_cot}': pattern sai ({loi})") from loi
         cot_da_chuan_hoa[ten_cot] = luat
     hop_dong["columns"] = cot_da_chuan_hoa
+    for muc in CAC_MUC_LUAT:
+        luat_muc = hop_dong.get(muc) or {}
+        if not isinstance(luat_muc, dict):
+            raise ValueError(f"Hợp đồng '{ten_file}': mục '{muc}' phải là từ điển khóa -> số")
+        for khoa, gia_tri in luat_muc.items():
+            if isinstance(gia_tri, bool) or not isinstance(gia_tri, (int, float)):
+                raise ValueError(f"Hợp đồng '{ten_file}': {muc}.{khoa} phải là số (đang là {gia_tri!r})")
+        hop_dong[muc] = luat_muc
     hop_dong["file"] = ten_file
     return hop_dong
 
@@ -94,18 +126,90 @@ def _hop_dong_da_doc(contracts_dir: Optional[str] = None) -> list[dict]:
     Pipeline tra hợp đồng hàng nghìn lần mỗi lần chạy (mỗi lô vài lần) nên chỉ đọc lại YAML khi có
     file được thêm / xóa / sửa.
     """
-    thu_muc = os.path.abspath(contracts_dir or CONTRACTS_DIR)
+    return _doc_thu_muc(contracts_dir)[1]
+
+
+def _doc_thu_muc(contracts_dir: Optional[str] = None) -> tuple:
+    """(dấu vết, danh sách hợp đồng, {tên tệp: sha256 nội dung}) của thư mục hợp đồng, có bộ nhớ đệm."""
+    thu_muc = thu_muc_hop_dong(contracts_dir)
     cac_file = sorted(f for f in os.listdir(thu_muc) if f.endswith((".yaml", ".yml")))
-    dau_vet = tuple((f, os.stat(os.path.join(thu_muc, f)).st_mtime_ns) for f in cac_file)
+    dau_vet = tuple((f, os.stat(os.path.join(thu_muc, f)).st_mtime_ns, os.stat(os.path.join(thu_muc, f)).st_size)
+                    for f in cac_file)
     da_luu = _BO_NHO_DEM.get(thu_muc)
     if da_luu is None or da_luu[0] != dau_vet:
-        danh_sach = []
+        danh_sach, bam = [], {}
         for ten_file in cac_file:
-            with open(os.path.join(thu_muc, ten_file), encoding="utf-8") as f:
-                hop_dong = yaml.safe_load(f)
-            danh_sach.append(_chuan_hoa_hop_dong(hop_dong, ten_file))
-        _BO_NHO_DEM[thu_muc] = da_luu = (dau_vet, danh_sach)
-    return da_luu[1]
+            with open(os.path.join(thu_muc, ten_file), "rb") as f:
+                noi_dung = f.read()
+            bam[ten_file] = hashlib.sha256(noi_dung).hexdigest()
+            danh_sach.append(_chuan_hoa_hop_dong(yaml.safe_load(noi_dung.decode("utf-8")), ten_file))
+        _BO_NHO_DEM[thu_muc] = da_luu = (dau_vet, danh_sach, bam)
+    return da_luu
+
+
+def config_manifest(contracts_dir: Optional[str] = None) -> dict:
+    """{tên tệp hợp đồng: SHA-256 (12 ký tự đầu) nội dung}, để biết tệp nào đổi giữa hai phiên bản cấu hình."""
+    return {ten: bam[:12] for ten, bam in _doc_thu_muc(contracts_dir)[2].items()}
+
+
+def config_version(contracts_dir: Optional[str] = None) -> str:
+    """
+    Phiên bản cấu hình = SHA-256 (12 ký tự đầu) của nội dung mọi contracts/*.yaml, sắp xếp theo tên tệp
+    (kèm tên tệp, để đổi tên / thêm / xóa hợp đồng cũng đổi phiên bản). Không dựa vào trường `version` gõ tay.
+    """
+    bam = hashlib.sha256()
+    for ten, bam_tep in sorted(_doc_thu_muc(contracts_dir)[2].items()):
+        bam.update(f"{ten}:{bam_tep}\n".encode("utf-8"))
+    return bam.hexdigest()[:12]
+
+
+def changed_files(manifest_cu: dict, manifest_moi: dict) -> list[str]:
+    """Các tệp hợp đồng thêm / xóa / sửa giữa hai manifest (config_manifest)."""
+    return sorted(ten for ten in set(manifest_cu) | set(manifest_moi) if manifest_cu.get(ten) != manifest_moi.get(ten))
+
+
+def contract_rule(ten_bang: str, duong_dan: str, mac_dinh=None, contracts_dir: Optional[str] = None):
+    """
+    Giá trị luật trong hợp đồng của `ten_bang` theo đường dẫn chấm, ví dụ "cohort.min_age", "columns.bmi.min".
+    Hợp đồng / khóa thiếu (hoặc trống) -> `mac_dinh` và in cảnh báo (một lần mỗi khóa), để pipeline vẫn chạy như cũ.
+    """
+    gia_tri = _tra_duong_dan(_tim_hop_dong(ten_bang, contracts_dir), duong_dan)
+    if gia_tri is None:
+        if (ten_bang, duong_dan) not in _DA_CANH_BAO:
+            _DA_CANH_BAO.add((ten_bang, duong_dan))
+            print(f"CẢNH BÁO: hợp đồng {ten_bang} thiếu '{duong_dan}', dùng giá trị mặc định {mac_dinh}")
+        return mac_dinh
+    return copy.deepcopy(gia_tri)
+
+
+def _tra_duong_dan(hop_dong: Optional[dict], duong_dan: str):
+    """Đi theo đường dẫn chấm trong hợp đồng; khóa đầu không có ở mức hợp đồng thì thử trong columns."""
+    if hop_dong is None:
+        return None
+    phan = duong_dan.split(".")
+    nut = hop_dong if phan[0] in hop_dong or phan[0] not in hop_dong["columns"] else hop_dong["columns"]
+    for khoa in phan:
+        if not isinstance(nut, dict) or khoa not in nut:
+            return None
+        nut = nut[khoa]
+    return nut
+
+
+def _dinh_dang_so(gia_tri) -> str:
+    return f"{gia_tri:g}" if isinstance(gia_tri, float) else str(gia_tri)
+
+
+def fill_contract_values(mau: str, contracts_dir: Optional[str] = None) -> str:
+    """
+    Điền các chỗ `{hd:<bảng>:<đường.dẫn>}` trong chuỗi bằng giá trị trong hợp đồng, ví dụ
+    "ngoài [{hd:standardized_patients:height_cm.min}, {hd:standardized_patients:height_cm.max}] cm".
+    Khóa không có trong hợp đồng -> để '?' (mô tả lineage không được gõ số tay).
+    """
+    def thay(khop):
+        gia_tri = _tra_duong_dan(_tim_hop_dong(khop.group(1), contracts_dir), khop.group(2))
+        return "?" if gia_tri is None else _dinh_dang_so(gia_tri)
+
+    return _MAU_GIA_TRI.sub(thay, mau)
 
 
 def load_contracts(contracts_dir: Optional[str] = None) -> list[dict]:
@@ -119,18 +223,24 @@ def find_contract(ten_bang: str, contracts_dir: Optional[str] = None) -> Optiona
     Ưu tiên hợp đồng ghi đúng tên bảng; nếu không có thì dùng hợp đồng có mẫu `*` khớp.
     Không tìm thấy -> trả về None. Trả về bản sao (sửa thoải mái).
     """
+    hop_dong = _tim_hop_dong(ten_bang, contracts_dir)
+    return None if hop_dong is None else copy.deepcopy(hop_dong)
+
+
+def _tim_hop_dong(ten_bang: str, contracts_dir: Optional[str] = None) -> Optional[dict]:
+    """Như find_contract nhưng trả về bản trong bộ nhớ đệm (KHÔNG sửa), cho các lần tra cứu chỉ đọc."""
     hop_dong_list = _hop_dong_da_doc(contracts_dir)
 
     # 1. Khớp chính xác tên bảng
     for hop_dong in hop_dong_list:
         if ten_bang in hop_dong["applies_to"]:
-            return copy.deepcopy(hop_dong)
+            return hop_dong
 
     # 2. Khớp theo mẫu (ví dụ raw_patient_hospital_*)
     for hop_dong in hop_dong_list:
         for mau in hop_dong["applies_to"]:
             if fnmatch.fnmatchcase(ten_bang, mau):
-                return copy.deepcopy(hop_dong)
+                return hop_dong
     return None
 
 
@@ -165,7 +275,7 @@ def catalog_metadata(ten_bang: str, contracts_dir: Optional[str] = None) -> dict
 
 
 if __name__ == "__main__":
-    print(f"Thư mục hợp đồng: {CONTRACTS_DIR}\n")
+    print(f"Thư mục hợp đồng: {thu_muc_hop_dong()} - phiên bản cấu hình {config_version()}\n")
     for hd in load_contracts():
         print(f"- {hd['name']} (v{hd['version']}, chủ sở hữu: {hd['owner']})")
         print(f"    áp dụng cho : {', '.join(hd['applies_to'])}")

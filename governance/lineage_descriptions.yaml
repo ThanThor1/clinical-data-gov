@@ -1,0 +1,132 @@
+# Mô tả phép biến đổi cho cạnh lineage thu tự động bằng OpenLineage (governance/openlineage_ingest.py).
+#
+# OpenLineage cho biết cột nào chảy vào cột nào và loại phép (DIRECT/TRANSFORMATION, INDIRECT/FILTER, ...), nhưng
+# không cho biết công thức bằng lời. Tệp này bổ sung lời mô tả cho người đọc (trang Nguồn gốc của dashboard).
+# Tệp KHÔNG quyết định cạnh nào tồn tại: sửa code biến đổi thì cạnh đổi theo dù tệp này không đổi.
+#
+# Khóa: "bảng_đích.cột_đích". Giá trị:
+#   - một chuỗi: áp cho mọi cạnh DIRECT đi vào cột đó
+#   - một bảng {cột_nguồn: mô tả}: chỉ áp cho cạnh DIRECT từ cột nguồn đó ("*" = mọi cột nguồn còn lại)
+#     (cột nguồn là tên cột ở bảng nguồn; với bảng raw, đường dẫn file là cột "_file")
+# Số trong mô tả KHÔNG gõ tay: viết mẫu {hd:<bảng>:<đường.dẫn trong hợp đồng>} (ví dụ {hd:standardized_patients:
+# height_cm.min}, {hd:ai_ready_mortality_24h:cohort.min_age}), điền từ hợp đồng lúc ghi cạnh -> sửa ngưỡng trong
+# hợp đồng là mô tả đổi theo (governance/contracts.fill_contract_values).
+# Cạnh không có mô tả ở đây -> "tự động (OpenLineage): <type>/<subtype>". Cạnh INDIRECT (lọc, nối, gom nhóm, rẽ
+# nhánh) luôn ghi theo loại phép của OpenLineage.
+
+# ----- raw -> standardized_patients (pipeline/standardize.py: chuan_hoa_benh_nhan, gcs_theo_benh_nhan) -----
+standardized_patients.patient_id:
+  patientunitstayid: "đổi tên cột, ép số nguyên"
+standardized_patients.age:
+  age: "'> 89' -> 90, chuyển sang số nguyên"
+standardized_patients.weight_kg:
+  admissionweight: "ép số thực; ngoài khoảng hợp lý của hợp đồng -> để trống"
+standardized_patients.unitdischargestatus:
+  unitdischargestatus: "bỏ khoảng trắng hai đầu"
+standardized_patients.person_id:
+  uniquepid: "mã người, chỉ dùng cho kiểm tra AI-ready (gate3), không lên tầng AI-ready"
+standardized_patients.source_hospital:
+  _file: "mã viện lấy từ đường dẫn file: hospital_<mã>/<đợt>/..."
+standardized_patients.source_batch:
+  _file: "đợt gửi lấy từ đường dẫn file: hospital_<mã>/<đợt>"
+standardized_patients.height_cm:
+  admissionheight: "ép số thực; ngoài [{hd:standardized_patients:height_cm.min}, {hd:standardized_patients:height_cm.max}] cm -> để trống"
+standardized_patients.icu_los_min:
+  unitdischargeoffset: "đổi tên, ép số nguyên"
+standardized_patients.hospitaldischargestatus:
+  hospitaldischargestatus: "bỏ khoảng trắng hai đầu"
+standardized_patients.heartrate_mean:
+  heartrate: "ngoài khoảng hợp lý -> để trống, rồi trung bình theo bệnh nhân"
+standardized_patients.gcs:
+  eyes: "eyes + motor + verbal (-1 -> trống); ngoài [{hd:standardized_patients:gcs.min}, {hd:standardized_patients:gcs.max}] -> trống; nhiều dòng -> lấy điểm thấp nhất"
+  motor: "eyes + motor + verbal (-1 -> trống); ngoài [{hd:standardized_patients:gcs.min}, {hd:standardized_patients:gcs.max}] -> trống; nhiều dòng -> lấy điểm thấp nhất"
+  verbal: "eyes + motor + verbal (-1 -> trống); ngoài [{hd:standardized_patients:gcs.min}, {hd:standardized_patients:gcs.max}] -> trống; nhiều dòng -> lấy điểm thấp nhất"
+  gcs: "nguồn chỉ ghi tổng điểm; ngoài [{hd:standardized_patients:gcs.min}, {hd:standardized_patients:gcs.max}] -> trống"
+
+# ----- raw -> standardized_labs / standardized_vitals -----
+standardized_labs.patient_id:
+  patientunitstayid: "đổi tên cột, ép số nguyên"
+standardized_labs.lab_name:
+  labname: "đổi tên cột"
+standardized_labs.lab_value:
+  labresult: "đổi tên cột, ép số thực"
+standardized_labs.lab_offset:
+  labresultoffset: "đổi tên, ép số nguyên"
+standardized_labs.source_hospital:
+  _file: "mã viện lấy từ đường dẫn file: hospital_<mã>/<đợt>/..."
+standardized_labs.source_batch:
+  _file: "đợt gửi lấy từ đường dẫn file: hospital_<mã>/<đợt>"
+standardized_vitals.patient_id:
+  patientunitstayid: "đổi tên cột, ép số nguyên"
+standardized_vitals.observation_offset:
+  observationoffset: "đổi tên cột, ép số nguyên"
+standardized_vitals.heartrate:
+  heartrate: "ngoài khoảng của hợp đồng raw_vital -> để trống"
+standardized_vitals.systemicmean:
+  systemicmean: "< {hd:standardized_vitals:systemicmean.min} -> để trống"
+standardized_vitals.sao2:
+  sao2: "ngoài [{hd:standardized_vitals:sao2.min}, {hd:standardized_vitals:sao2.max}] -> để trống"
+standardized_vitals.respiration:
+  respiration: "< {hd:standardized_vitals:respiration.min} -> để trống"
+standardized_vitals.temperature:
+  temperature: "> {hd:standardized_vitals:transform_rules.temperature_fahrenheit_above} coi là °F, đổi sang °C; ngoài [{hd:standardized_vitals:temperature.min}, {hd:standardized_vitals:temperature.max}] -> để trống"
+standardized_vitals.source_hospital:
+  _file: "mã viện lấy từ đường dẫn file: hospital_<mã>/<đợt>/..."
+standardized_vitals.source_batch:
+  _file: "đợt gửi lấy từ đường dẫn file: hospital_<mã>/<đợt>"
+
+# ----- standardized -> ai_ready_icu_mortality (pipeline/build_ai_ready.py: build_ai_ready) -----
+ai_ready_icu_mortality.patient_hash:
+  patient_id: "giả danh hóa HMAC-SHA256 (khóa bí mật)"
+ai_ready_icu_mortality.person_hash:
+  person_id: "giả danh hóa HMAC-SHA256 mã người (khóa bí mật)"
+ai_ready_icu_mortality.age: "chọn biến đầu vào AI"
+ai_ready_icu_mortality.gender: "chọn biến đầu vào AI"
+ai_ready_icu_mortality.weight_kg: "chọn biến đầu vào AI"
+ai_ready_icu_mortality.heartrate_mean: "chọn biến đầu vào AI"
+ai_ready_icu_mortality.creatinine_max:
+  lab_value: "lấy max theo bệnh nhân, lab_name = creatinine"
+ai_ready_icu_mortality.glucose_mean:
+  lab_value: "lấy trung bình theo bệnh nhân, lab_name = glucose, làm tròn 2 chữ số"
+
+# ----- standardized -> ai_ready_mortality_24h (pipeline/build_ai_ready.py: build_mortality_24h) -----
+ai_ready_mortality_24h.patient_hash:
+  patient_id: "giả danh hóa HMAC-SHA256 (khóa bí mật)"
+ai_ready_mortality_24h.person_hash:
+  person_id: "giả danh hóa HMAC-SHA256 mã người (khóa bí mật)"
+ai_ready_mortality_24h.age:
+  age: "cohort: tuổi >= {hd:ai_ready_mortality_24h:cohort.min_age}; ép số nguyên"
+ai_ready_mortality_24h.bmi:
+  weight_kg: "cân nặng [{hd:ai_ready_mortality_24h:feature_rules.bmi_weight_kg_min}, {hd:ai_ready_mortality_24h:feature_rules.bmi_weight_kg_max}] kg / (chiều cao m)^2; ngoài [{hd:ai_ready_mortality_24h:bmi.min}, {hd:ai_ready_mortality_24h:bmi.max}] -> trống"
+  height_cm: "cân nặng [{hd:ai_ready_mortality_24h:feature_rules.bmi_weight_kg_min}, {hd:ai_ready_mortality_24h:feature_rules.bmi_weight_kg_max}] kg / (chiều cao m)^2; ngoài [{hd:ai_ready_mortality_24h:bmi.min}, {hd:ai_ready_mortality_24h:bmi.max}] -> trống"
+ai_ready_mortality_24h.gcs:
+  gcs: "ép số nguyên"
+ai_ready_mortality_24h.heartrate_mean: "trung bình theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.heartrate_min: "min theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.heartrate_max: "max theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.systemicmean_max: "max theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.sao2_mean: "trung bình theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.sao2_min: "min theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.respiration_mean: "trung bình theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.respiration_max: "max theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.temperature_mean: "trung bình theo bệnh nhân, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= observation_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.creatinine_max:
+  lab_value: "max theo bệnh nhân, lab_name ~ creatinine, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.bun_mean:
+  lab_value: "trung bình theo bệnh nhân, lab_name ~ bun, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.lactate_mean:
+  lab_value: "trung bình theo bệnh nhân, lab_name ~ lactate, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.lactate_max:
+  lab_value: "max theo bệnh nhân, lab_name ~ lactate, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.wbc_mean:
+  lab_value: "trung bình theo bệnh nhân, lab_name ~ wbc; > {hd:ai_ready_mortality_24h:wbc_mean.max} -> trống, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.hemoglobin_mean:
+  lab_value: "trung bình theo bệnh nhân, lab_name ~ hemoglobin, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.platelets_mean:
+  lab_value: "trung bình theo bệnh nhân, lab_name ~ platelets, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.bilirubin_mean:
+  lab_value: "trung bình theo bệnh nhân, lab_name ~ bilirubin, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.glucose_mean:
+  lab_value: "trung bình theo bệnh nhân, lab_name ~ glucose, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"
+ai_ready_mortality_24h.glucose_max:
+  lab_value: "max theo bệnh nhân, lab_name ~ glucose, {hd:ai_ready_mortality_24h:cohort.window_start_min} <= lab_offset <= {hd:ai_ready_mortality_24h:cohort.window_end_min}"

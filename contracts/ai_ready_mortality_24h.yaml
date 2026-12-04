@@ -3,9 +3,11 @@
 # Ý nghĩa các trường: xem contracts/raw_patient.yaml
 # tier: ai_ready -> gate1 áp thêm luật quyền riêng tư: không cột định danh, không cột ngoài hợp đồng.
 #
-# Cohort: tuổi >= 18, nằm ICU >= 240 phút (nguồn không ghi thời gian nằm ICU thì giữ: Challenge 2012 chỉ gồm
-# các lượt nằm ICU >= 48 giờ), có nhãn hospitaldischargestatus.
-# Cửa sổ quan sát: 0 <= offset <= 1440 phút. Giá trị thiếu để trống (XGBoost tự xử lý), không điền.
+# Cohort (mục cohort bên dưới): tuổi tối thiểu, thời gian nằm ICU tối thiểu (nguồn không ghi thời gian nằm ICU
+# thì giữ: Challenge 2012 chỉ gồm các lượt nằm ICU >= 48 giờ), có nhãn hospitaldischargestatus.
+# Cửa sổ quan sát: window_start_min <= offset <= window_end_min. Giá trị thiếu để trống (XGBoost tự xử lý), không điền.
+# Các ngưỡng này do pipeline/build_ai_ready.py đọc từ hợp đồng: sửa số ở đây là đầu ra đổi theo và phiên bản
+# cấu hình (governance/contracts.config_version) đổi -> pipeline chạy lại, bộ phát hiện lệch đầu ra ghi WARNING.
 # v1.1: thêm person_hash (mã người giả danh) để chia train / test theo người.
 # Mô hình dùng 23 cột từ age tới glucose_max; patient_hash và source_system không đưa vào mô hình.
 
@@ -16,6 +18,18 @@ applies_to:
 owner: Nhóm nghiên cứu AI
 version: "1.1"
 tier: ai_ready
+
+cohort:
+  min_age: 18                 # tuổi >= min_age
+  min_icu_los_min: 240        # nằm ICU >= min_icu_los_min phút (trống: nguồn không ghi -> giữ)
+  window_start_min: 0         # cửa sổ quan sát sinh hiệu / xét nghiệm (phút tính từ lúc vào ICU)
+  window_end_min: 1440
+
+# Khoảng hợp lệ của BMI và của bạch cầu KHÔNG khai báo ở đây mà dùng columns.bmi.min / max và
+# columns.wbc_mean.max: một chỗ cho cả làm sạch (giá trị ngoài khoảng -> trống) lẫn kiểm tra ở gate.
+feature_rules:
+  bmi_weight_kg_min: 20       # cân nặng ngoài khoảng này -> không tính BMI
+  bmi_weight_kg_max: 300
 
 columns:
   patient_hash:
@@ -73,7 +87,7 @@ columns:
     min: 10
     max: 80
     sensitive: false
-    description: Cân nặng (kg, trong [20, 300]) / chiều cao (m)^2; ngoài [10, 80] -> trống
+    description: Cân nặng (kg, trong khoảng feature_rules.bmi_weight_kg_*) / chiều cao (m)^2; ngoài [min, max] -> trống
 
   # ----- Thần kinh -----
   gcs:
@@ -204,7 +218,7 @@ columns:
     min: 0
     max: 100
     sensitive: false
-    description: Bạch cầu trung bình (x1000/µL); > 100 -> trống
+    description: Bạch cầu trung bình (x1000/µL); > max là lỗi nhập liệu -> trống
 
   hemoglobin_mean:
     type: float

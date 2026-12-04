@@ -47,6 +47,16 @@ LOI = {
     "DUPLICATE_RECORD": ("Bản ghi trùng", "Kiểm tra bước ghép bảng trong pipeline."),
     "MULTIPLE_STAYS": ("Một người nằm ICU nhiều lượt", "Khi chia train / test phải tách theo người (cột person_hash)."),
     "REIDENTIFICATION_RISK": ("Nguy cơ nhận ra bệnh nhân", "Gộp tuổi theo nhóm trước khi chia sẻ ra ngoài."),
+    "LINEAGE_CHANGED": ("Bản đồ lineage đổi theo code",
+                        "Xem cạnh thêm / bớt trong chi tiết: nếu không phải thay đổi cố ý thì kiểm tra lại code biến đổi."),
+    "LINEAGE_INCOMPLETE": ("Cột không truy được về nguồn",
+                           "Cột tạo từ hằng số hoặc nguồn chưa gửi cột đó: kiểm tra code biến đổi và dữ liệu nguồn."),
+    "LINEAGE_STALE": ("Lineage trỏ tới cột không còn",
+                      "Bản đồ cũ: chạy lại pipeline; vẫn còn thì xóa cạnh viết tay / đổi tên đã lỗi thời."),
+    "LINEAGE_FALLBACK": ("Lineage đang dùng bản viết tay",
+                         "Bật OpenLineage (OPENLINEAGE_ENABLED=1, có mạng lần đầu để tải jar) rồi chạy lại pipeline."),
+    "UNREGISTERED_DATASET": ("Dữ liệu trong kho chưa vào danh mục",
+                             "Dữ liệu được chép thẳng vào kho: đưa qua pipeline.ingest_raw (raw) hoặc xóa bảng ghi tay."),
 }
 
 MUC_DO = {"BREAKING": ("Chặn", "red"), "CRITICAL": ("Chặn", "red"), "WARNING": ("Cảnh báo", "orange"),

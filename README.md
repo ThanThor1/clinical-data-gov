@@ -12,7 +12,7 @@ nhãn tử vong trong bệnh viện mà mô hình XGBoost + SHAP của nhóm AI 
 | Mục tiêu của đề | Làm ở đâu |
 |---|---|
 | Metadata catalog cho nguồn không đồng nhất | Sổ đăng ký nguồn `sources/*.yaml` (định dạng gốc, giấy phép, ánh xạ về schema chuẩn) + bộ chuyển `pipeline/source_adapters.py`; `catalog_access/catalog.py` – 753 bảng (748 bảng raw của 187 nguồn gửi: patient, lab, vital, APACHE + 3 bảng standardized + 2 bảng AI-ready): tầng, hệ thống nguồn, định dạng gốc, chủ sở hữu, cột nhạy cảm, hợp đồng, vị trí, số dòng |
-| Lineage / provenance | `governance/lineage.py` (cột → cột, từ **tham số gốc của nguồn** tới AI-ready; sinh từ file ánh xạ), `governance/provenance.py` (lần chạy, lô dữ liệu, checksum, phiên bản Delta, phiên bản code) |
+| Lineage / provenance | `governance/lineage.py` (cột → cột, từ **tham số gốc của nguồn** tới AI-ready); cạnh giữa các tầng **thu tự động từ kế hoạch thực thi của Spark bằng OpenLineage** (`governance/openlineage_ingest.py`) – sửa code biến đổi thì bản đồ đổi theo, đổi thì báo `LINEAGE_CHANGED`, thiếu / lỗi thời thì cảnh báo; cạnh tham số gốc → raw sinh từ file ánh xạ của nguồn; `governance/provenance.py` (lần chạy, lô dữ liệu, checksum, phiên bản Delta, phiên bản code) |
 | Data contract + quality gate | `contracts/*.yaml`, `governance/gates.py` (gate1: schema + hợp đồng + quyền riêng tư, gate2: Kahn) trên hồ sơ dữ liệu tính bằng Spark (`governance/profiling.py`) |
 | Theo dõi thay đổi schema và phiên bản | `governance/schema_registry.py` – phát hiện đổi tên / xóa / đổi kiểu cột theo từng viện; kỹ sư dữ liệu **duyệt** đổi tên cột hợp lệ (`approve_rename`) thay cho việc bắt bệnh viện gửi lại; phiên bản bảng Delta + phiên bản code của từng lần chạy |
 | Audit + phân quyền | `catalog_access/access.py`, `data_access.py`, `audit.py` – RBAC được thực thi khi đọc/ghi (pandas và Spark), sổ audit có chuỗi băm HMAC; dashboard đăng nhập bằng mật khẩu băm PBKDF2 (`catalog_access/auth.py`) |
@@ -41,6 +41,7 @@ data/raw/hospital_<mã>/<thời điểm gửi>/{patient,lab,vitalPeriodic,apache
    │   chỉ lô đã qua cổng được chuẩn hóa; giá trị ngoài khoảng hợp lý → để trống
    │   (sinh hiệu: nhiệt độ °F → °C, MAP < 20, nhịp thở < 5, ... → trống theo hợp đồng standardized_vitals)
    │   trước khi ghi: code pipeline đổi mà đầu ra lệch (cùng đầu vào) → chặn (pipeline_drift)
+   │   sau khi ghi: lineage raw → standardized thu từ sự kiện OpenLineage của chính lệnh ghi
    ▼
 data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake)        ← tầng STANDARDIZED
    │ build_ai_ready  (Apache Spark)
@@ -51,6 +52,7 @@ data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake)        ←
    │   k-anonymity ... + datasheet (readiness_reports); BREAKING -> không ghi, giữ phiên bản trước
    │   bảng 24h: cohort (tuổi ≥ 18, nằm ICU ≥ 4 giờ, có nhãn), cửa sổ 0–1440 phút, 9 đặc trưng sinh hiệu +
    │   10 đặc trưng xét nghiệm (groupBy), BMI, GCS, nhãn tử vong trong bệnh viện
+   │   sau khi ghi: lineage standardized → AI-ready thu từ sự kiện OpenLineage
    ▼
 data/ai_ready/ai_ready_icu_mortality/                 (Delta Lake)            ← tầng AI-READY
 data/ai_ready/ai_ready_mortality_24h/                 (Delta Lake)              (đầu vào mô hình XGBoost)
@@ -58,6 +60,8 @@ data/ai_ready/ai_ready_mortality_24h/                 (Delta Lake)              
 metadata.db (SQLite, chế độ WAL): datasets, schema_versions, schema_approvals, lineage_edges, violations,
              audit_log, pipeline_runs, batch_ingestions, batch_profiles, dataset_versions,
              dataset_version_inputs, code_approvals, readiness_reports
+.lineage/ (cạnh metadata.db): sự kiện OpenLineage – _nhan/<phiên Spark>/su_kien (listener ghi), <run_id>/<bảng>.json
+             (sự kiện đã dùng để ghi lineage của mỗi bảng trong lần chạy đó)
 dashboard/app.py (Streamlit, đăng nhập bằng mật khẩu): Tổng quan · Demo trực tiếp · Dữ liệu AI-ready · Sự cố & vi phạm (kèm duyệt đổi tên
              cột) · Catalog · Truy cập dữ liệu · Lineage · Provenance · Audit
 Spark chạy local[*] trên một máy, hoặc trên cụm Spark standalone (1 master + 2 worker) bằng docker-compose.
@@ -108,7 +112,9 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt    # có pyspark 4.2.0 + delta-spark 4.4.1
 ```
 
-Lần đầu khởi động Spark sẽ tải jar Delta Lake từ Maven (khoảng 90 MB, lưu ở `~/.ivy2.5.2`), cần mạng một lần.
+Lần đầu khởi động Spark sẽ tải jar Delta Lake (khoảng 90 MB) và OpenLineage (`io.openlineage:openlineage-spark_2.13:1.55.0`,
+44 MB) từ Maven, lưu ở `~/.ivy2.5.2`, cần mạng một lần. Không tải được jar OpenLineage (mất mạng) thì pipeline vẫn chạy:
+lineage giữa các tầng dùng danh sách viết tay, in cảnh báo và ghi vi phạm `LINEAGE_FALLBACK` (xem mục 6.1).
 Đã chạy thử với Java 17 (trong ảnh Docker) và Java 25, Python 3.12 và 3.13.
 
 **RAM:** chạy demo đầy đủ (eICU + Challenge 2012) cần khoảng **4 GB** trống (đo được 3,7 GB), chủ yếu là JVM của
@@ -232,6 +238,8 @@ python -m pipeline.inject_errors --sua-lai --vien 123        # khôi phục đ�
 
 # Lỗi do PIPELINE (code biến đổi sai, dữ liệu nguồn đúng): can_nang_pound | dao_nhan_tu_vong
 PIPELINE_LOI_GIA_LAP=can_nang_pound python -m pipeline.standardize       # bị chặn: PIPELINE_OUTPUT_DRIFT
+# Đổi CÔNG THỨC (BMI không dùng chiều cao): số liệu vẫn trông bình thường, lineage tự động bắt được
+PIPELINE_LOI_GIA_LAP=bmi_bo_chieu_cao python -m pipeline.build_ai_ready  # INFO LINEAGE_CHANGED: bớt height_cm -> bmi
 python -m governance.pipeline_drift --duyet <phiên bản code> --nguoi engineer_alice --ly-do "cố ý đổi đầu ra"
 ```
 
@@ -304,8 +312,10 @@ Chạy trên thư mục tạm và DB tạm, không đụng `data/` hay `metadata
 ### 4.5. Chạy định kỳ (vận hành)
 
 Pipeline vận hành chạy một lệnh: raw -> standardized -> AI-ready trong **một** lần chạy, và chỉ chạy khi có việc:
-file raw mới / bị sửa (checksum chưa từng thấy), code pipeline hoặc hợp đồng / sổ nguồn đổi, hoặc vừa duyệt đổi
-tên cột. Có khóa (`metadata.db.lock`) nên hai lần chạy không chồng nhau.
+file raw mới / bị sửa (checksum chưa từng thấy), code pipeline hoặc sổ nguồn đổi, **hợp đồng dữ liệu đổi** (phiên bản
+cấu hình = băm nội dung `contracts/*.yaml` khác lần chạy trước; lý do ghi rõ tệp nào đổi), hoặc vừa duyệt đổi
+tên cột. Cuối mỗi lần chạy, catalog được đối chiếu với kho lưu trữ: bảng / thư mục có trong kho mà không có trong
+catalog → WARNING `UNREGISTERED_DATASET` (`governance/catalog_reconcile.py`, chạy riêng: `python -m governance.catalog_reconcile`). Có khóa (`metadata.db.lock`) nên hai lần chạy không chồng nhau.
 
 ```bash
 python -m pipeline.run_pipeline --chi-kiem-tra     # có việc không? mã thoát 0 = có, 99 = không
@@ -375,11 +385,15 @@ docker compose up -d dashboard                           # http://localhost:8501
 | `SPARK_SHUFFLE_PARTITIONS` | số phân vùng khi groupBy / join | `8` |
 | `SPARK_UI` | `1` bật giao diện Spark ở cổng 4040, `0` tắt | `1` |
 | `SPARK_DRIVER_HOST` | địa chỉ driver cho executor gọi lại khi chạy cụm (`auto` = IP máy) | – |
+| `OPENLINEAGE_ENABLED` | `1` gắn listener OpenLineage: lineage giữa các tầng thu tự động từ Spark; `0` tắt, dùng danh sách viết tay (cảnh báo `LINEAGE_FALLBACK`) | `1` |
+| `OPENLINEAGE_DIR` | thư mục nhận sự kiện OpenLineage (file transport, không cần máy chủ) | `.lineage/` cạnh metadata.db |
+| `OPENLINEAGE_CHO_GIAY` | số giây tối đa chờ sự kiện của một lệnh ghi (listener gửi bất đồng bộ); hết giờ → dùng danh sách viết tay cho bảng đó | `60` |
 | `CLINICAL_GOV_DB` | Đường dẫn metadata.db | `metadata.db` ở gốc repo |
 | `PATIENT_HASH_SECRET` / `PATIENT_HASH_KEY_FILE` | Khóa HMAC giả danh (≥ 16 ký tự) / file khóa | `.secrets/patient_hash.key` |
 | `AUDIT_LOG_SECRET` / `AUDIT_LOG_KEY_FILE` | Khóa HMAC sổ audit (≥ 16 ký tự) / file khóa | `.secrets/audit_log.key` |
+| `CONTRACTS_DIR` | Thư mục hợp đồng dữ liệu (test dùng bản tạm) | `contracts/` ở gốc repo |
 | `CODE_VERSION` | Phiên bản code khi không có git (luôn kèm băm nội dung mã nguồn pipeline) | rỗng |
-| `PIPELINE_LOI_GIA_LAP` | Giả lập lỗi pipeline cho một lần chạy: `can_nang_pound`, `dao_nhan_tu_vong` | rỗng |
+| `PIPELINE_LOI_GIA_LAP` | Giả lập lỗi pipeline cho một lần chạy: `can_nang_pound`, `dao_nhan_tu_vong`; đổi công thức: `bmi_bo_chieu_cao` | rỗng |
 
 Chưa có file khóa thì hệ thống tự sinh khóa ngẫu nhiên 256 bit (quyền 600). Thư mục `.secrets/`
 nằm trong `.gitignore`, **không commit**.
@@ -415,7 +429,21 @@ cho mọi viện, kể cả nguồn Challenge 2012 sau khi ánh xạ). Mỗi c�
 | `semantics` | định nghĩa của cột (ví dụ `icu_discharge_status`); nguồn khai báo khác → cảnh báo `SEMANTIC_MISMATCH` |
 | `description` | mô tả, hiện trong catalog |
 
-Ở mức hợp đồng: `tier` (raw / standardized / ai_ready) và `min_bad_rows` (mặc định 5). Hợp đồng có
+Ở mức hợp đồng: `tier` (raw / standardized / ai_ready) và `min_bad_rows` (mặc định 5).
+
+**Ngưỡng của phép biến đổi cũng nằm trong hợp đồng, không viết cứng trong code** (mục `cohort`, `feature_rules`,
+`transform_rules`, giá trị phải là số): `ai_ready_mortality_24h.yaml` khai báo tuổi tối thiểu, thời gian nằm ICU tối
+thiểu, cửa sổ quan sát 0–1440 phút, khoảng cân nặng khi tính BMI; `standardized_vitals.yaml` khai báo ngưỡng nhận
+diện °F. Khoảng BMI và ngưỡng bạch cầu chỉ khai báo **một lần** ở `columns.bmi` / `columns.wbc_mean` (`min` / `max`),
+dùng cho cả làm sạch lẫn kiểm tra ở gate. Hợp đồng thiếu khóa → pipeline dùng giá trị mặc định cũ và in cảnh báo.
+Mô tả lineage có số viết dạng mẫu `{hd:<bảng>:<đường.dẫn>}` và được điền từ hợp đồng khi ghi cạnh.
+
+**Hợp đồng được theo dõi phiên bản như code:** phiên bản cấu hình = SHA-256 (12 ký tự đầu) nội dung mọi
+`contracts/*.yaml` (sắp xếp theo tên tệp), lưu vào `pipeline_runs`, `batch_ingestions`, `dataset_versions`
+(nội dung từng phiên bản ở bảng `config_versions` để biết tệp nào đổi). Trường `version` gõ tay chỉ để hiển thị.
+Bộ phát hiện lệch đầu ra coi (phiên bản code, phiên bản cấu hình) là một cặp: chỉ hợp đồng đổi mà cùng đầu vào,
+đầu ra lệch → WARNING `PIPELINE_OUTPUT_DRIFT` kèm tên hợp đồng đã đổi (không chặn: đổi hợp đồng là cố ý); duyệt
+bằng `python -m governance.pipeline_drift --duyet-cau-hinh <phiên bản> --nguoi engineer_alice --ly-do "..."`. Hợp đồng có
 `tier: ai_ready` được áp thêm luật quyền riêng tư: bảng chỉ được chứa đúng các cột đã khai báo và không được
 có cột nào là `sensitive` ở bất kỳ hợp đồng nào. Các hợp đồng `raw_*` cũng là **schema chuẩn** mà mọi nguồn phải
 được ánh xạ về.

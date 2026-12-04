@@ -20,6 +20,8 @@ Mỗi bảng đi qua các bước:
      ghi báo cáo + datasheet vào readiness_reports.
   5. Ghi bảng Delta Lake qua write_table_spark, ghi phiên bản (đầu vào = các phiên bản standardized),
      đăng ký catalog.
+  6. Lineage standardized -> ai_ready thu TỰ ĐỘNG từ kế hoạch thực thi của lệnh ghi (OpenLineage,
+     governance/openlineage_ingest.py): đổi công thức đặc trưng ở file này thì bản đồ lineage đổi theo.
 
 Chạy: python -m pipeline.build_ai_ready   (từ gốc repo)
 """
@@ -33,7 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import lake
 from catalog_access import register_dataset
 from catalog_access.data_access import is_delta_table, read_table_spark, to_catalog_path, write_table_spark
-from governance.contracts import catalog_metadata, find_contract
+from governance.contracts import catalog_metadata, contract_rule, find_contract
+from governance import openlineage_ingest
 from governance.lineage import COT_XET_NGHIEM_24H
 from governance.gates import check_gate
 from governance.pipeline_drift import check_pipeline_drift
@@ -42,6 +45,7 @@ from governance.readiness import check_readiness
 from governance.profiling import profile_spark
 from governance.provenance import pipeline_run, record_dataset_version, verify_input
 from governance.sources import load_sources
+from governance.violation_engine import update_affected_ai_tables
 from pipeline.inject_errors import loi_pipeline
 from pipeline.spark_session import get_spark
 
@@ -58,9 +62,15 @@ COT_AI = ["patient_hash", "person_hash", "age", "gender", "weight_kg", "heartrat
 
 # ----- Bảng cho mô hình dự đoán tử vong trong bệnh viện từ 24 giờ đầu (intelligence/ml_mortality) -----
 AI_24H = "ai_ready_mortality_24h"
-CUA_SO_PHUT = 24 * 60
-TUOI_TOI_THIEU = 18
-NAM_ICU_TOI_THIEU_PHUT = 240
+# Ngưỡng cohort / cửa sổ / làm sạch đặc trưng nằm trong hợp đồng contracts/ai_ready_mortality_24h.yaml (quy_tac_24h).
+# Đây chỉ là giá trị MẶC ĐỊNH khi hợp đồng thiếu khóa (in cảnh báo), không phải nơi khai báo ngưỡng.
+MAC_DINH_24H = {
+    "cohort.min_age": 18, "cohort.min_icu_los_min": 240,
+    "cohort.window_start_min": 0, "cohort.window_end_min": 24 * 60,
+    "feature_rules.bmi_weight_kg_min": 20, "feature_rules.bmi_weight_kg_max": 300,
+    "columns.bmi.min": 10, "columns.bmi.max": 80,          # khoảng BMI: một chỗ cho cả làm sạch lẫn gate
+    "columns.wbc_mean.max": 100,
+}
 
 COT_SINH_HIEU_24H = ("heartrate_mean", "heartrate_min", "heartrate_max", "systemicmean_max", "sao2_mean", "sao2_min",
                      "respiration_mean", "respiration_max", "temperature_mean")
@@ -75,6 +85,15 @@ TEN_XET_NGHIEM_24H = {
     "platelets": "platelets", "platelets x 1000": "platelets", "bilirubin": "bilirubin",
     "total bilirubin": "bilirubin", "glucose": "glucose", "bedside glucose": "glucose",
 }
+
+
+def quy_tac_24h(contracts_dir=None) -> dict:
+    """Các ngưỡng của bảng 24h đọc từ hợp đồng (khóa như MAC_DINH_24H); khóa thiếu -> mặc định + cảnh báo."""
+    return {khoa: contract_rule(AI_24H, khoa, mac_dinh, contracts_dir) for khoa, mac_dinh in MAC_DINH_24H.items()}
+
+
+def _cua_so(cot, quy_tac):
+    return cot.between(quy_tac["cohort.window_start_min"], quy_tac["cohort.window_end_min"])
 
 
 def _cot_nguoi(df):
@@ -153,11 +172,12 @@ def _trong_khoang(cot, thap=None, cao=None):
     return F.when(ngoai, F.lit(None).cast("double")).otherwise(cot)
 
 
-def calc_vital_features_24h(sinh_hieu):
-    """9 đặc trưng sinh hiệu của 24 giờ đầu (0 <= observation_offset <= 1440), mỗi bệnh nhân một dòng."""
+def calc_vital_features_24h(sinh_hieu, quy_tac=None):
+    """9 đặc trưng sinh hiệu của cửa sổ 24 giờ đầu (cohort.window_* của hợp đồng), mỗi bệnh nhân một dòng."""
     from pyspark.sql import functions as F
 
-    return (sinh_hieu.where(F.col("observation_offset").between(0, CUA_SO_PHUT))
+    quy_tac = quy_tac or quy_tac_24h()
+    return (sinh_hieu.where(_cua_so(F.col("observation_offset"), quy_tac))
             .groupBy("patient_id")
             .agg(F.avg("heartrate").alias("heartrate_mean"), F.min("heartrate").alias("heartrate_min"),
                  F.max("heartrate").alias("heartrate_max"), F.max("systemicmean").alias("systemicmean_max"),
@@ -166,40 +186,48 @@ def calc_vital_features_24h(sinh_hieu):
                  F.avg("temperature").alias("temperature_mean")))
 
 
-def calc_lab_features_24h(lab):
-    """10 đặc trưng xét nghiệm của 24 giờ đầu (0 <= lab_offset <= 1440), mỗi bệnh nhân một dòng."""
+def calc_lab_features_24h(lab, quy_tac=None):
+    """10 đặc trưng xét nghiệm của cửa sổ 24 giờ đầu (cohort.window_* của hợp đồng), mỗi bệnh nhân một dòng."""
     from pyspark.sql import functions as F
 
+    quy_tac = quy_tac or quy_tac_24h()
     ten = F.lower(F.trim(F.col("lab_name")))
     nhom = F.lit(None).cast("string")
     for ten_goc, ten_nhom in TEN_XET_NGHIEM_24H.items():
         nhom = F.when(ten == ten_goc, F.lit(ten_nhom)).otherwise(nhom)
     gia_tri = F.col("lab_value")
     ham = {"max": F.max, "mean": F.avg}
-    ket_qua = (lab.where(F.col("lab_offset").between(0, CUA_SO_PHUT) & gia_tri.isNotNull())
+    ket_qua = (lab.where(_cua_so(F.col("lab_offset"), quy_tac) & gia_tri.isNotNull())
                .withColumn("_nhom", nhom).where(F.col("_nhom").isNotNull())
                .groupBy("patient_id")
                .agg(*[ham[c.rsplit("_", 1)[1]](F.when(F.col("_nhom") == c.rsplit("_", 1)[0], gia_tri)).alias(c)
                       for c in COT_XET_NGHIEM_24H]))
-    # Bạch cầu trung bình > 100 (x1000/µL) là lỗi nhập liệu -> trống (như notebook process_lab)
-    return ket_qua.withColumn("wbc_mean", _trong_khoang(F.col("wbc_mean"), cao=100.0))
+    # Bạch cầu trung bình > columns.wbc_mean.max (x1000/µL) là lỗi nhập liệu -> trống (như notebook process_lab)
+    return ket_qua.withColumn("wbc_mean", _trong_khoang(F.col("wbc_mean"), cao=float(quy_tac["columns.wbc_mean.max"])))
 
 
-def build_mortality_24h(benh_nhan, sinh_hieu=None, xet_nghiem=None, secret=None):
+def build_mortality_24h(benh_nhan, sinh_hieu=None, xet_nghiem=None, secret=None, quy_tac=None):
     """
-    Bảng ai_ready_mortality_24h: cohort (tuổi >= 18, nằm ICU >= 240 phút hoặc nguồn không ghi, có nhãn bệnh viện),
-    23 đặc trưng của 24 giờ đầu, nhãn mortality. Giá trị thiếu để trống (mô hình XGBoost tự xử lý), không điền.
+    Bảng ai_ready_mortality_24h: cohort (tuổi >= cohort.min_age, nằm ICU >= cohort.min_icu_los_min phút hoặc nguồn
+    không ghi, có nhãn bệnh viện), 23 đặc trưng của 24 giờ đầu, nhãn mortality. Giá trị thiếu để trống (mô hình
+    XGBoost tự xử lý), không điền. Mọi ngưỡng đọc từ hợp đồng (quy_tac_24h).
     """
     from pyspark.sql import functions as F
 
+    quy_tac = quy_tac or quy_tac_24h()
     tinh_trang = F.col("hospitaldischargestatus")
     nam_icu = F.col("icu_los_min")
-    cohort = benh_nhan.where((F.col("age") >= TUOI_TOI_THIEU)
-                             & (nam_icu.isNull() | (nam_icu >= NAM_ICU_TOI_THIEU_PHUT))
+    cohort = benh_nhan.where((F.col("age") >= quy_tac["cohort.min_age"])
+                             & (nam_icu.isNull() | (nam_icu >= quy_tac["cohort.min_icu_los_min"]))
                              & tinh_trang.isin("Alive", "Expired"))
 
     chieu_cao_m = F.col("height_cm") / 100
-    bmi = _trong_khoang(_trong_khoang(F.col("weight_kg"), 20.0, 300.0) / (chieu_cao_m * chieu_cao_m), 10.0, 80.0)
+    if loi_pipeline() == "bmi_bo_chieu_cao":          # đổi công thức giả lập (inject_errors.DOI_CONG_THUC)
+        chieu_cao_m = F.lit(1.70)
+    can_nang = _trong_khoang(F.col("weight_kg"), float(quy_tac["feature_rules.bmi_weight_kg_min"]),
+                             float(quy_tac["feature_rules.bmi_weight_kg_max"]))
+    bmi = _trong_khoang(can_nang / (chieu_cao_m * chieu_cao_m), float(quy_tac["columns.bmi.min"]),
+                        float(quy_tac["columns.bmi.max"]))
     cohort = cohort.select(
         "patient_id", _cot_nguoi(cohort), source_system_col().alias("source_system"), "age",
         F.when(F.col("gender") == "M", 1).when(F.col("gender") == "F", 0).alias("male_sex"),
@@ -208,9 +236,9 @@ def build_mortality_24h(benh_nhan, sinh_hieu=None, xet_nghiem=None, secret=None)
     )
 
     if sinh_hieu is not None:
-        cohort = cohort.join(calc_vital_features_24h(sinh_hieu), "patient_id", "left")
+        cohort = cohort.join(calc_vital_features_24h(sinh_hieu, quy_tac), "patient_id", "left")
     if xet_nghiem is not None:
-        cohort = cohort.join(calc_lab_features_24h(xet_nghiem), "patient_id", "left")
+        cohort = cohort.join(calc_lab_features_24h(xet_nghiem, quy_tac), "patient_id", "left")
     for cot in (*COT_SINH_HIEU_24H, *COT_XET_NGHIEM_24H):
         if cot not in cohort.columns:
             cohort = cohort.withColumn(cot, F.lit(None).cast("double"))
@@ -247,12 +275,14 @@ def _kiem_tra_va_ghi(spark, db_path, ten_bang, bang, dau_vao, out, mo_ta_dau_vao
         print(f"{ten_bang.upper()} BỊ CHẶN ở gate3 (AI readiness):")
         print("\n".join(x for x in loi if x.startswith("[BREAKING]")))
         return None
+    moc = openlineage_ingest.vi_tri(spark)
     write_table_spark(spark, ACTOR, ten_bang, bang, path=out, db_path=db_path, so_file=1)
     print(f"Đã lưu bảng Delta {out}")
     record_dataset_version(ten_bang, "ai_ready", out, ho_so["so_dong"], dau_vao, db_path=db_path, ho_so=ho_so)
     register_dataset(ten_bang, hospital="Toàn hệ thống", tier="ai_ready", owner="Nhóm nghiên cứu AI",
                      registered_by=ACTOR, db_path=db_path, file_path=to_catalog_path(out),
                      row_count=ho_so["so_dong"], **catalog_metadata(ten_bang))
+    openlineage_ingest.thu_lineage(spark, ten_bang, out, bang.columns, moc, db_path)
     return ho_so
 
 
@@ -311,7 +341,7 @@ def _tao_ai_ready(spark, db_path, std_dir, ai_dir):
             return None
 
     # Giữ trong bộ nhớ: bảng được dùng nhiều lần (hồ sơ cho cổng, gate3, rồi ghi Delta).
-    # Lineage standardized -> ai_ready đã được ghi đủ ở standardize.py (record_sample_lineage)
+    # Lineage standardized -> ai_ready thu sau khi ghi (openlineage_ingest.thu_lineage trong _kiem_tra_va_ghi)
     ai = build_ai_ready(doc["standardized_patients"], doc["standardized_labs"]).cache()
     out = lake.join(ai_dir, AI)
     try:
@@ -333,12 +363,28 @@ def main(db_path=None, std_dir=STD_DIR, ai_dir=AI_DIR, spark=None, ket_qua_24h=N
     """
     lake.makedirs(ai_dir)
     spark = spark or get_spark()
-    with pipeline_run(ACTOR, "tạo tầng AI-ready", db_path):
+    with pipeline_run(ACTOR, "tạo tầng AI-ready", db_path) as run_id:
         ket_qua = _tao_ai_ready(spark, db_path, std_dir, ai_dir)
         bang_24h = _tao_mortality_24h(spark, db_path, std_dir, ai_dir)
         if ket_qua_24h is not None:
             ket_qua_24h["df"] = bang_24h
+        # Lineage tới tầng AI-ready vừa có: tra lại bảng AI bị ảnh hưởng cho vi phạm của lần chạy này và của lần chạy
+        # đã tạo các bảng standardized đầu vào (vi phạm tầng raw ghi ở đó, trước khi có cạnh standardized -> ai_ready)
+        update_affected_ai_tables([run_id, *_lan_chay_tao_standardized(db_path)], db_path)
         return ket_qua
+
+
+def _lan_chay_tao_standardized(db_path=None) -> list[str]:
+    """run_id của các lần chạy đã tạo phiên bản mới nhất của mỗi bảng standardized."""
+    from catalog_access.init_db import get_db_connection
+
+    conn = get_db_connection(db_path)
+    try:
+        return [d[0] for d in conn.execute(
+            "SELECT run_id FROM dataset_versions v WHERE tier = 'standardized' AND id = "
+            "(SELECT MAX(id) FROM dataset_versions WHERE table_name = v.table_name)")]
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":

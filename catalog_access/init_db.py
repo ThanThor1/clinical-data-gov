@@ -188,6 +188,19 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
     # DB cũ: cạnh hospitalid -> source_hospital ghi sai (mã viện thật ra lấy từ đường dẫn file, cột _file)
     cursor.execute("DELETE FROM lineage_edges WHERE source_column = 'hospitalid' "
                    "AND target_column = 'source_hospital'")
+    # kind  : 'direct' (giá trị cột đích tính từ cột nguồn) | 'indirect' (cột nguồn chỉ dùng để lọc / nối / gom nhóm /
+    #         rẽ nhánh); tra tác động dùng cả hai loại.
+    # origin: cạnh từ đâu ra - 'openlineage' (Spark tự thu từ kế hoạch thực thi, governance/openlineage_ingest.py),
+    #         'source_registry' (sources/*.yaml), 'rename' (đổi tên cột đã duyệt), 'manual' (danh sách viết tay).
+    cot_cu = _cac_cot(cursor, "lineage_edges")
+    _them_cot_neu_thieu(cursor, "lineage_edges", [("kind", "TEXT NOT NULL DEFAULT 'direct'"),
+                                                  ("origin", "TEXT NOT NULL DEFAULT 'manual'")])
+    if "origin" not in cot_cu:
+        # DB cũ: suy nguồn gốc của cạnh đã ghi từ tên bảng / mô tả (cạnh tham số gốc bắt đầu từ bảng nguon_*)
+        cursor.execute("UPDATE lineage_edges SET origin = 'source_registry' WHERE source_table LIKE 'nguon\\_%' ESCAPE '\\'")
+        cursor.execute("UPDATE lineage_edges SET origin = 'rename' WHERE transformation LIKE 'đổi tên đã duyệt%'")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_lineage_dich ON lineage_edges (target_table, target_column)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_lineage_nguon ON lineage_edges (source_table, source_column)")
 
     # 4. Bảng violations: Bộ phát hiện vi phạm ghi lỗi chặn
     cursor.execute("""
@@ -314,6 +327,27 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
     ])
     # Ánh xạ cột đã duyệt được áp cho lô (ví dụ 'weight -> admissionweight (#1)')
     _them_cot_neu_thieu(cursor, "batch_ingestions", [("mapping", "TEXT DEFAULT ''")])
+    # Phiên bản cấu hình = băm nội dung contracts/*.yaml (governance/contracts.config_version): hợp đồng được
+    # theo dõi phiên bản như code. '' = bản ghi cũ, chưa biết.
+    for bang in ("batch_ingestions", "dataset_versions", "pipeline_runs"):
+        _them_cot_neu_thieu(cursor, bang, [("config_version", "TEXT DEFAULT ''")])
+    # Nội dung từng phiên bản cấu hình ({tệp: băm}) để biết tệp hợp đồng nào đổi giữa hai lần chạy
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS config_versions (
+        config_version TEXT PRIMARY KEY,
+        manifest_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    """)
+    # Phiên bản cấu hình đã được duyệt là CỐ Ý đổi đầu ra (như code_approvals)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS config_approvals (
+        config_version TEXT PRIMARY KEY,
+        approved_by TEXT NOT NULL,
+        reason TEXT DEFAULT '',
+        approved_at TEXT NOT NULL
+    );
+    """)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS dataset_version_inputs (
         version_id INTEGER NOT NULL,

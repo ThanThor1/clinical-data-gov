@@ -8,13 +8,17 @@ from governance.lineage import build_graph, get_affected_ai_tables, get_impact_p
 
 st.title("Nguồn gốc dữ liệu (lineage)", icon=":material/account_tree:")
 st.caption("Đường đi của dữ liệu ở mức cột: tham số gốc của nguồn → bảng raw của từng viện → standardized → "
-           "biến của bảng AI-ready, kèm phép biến đổi ở mỗi bước.")
+           "biến của bảng AI-ready, kèm phép biến đổi ở mỗi bước. Cạnh giữa các tầng do Spark tự ghi lại khi chạy "
+           "(OpenLineage): sửa code biến đổi thì sơ đồ đổi theo.")
 
 chung.huong_dan("Chọn **bảng AI-ready** và **biến**", "Đọc sơ đồ từ trái (nguồn) sang phải (AI-ready)",
                 "Muốn biết một cột nguồn hỏng thì ảnh hưởng gì: mở tab thứ hai")
 
-canh = chung.doc_sql("SELECT source_table, source_column, target_table, target_column, transformation "
+canh = chung.doc_sql("SELECT source_table, source_column, target_table, target_column, transformation, kind, origin "
                      "FROM lineage_edges ORDER BY id")
+NGUON_GOC_CANH = {"openlineage": "Spark tự ghi (OpenLineage)", "source_registry": "Sổ đăng ký nguồn",
+                  "rename": "Đổi tên đã duyệt", "manual": "Viết tay (dự phòng)"}
+LOAI_CANH = {"direct": "Trực tiếp", "indirect": "Gián tiếp (lọc, nối, gom nhóm)"}
 if canh.empty:
     st.info("Chạy `python run_demo.py --reset` để ghi lineage.", title="Chưa có lineage", icon=":material/info:")
     st.stop()
@@ -39,9 +43,14 @@ with tab_bien:
             cac_cot = [c.split(".", 1)[1] for c in cot_ai if c.startswith(bang + ".")]
             cot = st.selectbox("Biến", cac_cot, index=cac_cot.index("glucose_mean") if "glucose_mean" in cac_cot else 0,
                                key="ng_cot")
+        gian_tiep = st.toggle("Kèm phụ thuộc gián tiếp (cột dùng để lọc, nối, gom nhóm)", key="ng_gian_tiep",
+                              help="Mặc định chỉ hiện cột mà giá trị của biến được tính ra từ đó.")
         dich = f"{bang}.{cot}"
-        tien_boi = nx.ancestors(do_thi, dich) | {dich}
-        con = do_thi.subgraph(n for n in tien_boi if do_thi.nodes[n].get("kind") == "column")
+        do_thi_xem = do_thi if gian_tiep else nx.subgraph_view(
+            do_thi, filter_edge=lambda a, b: do_thi.edges[a, b].get("edge_kind", "direct") == "direct"
+            or do_thi.nodes[a].get("kind") == "table")
+        tien_boi = nx.ancestors(do_thi_xem, dich) | {dich}
+        con = do_thi_xem.subgraph(n for n in tien_boi if do_thi.nodes[n].get("kind") == "column")
         canh_gop = {(chung.gop_vien(do_thi.nodes[a]["table"]) + "." + do_thi.nodes[a]["column"],
                      chung.gop_vien(do_thi.nodes[b]["table"]) + "." + do_thi.nodes[b]["column"]) for a, b in con.edges()}
         # Nhiều tham số gốc của cùng một nguồn cùng đổ vào một cột (ví dụ mọi xét nghiệm của Challenge 2012 -> labresult):
@@ -60,14 +69,16 @@ with tab_bien:
             st.graphviz_chart(chung.so_do_dot(list(canh_gop), lambda n: n.replace(".", "\\n", 1),
                                               lambda n: chung.tang_cua_bang(n.rsplit(".", 1)[0]), noi_bat=(dich,)),
                               alt=f"Sơ đồ nguồn gốc của {dich}")
-            buoc = canh[canh.apply(lambda r: f"{r.target_table}.{r.target_column}" in tien_boi, axis=1)]
+            buoc = canh[canh.apply(lambda r: f"{r.target_table}.{r.target_column}" in tien_boi
+                                   and f"{r.source_table}.{r.source_column}" in tien_boi
+                                   and (gian_tiep or r.kind == "direct"), axis=1)]
             buoc = buoc.assign(source_table=buoc["source_table"].map(chung.gop_vien),
                                target_table=buoc["target_table"].map(chung.gop_vien)).drop_duplicates(
                 ["source_table", "source_column", "target_table", "target_column"])
             st.dataframe(buoc, hide_index=True, alt="Các bước biến đổi",
                          column_config={"source_table": "Từ bảng", "source_column": "Cột", "target_table": "Sang bảng",
                                         "target_column": "Cột", "transformation": st.column_config.TextColumn(
-                                            "Biến đổi", width="large")})
+                                            "Biến đổi", width="large"), "kind": None, "origin": "Ghi bởi"})
             st.caption(f"`*` = gộp {so_vien} bệnh viện / nguồn gửi có cùng loại bảng.")
 
 with tab_tac_dong:
@@ -85,7 +96,10 @@ with tab_tac_dong:
     anh_huong = get_affected_ai_tables(bang_chon, cot)
     if anh_huong:
         st.warning(", ".join(anh_huong), title="Bảng AI-ready bị ảnh hưởng", icon=":material/warning:")
-        st.code("\n".join(get_impact_paths(bang_chon, cot)), language=None)
+        duong_di = get_impact_paths(bang_chon, cot)
+        st.code("\n".join(duong_di[:60]), language=None)
+        if len(duong_di) > 60:
+            st.caption(f"Hiện 60 / {len(duong_di):,} đường đi (tính cả phụ thuộc gián tiếp qua cột dùng để lọc, nối).")
     else:
         st.success("Không có bảng AI-ready nào dùng cột này.", icon=":material/check_circle:")
 
@@ -96,7 +110,10 @@ with tab_tong:
     st.caption(f"Bảng raw của {so_vien} bệnh viện / nguồn gửi được gộp thành một nút cho mỗi loại bảng.")
 
 with tab_bang:
-    st.caption(f"{len(canh):,} cạnh mức cột")
-    st.dataframe(canh, hide_index=True, alt="Toàn bộ ánh xạ cột",
+    dem = canh["origin"].map(NGUON_GOC_CANH).value_counts()
+    st.caption(f"{len(canh):,} cạnh mức cột: " + ", ".join(f"{so:,} {ten.lower()}" for ten, so in dem.items()))
+    st.dataframe(canh.assign(kind=canh["kind"].map(LOAI_CANH), origin=canh["origin"].map(NGUON_GOC_CANH)),
+                 hide_index=True, alt="Toàn bộ ánh xạ cột",
                  column_config={"source_table": "Bảng nguồn", "source_column": "Cột nguồn", "target_table": "Bảng đích",
-                                "target_column": "Cột đích", "transformation": "Biến đổi"})
+                                "target_column": "Cột đích", "transformation": "Biến đổi", "kind": "Loại",
+                                "origin": "Ghi bởi"})

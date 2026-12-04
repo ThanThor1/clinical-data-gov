@@ -53,6 +53,13 @@ LOAI_LOI = {
     "DUPLICATE_RECORD": "Bảng AI-ready có bản ghi trùng",
     "MULTIPLE_STAYS": "Một người có nhiều lượt nằm ICU: phải chia train / test theo người",
     "REIDENTIFICATION_RISK": "Tổ hợp cột gần định danh quá hiếm (k-anonymity): rủi ro nhận ra người bệnh",
+    # Lineage thu tự động từ Spark bằng OpenLineage (governance/openlineage_ingest.py)
+    "LINEAGE_CHANGED": "Lineage mức cột của bảng đổi so với lần ghi trước (code biến đổi hoặc tập nguồn đổi)",
+    "LINEAGE_INCOMPLETE": "Cột của bảng không có cạnh lineage nào đi vào: không truy được về nguồn",
+    "LINEAGE_STALE": "Cạnh lineage trỏ tới cột không còn trong bảng: bản đồ lineage đã cũ",
+    "LINEAGE_FALLBACK": "Không thu được lineage tự động (OpenLineage), dùng danh sách viết tay có thể lệch với code",
+    # Đối chiếu catalog với kho lưu trữ (governance/catalog_reconcile.py)
+    "UNREGISTERED_DATASET": "Bảng / thư mục có trong kho lưu trữ nhưng không có trong catalog",
 }
 
 MUC_DO_HOP_LE = {"CRITICAL", "BREAKING", "WARNING", "INFO"}
@@ -340,6 +347,34 @@ def update_statuses_after_run(run_id: str, db_path: Optional[str] = None) -> dic
     conn.commit()
     conn.close()
     return {tt: sum(1 for c in cap_nhat if c[0] == tt) for tt in ("RESOLVED", "SUPERSEDED")}
+
+
+def update_affected_ai_tables(run_ids, db_path: Optional[str] = None) -> int:
+    """
+    Tra lại "bảng AI-ready bị ảnh hưởng" cho các vi phạm của các lần chạy `run_ids` đang có danh sách rỗng.
+    Cổng gate1 / gate2 chạy TRƯỚC khi ghi bảng, còn lineage tự động (OpenLineage) chỉ có SAU khi ghi: ở lần chạy đầu
+    (DB mới) vi phạm của tầng raw chưa tra được bảng AI nào. Gọi sau khi thu lineage xong. Trả về số vi phạm cập nhật.
+    """
+    cac_lan = [r for r in dict.fromkeys(run_ids) if r]
+    if not cac_lan:
+        return 0
+    conn = get_db_connection(db_path)
+    dong = conn.execute(
+        f"SELECT id, affected_table, details FROM violations WHERE run_id IN ({','.join('?' * len(cac_lan))}) "
+        "AND COALESCE(affected_ai_table, '') = ''", cac_lan).fetchall()
+    conn.close()
+    cap_nhat = []
+    for v in dong:
+        khop = _MAU_COT.match(v["details"] or "")
+        bang_ai = get_affected_ai_tables(v["affected_table"], khop.group(1) if khop else None, db_path)
+        if bang_ai:
+            cap_nhat.append((",".join(bang_ai), v["id"]))
+    if cap_nhat:
+        conn = get_db_connection(db_path)
+        conn.executemany("UPDATE violations SET affected_ai_table = ? WHERE id = ?", cap_nhat)
+        conn.commit()
+        conn.close()
+    return len(cap_nhat)
 
 
 def summarize(db_path: Optional[str] = None, since_id: int = 0, in_ra: bool = True) -> dict:

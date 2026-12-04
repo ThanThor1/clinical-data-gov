@@ -21,9 +21,10 @@ def pytest_collection_modifyitems(items):
 
 
 @pytest.fixture(scope="session")
-def spark():
+def spark(tmp_path_factory):
     """
-    Một SparkSession (local[2], kèm Delta Lake) dùng chung cho cả phiên test.
+    Một SparkSession (local[2], kèm Delta Lake và listener OpenLineage) dùng chung cho cả phiên test.
+    Sự kiện OpenLineage ghi vào thư mục tạm, không vào .lineage/ của repo.
     Máy chưa cài pyspark / delta-spark hoặc chưa có Java -> các test cần Spark tự bỏ qua.
     """
     from pipeline.spark_session import get_spark, spark_available
@@ -31,7 +32,8 @@ def spark():
     if not spark_available():
         pytest.skip("Chưa cài pyspark + delta-spark hoặc chưa có Java 17+")
     for bien, gia_tri in (("SPARK_MASTER", "local[2]"), ("SPARK_SHUFFLE_PARTITIONS", "2"), ("SPARK_UI", "0"),
-                          ("SPARK_DRIVER_MEMORY", "1g")):
+                          ("SPARK_DRIVER_MEMORY", "1g"),
+                          ("OPENLINEAGE_DIR", str(tmp_path_factory.mktemp("openlineage")))):
         os.environ[bien] = gia_tri
     phien = get_spark("kiem-thu")
     yield phien
