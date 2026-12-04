@@ -63,6 +63,18 @@ phiên bản mới, nếu code đã đổi: so hồ sơ với phiên bản trư�
 code không đổi, khi đã có phiên bản do chính code này tạo từ cùng đầu vào, hoặc khi phiên bản code đã được duyệt
 (`approve_code_version`, thay đổi đầu ra là cố ý).
 
+Hợp đồng cũng là "code": phiên bản cấu hình = SHA-256 (12 ký tự) nội dung `contracts/*.yaml`
+(`contracts.config_version`), lưu cạnh phiên bản code trong `pipeline_runs` / `batch_ingestions` / `dataset_versions`.
+Phiên bản pipeline là **cặp (code, cấu hình)**: chỉ hợp đồng đổi (ví dụ sửa `cohort.min_age`) mà cùng đầu vào, đầu ra
+lệch → **WARNING** kèm tên hợp đồng đã đổi, không chặn (đổi hợp đồng là cố ý); duyệt bằng `approve_config_version`
+(CLI `--duyet-cau-hinh`). Code cũng đổi thì xử lý như đổi code (BREAKING nếu cùng đầu vào). Bản ghi cũ chưa có
+phiên bản cấu hình (`''`) coi như cùng cấu hình. `pipeline/run_pipeline.ly_do_can_chay` chạy lại khi phiên bản cấu
+hình đổi, lý do "hợp đồng dữ liệu đổi: <tệp>".
+
+Ngưỡng biến đổi (cohort, cửa sổ, khoảng cân nặng khi tính BMI, ngưỡng °F) đọc từ hợp đồng bằng
+`contracts.contract_rule(bảng, "cohort.min_age", mặc_định)`; mô tả lineage có số dùng mẫu `{hd:<bảng>:<đường.dẫn>}`
+(`contracts.fill_contract_values`).
+
 ## 1c. Nguồn không đồng nhất (`sources.py`)
 
 Sổ đăng ký `sources/*.yaml` mô tả từng hệ thống nguồn và ánh xạ về schema chuẩn (= các hợp đồng `raw_*`). Từ đó:
@@ -76,6 +88,52 @@ Chạy khi tạo bảng AI-ready (sau gate1, gate2 và kiểm tra lệch đầu 
 ở gate1) và **dùng tốt cho học máy** (phân phối nhất quán giữa các lô gửi, tỷ lệ nhãn, nhãn mâu thuẫn / thiếu, trùng
 bản ghi, một người nhiều lượt). Cấu hình ở mục `readiness` của hợp đồng `ai_ready_*`. Phát hiện của dữ liệu nguồn
 ghi vào bảng standardized một lần mỗi lần chạy; báo cáo + datasheet lưu ở `readiness_reports`.
+
+## 1e. Lineage tự động bằng OpenLineage (`openlineage_ingest.py`)
+
+Cạnh lineage giữa các tầng raw → standardized → ai_ready **không còn viết tay**: Spark có gắn listener OpenLineage
+(`io.openlineage:openlineage-spark_2.13:1.55.0`, cấu hình ở `pipeline/spark_session.py`). Mỗi lệnh ghi bảng Delta sinh
+một sự kiện JSON mang facet `columnLineage` (cột đích ← các cột nguồn, kèm loại phép), ghi vào `.lineage/` cạnh
+metadata.db (file transport, không cần máy chủ OpenLineage).
+
+```
+standardize.py / build_ai_ready.py
+   moc = openlineage_ingest.vi_tri(spark)                 mốc tệp sự kiện TRƯỚC lệnh ghi
+   write_table_spark(...)                                  Spark ghi Delta; listener gửi sự kiện bất đồng bộ
+   openlineage_ingest.thu_lineage(spark, bảng, đường dẫn, cột thật, moc)
+     ├─ chờ sự kiện COMPLETE của đúng lệnh ghi (tối đa OPENLINEAGE_CHO_GIAY, mặc định 60 giây)
+     ├─ mỗi inputField → một cạnh qua record_lineage(..., kind, origin="openlineage")
+     │     DIRECT → kind 'direct'; chỉ INDIRECT (lọc, nối, gom nhóm, rẽ nhánh) → kind 'indirect'
+     │     .../hospital_<mã>/<đợt>/vitalPeriodic.csv → raw_vital_hospital_<mã>  (apacheApsVar → apache)
+     │     .../hospital_<mã>/<đợt> (input gộp theo thư mục) → loại file trong thư mục có cột đó
+     │     đường dẫn bảng Delta → tên bảng theo datasets.file_path; cột _metadata → '_file'
+     │     mô tả: description của sự kiện → lineage_descriptions.yaml ("bảng.cột") → "tự động (OpenLineage): <type>/<subtype>"
+     ├─ THAY THẾ: xóa cạnh origin 'openlineage' / 'manual' đi vào bảng rồi ghi tập mới;
+     │     khác lần trước → log_event + INFO LINEAGE_CHANGED (cạnh thêm / bớt, gộp theo công thức và theo viện)
+     ├─ kiểm tra độ đầy đủ: cột thật không có cạnh đi vào → WARNING LINEAGE_INCOMPLETE;
+     │     cạnh trỏ tới cột không còn → WARNING LINEAGE_STALE
+     └─ không có OpenLineage / hết giờ chờ / sự kiện hỏng → danh sách viết tay (record_sample_lineage, origin
+           'manual') cho bảng đó + cảnh báo + WARNING LINEAGE_FALLBACK; pipeline không dừng vì lineage
+```
+
+Cột `lineage_edges.origin`: `openlineage` (Spark tự thu) · `source_registry` (tham số gốc → raw, từ `sources/*.yaml`;
+bộ chuyển Challenge 2012 không chạy trong Spark nên vẫn sinh từ sổ nguồn) · `rename` (đổi tên đã duyệt) · `manual`
+(viết tay, chỉ còn là dự phòng và dùng trong test). Cạnh đã có chỉ bị ghi đè bởi nguồn tin cậy bằng hoặc hơn
+(`manual` < `source_registry` < `rename` < `openlineage`).
+
+**Thứ tự:** gate1 / gate2 chạy TRƯỚC khi ghi bảng, nên ở lần chạy đầu chưa có cạnh tự động. (a) Bảng
+`raw_<loại>_hospital_X` chưa có cạnh đi ra → tra tác động theo một bảng `raw_<loại>_hospital_*` khác (mọi viện đi qua
+cùng code chuẩn hóa; đường đi vẫn ghi tên bảng thật). (b) Cuối `standardize.main` / `build_ai_ready.main`,
+`violation_engine.update_affected_ai_tables` tra lại "bảng AI-ready bị ảnh hưởng" cho các vi phạm của lần chạy đang
+có danh sách rỗng.
+
+**Hạn chế đã biết của OpenLineage 1.55** (đo trên dữ liệu thật, xem README mục 8):
+- Khóa nối là biểu thức (`try_cast(patientunitstayid)`) thì phụ thuộc vào khóa nối bị gắn DIRECT thay vì
+  INDIRECT/JOIN, nên mọi cột của `standardized_patients` có cạnh `direct` từ `patientunitstayid`. Tra tác động không
+  sai (dùng cả hai loại cạnh); chỉ nhãn loại cạnh chưa chính xác.
+- Cột tạo từ hằng số (vd. `F.when(gender == "Male", "M")`) chỉ có cạnh `indirect` (CONDITIONAL) từ cột điều kiện.
+- Khóa giả danh đi vào job qua một DataFrame dựng từ dữ liệu cục bộ (không phải dataset) nên không có cạnh, và không
+  xuất hiện trong tệp sự kiện (các facet chép kế hoạch truy vấn đã tắt).
 
 ## 2. Loại lỗi và mức độ
 
@@ -92,12 +150,17 @@ ghi vào bảng standardized một lần mỗi lần chạy; báo cáo + datashe
 | `PRIVACY_SENSITIVE_COLUMN` | bảng tầng ai_ready có cột định danh (cột `sensitive: true` ở bất kỳ hợp đồng nào) | BREAKING |
 | `PRIVACY_UNDECLARED_COLUMN` | bảng tầng ai_ready có cột không khai báo trong hợp đồng | BREAKING |
 | `PROVENANCE_UNVERIFIED` | file đầu vào không khớp checksum với phiên bản nào pipeline đã ghi (`provenance.verify_input`) | BREAKING |
-| `PIPELINE_OUTPUT_DRIFT` | code pipeline đổi mà đầu ra lệch so với phiên bản trước (`pipeline_drift.check_pipeline_drift`) | BREAKING nếu cùng đầu vào, không thì WARNING |
+| `PIPELINE_OUTPUT_DRIFT` | code pipeline (hoặc chỉ hợp đồng) đổi mà đầu ra lệch so với phiên bản trước (`pipeline_drift.check_pipeline_drift`) | code đổi: BREAKING nếu cùng đầu vào, không thì WARNING; chỉ hợp đồng đổi: WARNING |
 | `SEMANTIC_MISMATCH` | nguồn định nghĩa một cột khác hợp đồng (`sources.check_source_semantics`) | WARNING |
 | `DISTRIBUTION_INCONSISTENCY` | gate3: trung vị một biến trong lô gửi lệch so với toàn hệ thống | BREAKING nếu ≥ 3 lần (nghi sai đơn vị), WARNING nếu ≥ 2 lần |
 | `LABEL_INTEGRITY` | gate3: tỷ lệ nhãn ngoài khoảng tham chiếu / nhãn mâu thuẫn / nhãn thiếu bị gán 0 | BREAKING với tỷ lệ nhãn; hai loại sau theo luật > 1% và ≥ `min_bad_rows` |
 | `DUPLICATE_RECORD` | gate3: `patient_hash` lặp | BREAKING |
 | `MULTIPLE_STAYS` | gate3: một người nằm ICU nhiều lượt (chia train / test theo `person_hash`) | WARNING |
+| `LINEAGE_CHANGED` | tập cạnh lineage tự động của bảng khác lần ghi trước (code biến đổi hoặc tập viện đổi) | INFO |
+| `LINEAGE_INCOMPLETE` | cột thật của bảng không có cạnh lineage nào đi vào | WARNING |
+| `LINEAGE_STALE` | cạnh lineage trỏ tới cột không còn trong bảng | WARNING |
+| `LINEAGE_FALLBACK` | không thu được lineage tự động, dùng danh sách viết tay | WARNING |
+| `UNREGISTERED_DATASET` | bảng / thư mục có trong kho (raw, standardized, ai_ready) nhưng không có trong catalog (`catalog_reconcile.py`) | WARNING |
 | `REIDENTIFICATION_RISK` | gate3: tổ hợp cột gần định danh xuất hiện dưới `k_min` lần | WARNING |
 
 **Vì sao có `min_bad_rows`:** chia 186 viện thành 3 đợt thì trung vị chỉ 4 bệnh nhân / lô. Lô 4 bệnh nhân thiếu
@@ -122,11 +185,12 @@ if not dat:
 else:
     ... # ghi dữ liệu lên tầng trên
 
-# Khai báo lineage mỗi khi biến đổi cột (gọi lại nhiều lần không bị trùng)
+# Lineage giữa các tầng do OpenLineage thu khi ghi bảng bằng Spark (mục 1e), không cần khai báo.
+# Biến đổi KHÔNG chạy trong Spark thì khai báo tay (gọi lại nhiều lần không bị trùng); kind / origin là tùy chọn:
 record_lineage("raw_patient_hospital_B", "standardized_patients",
                {"admissionweight": "weight_kg", "patientunitstayid": "patient_id"})
 record_lineage("standardized_patients", "ai_ready_icu_mortality",
-               {"weight_kg": "weight_kg"}, transformation="chọn biến đầu vào AI")
+               {"weight_kg": "weight_kg"}, transformation="chọn biến đầu vào AI", kind="direct", origin="manual")
 ```
 
 Mọi hàm nhận thêm `db_path=None` (mặc định `metadata.db`). Muốn báo cáo chi tiết thì dùng
@@ -142,8 +206,9 @@ python -m governance.demo_governance --fake --db /tmp/x.db   # demo bằng dữ 
 python -m governance.violation_engine            # thống kê vi phạm trong metadata.db
 ```
 
-Module: `contracts.py` (đọc YAML) · `schema_registry.py` (+ duyệt đổi tên cột) · `lineage.py` · `provenance.py`
+Module: `contracts.py` (đọc YAML, phiên bản cấu hình, ngưỡng biến đổi) · `schema_registry.py` (+ duyệt đổi tên cột) · `lineage.py` ·
+`openlineage_ingest.py` (lineage tự động từ Spark, mô tả phép biến đổi ở `lineage_descriptions.yaml`) · `provenance.py`
 (lần chạy, lô, phiên bản, checksum, phiên bản code) · `pipeline_drift.py` · `sources.py` (sổ đăng ký nguồn) ·
 `privacy.py` (giả danh HMAC, luật tầng AI-ready) · `violation_engine.py` (+ vòng đời vi phạm, chấp nhận rủi ro) ·
 `readiness.py` (gate3 + datasheet) · `gates.py` ·
-`sample_data.py` (dữ liệu giả, kể cả nguồn giả dạng Challenge 2012) · `demo_governance.py`.
+`catalog_reconcile.py` (đối chiếu catalog với kho) · `sample_data.py` (dữ liệu giả, kể cả nguồn giả dạng Challenge 2012) · `demo_governance.py`.

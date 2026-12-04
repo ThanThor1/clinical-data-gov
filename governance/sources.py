@@ -112,7 +112,7 @@ def record_source_lineage(cac_vien: Iterable[str], db_path: Optional[str] = None
     so_canh = 0
     for ma in cac_vien:
         for nguon_bang, nguon_cot, dich_bang, dich_cot, mo_ta in mapping_edges(source_of_hospital(ma), ma):
-            record_lineage(nguon_bang, dich_bang, {nguon_cot: dich_cot}, mo_ta, db_path)
+            record_lineage(nguon_bang, dich_bang, {nguon_cot: dich_cot}, mo_ta, db_path, origin="source_registry")
             so_canh += 1
     return so_canh
 

@@ -136,6 +136,44 @@ def get_code_version() -> str:
     return phien_ban + (f"+loi.{loi}" if loi else "")
 
 
+def get_config_version() -> str:
+    """
+    Phiên bản cấu hình đang dùng = băm nội dung contracts/*.yaml (governance/contracts.config_version). Tách khỏi
+    phiên bản code: đổi hợp đồng (ngưỡng, luật) là cố ý, bộ phát hiện lệch đầu ra xử lý khác đổi code.
+    """
+    from governance.contracts import config_version
+
+    return config_version()
+
+
+def record_config_version(db_path: Optional[str] = None) -> str:
+    """Lưu nội dung ({tệp: băm}) của phiên bản cấu hình hiện tại (một lần), trả về phiên bản."""
+    from governance.contracts import config_manifest
+
+    phien_ban = get_config_version()
+    conn = get_db_connection(db_path)
+    conn.execute("INSERT OR IGNORE INTO config_versions (config_version, manifest_json, created_at) VALUES (?, ?, ?)",
+                 (phien_ban, json.dumps(config_manifest(), sort_keys=True), now_str()))
+    conn.commit()
+    conn.close()
+    return phien_ban
+
+
+def config_changes(phien_ban_cu: str, db_path: Optional[str] = None) -> list[str]:
+    """
+    Các tệp hợp đồng thêm / xóa / sửa từ phiên bản cấu hình `phien_ban_cu` tới hiện tại.
+    Không còn nội dung của phiên bản cũ -> ['(không rõ tệp nào)'].
+    """
+    from governance.contracts import changed_files, config_manifest
+
+    if not phien_ban_cu or phien_ban_cu == get_config_version():
+        return []
+    dong = _truy_van("SELECT manifest_json FROM config_versions WHERE config_version = ?", (phien_ban_cu,), db_path)
+    if not dong:
+        return ["(không rõ tệp nào)"]
+    return changed_files(json.loads(dong[0]["manifest_json"]), config_manifest())
+
+
 def current_run_id() -> str:
     """run_id của lần chạy đang diễn ra ('' nếu không có)."""
     return get_audit_context()["run_id"]
@@ -148,11 +186,12 @@ def current_run_id() -> str:
 def start_run(actor: str, note: str = "", db_path: Optional[str] = None) -> str:
     """Mở một lần chạy mới (trạng thái RUNNING), trả về run_id."""
     run_id = f"run_{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}"
+    phien_ban_cau_hinh = record_config_version(db_path)
     conn = get_db_connection(db_path)
     conn.execute(
-        "INSERT INTO pipeline_runs (run_id, actor, started_at, status, code_version, note) "
-        "VALUES (?, ?, ?, 'RUNNING', ?, ?)",
-        (run_id, actor, now_str(), get_code_version(), note),
+        "INSERT INTO pipeline_runs (run_id, actor, started_at, status, code_version, note, config_version) "
+        "VALUES (?, ?, ?, 'RUNNING', ?, ?, ?)",
+        (run_id, actor, now_str(), get_code_version(), note, phien_ban_cau_hinh),
     )
     conn.commit()
     conn.close()
@@ -244,11 +283,11 @@ def record_batch(table_name: str, hospital: str, batch: str, source_file: str, r
     conn = get_db_connection(db_path)
     con_tro = conn.execute(
         "INSERT INTO batch_ingestions (run_id, table_name, hospital, batch, source_file, checksum, "
-        "row_count, schema_version, contract, status, recorded_at, mapping) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "row_count, schema_version, contract, status, recorded_at, mapping, config_version) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (run_id or current_run_id(), table_name, hospital, batch, to_catalog_path(source_file),
          checksum or file_checksum(source_file), int(row_count), schema_version, contract, status, now_str(),
-         mapping),
+         mapping, get_config_version()),
     )
     ma = con_tro.lastrowid
     conn.commit()
@@ -290,11 +329,12 @@ def record_dataset_version(table_name: str, tier: str, file_path: str, row_count
     conn = get_db_connection(db_path)
     con_tro = conn.execute(
         "INSERT INTO dataset_versions (run_id, table_name, tier, file_path, checksum, row_count, created_at, "
-        "table_version, code_version, input_fingerprint, profile_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "table_version, code_version, input_fingerprint, profile_json, config_version) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (run_id or current_run_id(), table_name, tier, to_catalog_path(file_path),
          path_checksum(file_path), int(row_count), now_str(), delta_version(file_path), get_code_version(),
          input_fingerprint(inputs, db_path),
-         json.dumps(tom_tat_ho_so(ho_so), ensure_ascii=False) if ho_so else ""),
+         json.dumps(tom_tat_ho_so(ho_so), ensure_ascii=False) if ho_so else "", get_config_version()),
     )
     ma = con_tro.lastrowid
     conn.executemany(

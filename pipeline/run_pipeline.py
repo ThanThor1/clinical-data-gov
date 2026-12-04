@@ -8,7 +8,8 @@ Một lần chạy pipeline vận hành: raw -> standardized -> AI-ready trong C
 
 "Có việc" khi một trong các điều sau đúng (so với dữ liệu đã ghi trong metadata.db):
     - tầng raw có file mới hoặc file bị sửa (checksum chưa từng xuất hiện trong batch_ingestions)
-    - phiên bản code pipeline (gồm hợp đồng, sổ nguồn) khác lần chạy gần nhất
+    - phiên bản code pipeline (gồm sổ nguồn) khác lần chạy gần nhất
+    - phiên bản cấu hình (băm nội dung contracts/*.yaml) khác lần chạy gần nhất: hợp đồng dữ liệu đổi
     - kỹ sư vừa duyệt đổi tên cột sau lần chạy gần nhất (lô bị chặn giờ qua được cổng)
     - chưa từng chạy
 
@@ -28,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from catalog_access.init_db import DEFAULT_DB_PATH, get_db_connection, init_database  # noqa: E402
 from governance import provenance  # noqa: E402
+from governance.catalog_reconcile import reconcile_catalog  # noqa: E402
 
 ACTOR = "pipeline_service"
 MA_KHONG_CO_VIEC = 99
@@ -39,7 +41,8 @@ def ly_do_can_chay(db_path: Optional[str] = None, raw_dir: Optional[str] = None)
 
     conn = get_db_connection(db_path)
     try:
-        lan_cuoi = conn.execute("SELECT started_at, code_version FROM pipeline_runs WHERE status != 'RUNNING' "
+        lan_cuoi = conn.execute("SELECT started_at, code_version, config_version FROM pipeline_runs "
+                                "WHERE status != 'RUNNING' "
                                 "ORDER BY started_at DESC LIMIT 1").fetchone()
         da_biet = {d[0] for d in conn.execute("SELECT DISTINCT checksum FROM batch_ingestions")}
         duyet_moi = (conn.execute("SELECT COUNT(*) FROM schema_approvals WHERE approved_at > ?",
@@ -58,6 +61,11 @@ def ly_do_can_chay(db_path: Optional[str] = None, raw_dir: Optional[str] = None)
                      + (" ..." if len(cac_vien) > 5 else "") + ")")
     if lan_cuoi["code_version"] != provenance.get_code_version():
         ly_do.append(f"code pipeline đổi ({lan_cuoi['code_version']} -> {provenance.get_code_version()})")
+    # Lần chạy cũ (trước khi có phiên bản cấu hình) ghi '' -> không biết, không coi là đổi
+    tep_doi = provenance.config_changes(lan_cuoi["config_version"] or "", db_path)
+    if tep_doi:
+        ly_do.append(f"hợp đồng dữ liệu đổi: {', '.join(tep_doi)} "
+                     f"({lan_cuoi['config_version']} -> {provenance.get_config_version()})")
     if duyet_moi:
         ly_do.append(f"{duyet_moi} đổi tên cột vừa được duyệt")
     return ly_do
@@ -109,6 +117,9 @@ def chay(db_path: Optional[str] = None, raw_dir: Optional[str] = None, std_dir: 
                 ket_qua_24h = {}
                 ai_df = build_ai_ready.main(db_path, std_dir or build_ai_ready.STD_DIR, ai_dir or build_ai_ready.AI_DIR,
                                             spark, ket_qua_24h=ket_qua_24h)
+                # Đối chiếu catalog với kho: bảng / thư mục không qua pipeline đăng ký -> WARNING UNREGISTERED_DATASET
+                reconcile_catalog(db_path, raw_dir or standardize.RAW_DIR, std_dir or standardize.STD_DIR,
+                                  ai_dir or build_ai_ready.AI_DIR)
         finally:
             if tu_tao_spark:
                 spark.stop()                    # trả RAM của JVM giữa hai lần chạy theo lịch

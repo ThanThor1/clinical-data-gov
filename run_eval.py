@@ -27,6 +27,10 @@ Các phép đo:
   E7. Lỗi do PIPELINE đổi code (inject_errors.LOI_PIPELINE: dữ liệu đúng hợp đồng nhưng sai nghĩa), chạy
       có / không có bộ phát hiện lệch đầu ra: phát hiện? hợp đồng có bắt được không? bao nhiêu dòng AI-ready
       bị nhiễm bẩn? sửa code thì tầng AI-ready có trở về như lúc sạch không?
+  E8. Lineage tự cập nhật (OpenLineage, governance/openlineage_ingest.py): (a) độ phủ - cạnh thu tự động từ Spark so
+      với danh sách viết tay cũ (thiếu / thừa cạnh nào); (b) đổi một công thức (inject_errors.DOI_CONG_THUC, bật bằng
+      PIPELINE_LOI_GIA_LAP): bản đồ lineage có đổi theo không, có vi phạm LINEAGE_CHANGED không, bộ phát hiện lệch đầu
+      ra có bắt được không; sửa code thì bản đồ có trở về như cũ không.
 E1 có thêm số viện theo hệ thống nguồn (sources/*.yaml) và cảnh báo nguồn định nghĩa cột khác hợp đồng.
 """
 
@@ -56,11 +60,12 @@ from catalog_access import (AccessDenied, evaluate_access, init_database, read_t
                             verify_audit_chain)
 from catalog_access.audit import compute_row_hash  # noqa: E402
 from catalog_access.init_db import backup_database, get_db_connection  # noqa: E402
-from governance import pipeline_drift, provenance  # noqa: E402
+from governance import openlineage_ingest, pipeline_drift, provenance  # noqa: E402
 from governance.contracts import find_contract  # noqa: E402
 from governance.profiling import profile_pandas  # noqa: E402
 from governance.readiness import get_readiness_reports  # noqa: E402
 from governance.sources import load_sources, source_of_hospital  # noqa: E402
+from governance.lineage import get_lineage_edges  # noqa: E402
 from governance.violation_engine import get_violations  # noqa: E402
 from pipeline import build_ai_ready, inject_errors, source_adapters, split_hospitals, standardize  # noqa: E402
 from pipeline.ingest_raw import FILE_THEO_LOAI, register_raw_tables  # noqa: E402
@@ -369,6 +374,84 @@ def danh_gia_loi_pipeline(spark, mt, sach):
 
 
 # ---------------------------------------------------------------------------
+# E8
+# ---------------------------------------------------------------------------
+
+def _canh_tu_dong(db, bang):
+    return {(c["source_table"], c["source_column"], c["target_column"], c["kind"])
+            for c in get_lineage_edges(db, target_table=bang, origin="openlineage")}
+
+
+def danh_gia_lineage_tu_dong(spark, mt):
+    tieu_de("E8. Lineage tự cập nhật (OpenLineage)")
+    ly_do = openlineage_ingest.ly_do_tat(spark)
+    if ly_do is not None:
+        print(f"Bỏ qua: OpenLineage không chạy ({ly_do})")
+        return pd.DataFrame(), pd.DataFrame(), {"openlineage": False, "ly_do": ly_do}
+
+    # (a) Độ phủ, trên lần chạy sạch gần nhất
+    tat_ca = get_lineage_edges(mt.db)
+    tu_dong = [c for c in tat_ca if c["origin"] == "openlineage"]
+    ss = openlineage_ingest.so_sanh_voi_viet_tay(mt.db, danh_sach_vien(mt.raw))
+    khac = pd.DataFrame([{"loai": "thiếu (viết tay có, tự động không)", "nguon": n, "cot_nguon": cn, "bang_dich": bd,
+                          "cot_dich": cd} for n, cn, bd, cd in ss["thieu"]]
+                        + [{"loai": "thừa (tự động có, viết tay không)", "nguon": n, "cot_nguon": cn, "bang_dich": bd,
+                            "cot_dich": cd} for n, cn, bd, cd in ss["thua"]])
+    du_phong = [v for v in get_violations(mt.db) if v["error_type"] == "LINEAGE_FALLBACK"]
+    print(f"Cạnh trong DB: {len(tat_ca)} ({len(tu_dong)} tự động: "
+          f"{sum(c['kind'] == 'direct' for c in tu_dong)} trực tiếp, {sum(c['kind'] == 'indirect' for c in tu_dong)} "
+          f"gián tiếp); gộp viện: tự động {len(ss['tu_dong'])}, viết tay {len(ss['viet_tay'])}, chung {len(ss['chung'])}"
+          f" -> độ phủ {ss['do_phu']:.1%}; thiếu {len(ss['thieu'])}, thừa {len(ss['thua'])}; "
+          f"lần dùng phương án dự phòng: {len(du_phong)}")
+    for d in ss["thieu"]:
+        print("  thiếu:", d)
+
+    # (b) Đổi công thức
+    dong = []
+    for loai, (bang, mo_ta) in inject_errors.DOI_CONG_THUC.items():
+        truoc = _canh_tu_dong(mt.db, bang)
+        with inject_errors.gay_loi_pipeline(loai):
+            _, _, run_id, giay = mt.chay(spark, f"đánh giá: đổi công thức {loai}")
+        sau = _canh_tu_dong(mt.db, bang)
+        cua_lan = get_violations(mt.db, run_id=run_id)
+        doi = [v for v in cua_lan if v["error_type"] == "LINEAGE_CHANGED" and v["affected_table"] == bang]
+        lech = [v for v in cua_lan if v["error_type"] == "PIPELINE_OUTPUT_DRIFT" and v["affected_table"] == bang]
+        _, _, run_sua, _ = mt.chay(spark, f"đánh giá: sửa code sau đổi công thức {loai}")
+        dong.append({
+            "doi_cong_thuc": loai,
+            "mo_ta": mo_ta,
+            "canh_bot": "; ".join(f"{n}.{cn} -> {cd} ({k})" for n, cn, cd, k in sorted(truoc - sau)) or "-",
+            "canh_them": "; ".join(f"{n}.{cn} -> {cd} ({k})" for n, cn, cd, k in sorted(sau - truoc)) or "-",
+            "lineage_changed": bool(doi),
+            "bo_phat_hien_lech_bat_duoc": ",".join(sorted({v["severity"] for v in lech})) or "-",
+            "sua_code_ban_do_tro_ve": _canh_tu_dong(mt.db, bang) == truoc
+                                      and any(v["error_type"] == "LINEAGE_CHANGED"
+                                              for v in get_violations(mt.db, run_id=run_sua)),
+            "thoi_gian_giay": round(giay, 1),
+        })
+    bang_doi = pd.DataFrame(dong)
+    print(bang_doi.drop(columns=["mo_ta"]).to_string(index=False))
+    tom_tat = {
+        "openlineage": True,
+        "canh_trong_db": len(tat_ca),
+        "canh_tu_dong": len(tu_dong),
+        "canh_tu_dong_truc_tiep": sum(c["kind"] == "direct" for c in tu_dong),
+        "canh_tu_dong_gian_tiep": sum(c["kind"] == "indirect" for c in tu_dong),
+        "gop_vien_tu_dong": len(ss["tu_dong"]),
+        "gop_vien_viet_tay": len(ss["viet_tay"]),
+        "gop_vien_chung": len(ss["chung"]),
+        "do_phu_so_voi_viet_tay": ss["do_phu"],
+        "canh_thieu": len(ss["thieu"]),
+        "canh_thua": len(ss["thua"]),
+        "lan_dung_du_phong": len(du_phong),
+        "doi_cong_thuc_phat_hien": f"{int(bang_doi['lineage_changed'].sum())}/{len(bang_doi)}",
+        "sua_code_ban_do_tro_ve": bool(bang_doi["sua_code_ban_do_tro_ve"].all()),
+    }
+    print("\nTóm tắt:", tom_tat)
+    return khac, bang_doi, tom_tat
+
+
+# ---------------------------------------------------------------------------
 # E3
 # ---------------------------------------------------------------------------
 
@@ -588,23 +671,34 @@ def main(argv=None):
         tieu_de("Chuyển các nguồn khác chuẩn về schema chuẩn (pipeline/source_adapters.py)")
         source_adapters.main()
 
+    # Sự kiện OpenLineage của lần đánh giá ghi vào thư mục tạm (không vào .lineage/ cạnh metadata.db thật)
+    thu_muc_ol = None
+    if not os.environ.get("OPENLINEAGE_DIR"):
+        thu_muc_ol = tempfile.mkdtemp(prefix="danh_gia_openlineage_")
+        os.environ["OPENLINEAGE_DIR"] = thu_muc_ol
     spark = get_spark("danh-gia")
     with tempfile.TemporaryDirectory(prefix="danh_gia_governance_") as tam:
         mt = MoiTruong(tam)
         e1, sach = danh_gia_du_lieu_that(spark, mt)
         bang_loi, tom_tat_loi = danh_gia_loi(spark, mt, sach)
         bang_loi_pipeline, tom_tat_loi_pipeline = danh_gia_loi_pipeline(spark, mt, sach)
+        bang_lineage, bang_doi_cong_thuc, tom_tat_lineage = danh_gia_lineage_tu_dong(spark, mt)
         e3, bang_core, bang_vien = danh_gia_hieu_nang(spark, mt, args.nhanh)
         spark = get_spark("danh-gia")
         bang_quyen, tom_tat_quyen = danh_gia_phan_quyen(mt, inject_errors.xep_hang_vien(mt.raw)[1])
         bang_audit, tom_tat_audit = danh_gia_audit(mt)
         tom_tat_prov = danh_gia_provenance(spark, mt)
 
+    stop_spark()
+    if thu_muc_ol:
+        shutil.rmtree(thu_muc_ol, ignore_errors=True)
+        os.environ.pop("OPENLINEAGE_DIR", None)
+
     tong_hop = {"E1_du_lieu_that": e1, "E2_loi": tom_tat_loi,
                 "E3_hieu_nang": {**e3, "theo_so_core": bang_core.to_dict("records"),
                                  "theo_so_vien": bang_vien.to_dict("records")},
                 "E4_phan_quyen": tom_tat_quyen, "E5_audit": tom_tat_audit, "E6_provenance": tom_tat_prov,
-                "E7_loi_pipeline": tom_tat_loi_pipeline}
+                "E7_loi_pipeline": tom_tat_loi_pipeline, "E8_lineage_tu_dong": tom_tat_lineage}
     tieu_de("TỔNG HỢP")
     print(json.dumps(tong_hop, ensure_ascii=False, indent=2))
 
@@ -612,6 +706,9 @@ def main(argv=None):
         os.makedirs(args.out, exist_ok=True)
         bang_loi.to_csv(os.path.join(args.out, "e2_loi.csv"), index=False)
         bang_loi_pipeline.to_csv(os.path.join(args.out, "e7_loi_pipeline.csv"), index=False)
+        if not bang_doi_cong_thuc.empty:
+            bang_lineage.to_csv(os.path.join(args.out, "e8_lineage_so_voi_viet_tay.csv"), index=False)
+            bang_doi_cong_thuc.to_csv(os.path.join(args.out, "e8_doi_cong_thuc.csv"), index=False)
         if not bang_core.empty:
             bang_core.to_csv(os.path.join(args.out, "e3_theo_so_core.csv"), index=False)
             bang_vien.to_csv(os.path.join(args.out, "e3_theo_so_vien.csv"), index=False)
@@ -630,6 +727,10 @@ def main(argv=None):
            and tom_tat_audit["phat_hien"] == f"{len(bang_audit)}/{len(bang_audit)}"
            and tom_tat_loi_pipeline["phat_hien"] == f"{len(inject_errors.LOI_PIPELINE)}/{len(inject_errors.LOI_PIPELINE)}"
            and tom_tat_loi_pipeline["dong_nhiem_ban_co_bo_phat_hien"] == 0 and tom_tat_loi_pipeline["khoi_phuc_sach"]
+           and (not tom_tat_lineage["openlineage"]
+                or (tom_tat_lineage["doi_cong_thuc_phat_hien"]
+                    == f"{len(inject_errors.DOI_CONG_THUC)}/{len(inject_errors.DOI_CONG_THUC)}"
+                    and tom_tat_lineage["sua_code_ban_do_tro_ve"] and tom_tat_lineage["lan_dung_du_phong"] == 0))
            and all(tom_tat_prov[k] for k in ("checksum_khop_het", "chan_bang_ghi_ngoai_pipeline",
                                             "kiem_tra_phien_ban_cu_bang_time_travel",
                                             "phat_hien_file_raw_bi_sua_sau_khi_nap")))

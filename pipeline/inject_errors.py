@@ -65,6 +65,13 @@ LOI_PIPELINE = {
     "can_nang_pound": ("standardized_patients", "standardize đổi cân nặng sang pound (x2,20462) mà vẫn ghi vào weight_kg"),
     "dao_nhan_tu_vong": ("ai_ready_icu_mortality", "build_ai_ready đảo nhãn: Expired -> 0, còn lại -> 1"),
 }
+# Đổi CÔNG THỨC (cũng bật bằng PIPELINE_LOI_GIA_LAP) nhưng số liệu vẫn trông bình thường: bộ phát hiện lệch đầu ra
+# (governance/pipeline_drift.py) khó bắt; lineage tự động (OpenLineage) phải thấy cạnh đổi -> LINEAGE_CHANGED.
+# Tách riêng khỏi LOI_PIPELINE vì run_eval.py E7 đo bộ phát hiện lệch trên LOI_PIPELINE; E8 dùng danh sách này.
+DOI_CONG_THUC = {
+    "bmi_bo_chieu_cao": ("ai_ready_mortality_24h",
+                         "build_ai_ready tính BMI không dùng chiều cao (cân nặng / 1,70^2): cạnh height_cm -> bmi biến mất"),
+}
 
 
 def loi_pipeline() -> str:
@@ -74,9 +81,9 @@ def loi_pipeline() -> str:
 
 @contextmanager
 def gay_loi_pipeline(loai):
-    """Bật lỗi pipeline `loai` (một khóa của LOI_PIPELINE) trong khối with, ra khỏi khối thì tắt."""
-    if loai not in LOI_PIPELINE:
-        raise ValueError(f"Lỗi pipeline '{loai}' không hợp lệ, chỉ nhận {sorted(LOI_PIPELINE)}")
+    """Bật lỗi pipeline `loai` (một khóa của LOI_PIPELINE hoặc DOI_CONG_THUC) trong khối with, ra khỏi khối thì tắt."""
+    if loai not in LOI_PIPELINE and loai not in DOI_CONG_THUC:
+        raise ValueError(f"Lỗi pipeline '{loai}' không hợp lệ, chỉ nhận {sorted({**LOI_PIPELINE, **DOI_CONG_THUC})}")
     cu = os.environ.get(BIEN_LOI_PIPELINE)
     os.environ[BIEN_LOI_PIPELINE] = loai
     try:

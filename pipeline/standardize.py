@@ -21,6 +21,8 @@ Dữ liệu thật (eICU demo): 186 bệnh viện x 3 đợt x 3 loại = 1.674 
   5. Cổng kiểm tra tầng standardized (gate1, gate2, rồi lệch đầu ra khi code pipeline đổi - xem
      governance/pipeline_drift.py), ghi 3 bảng Delta Lake (patients, labs, vitals) qua write_table_spark, ghi
      phiên bản (dataset_versions, kèm số phiên bản Delta, phiên bản code, hồ sơ đầu ra) cùng danh sách lô đầu vào.
+  6. Lineage raw -> standardized thu TỰ ĐỘNG từ kế hoạch thực thi của lệnh ghi (OpenLineage,
+     governance/openlineage_ingest.py): sửa phép chuẩn hóa ở file này thì bản đồ lineage đổi theo.
 
 Chạy: python -m pipeline.standardize   (từ gốc repo)
 """
@@ -39,14 +41,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from catalog_access import register_dataset, require_access
 import lake
 from catalog_access.data_access import to_catalog_path, write_table_spark
-from governance.contracts import catalog_metadata, contract_label, find_contract
+from governance.contracts import catalog_metadata, contract_label, contract_rule, find_contract
 from governance.gates import check_gate
+from governance import openlineage_ingest
 from governance.lineage import record_rename_lineage, record_sample_lineage
 from governance.pipeline_drift import check_pipeline_drift
 from governance.profiling import empty_profile, load_cached_profiles, profile_spark, save_profiles
 from governance.provenance import batch_context, file_checksum, pipeline_run, record_batch, record_dataset_version
 from governance.schema_registry import get_latest_schema, get_schema_approvals
 from governance.sources import check_source_semantics, record_source_lineage
+from governance.violation_engine import update_affected_ai_tables
 from pipeline.ingest_raw import FILE_THEO_LOAI, LOAI_TUY_CHON
 from pipeline.inject_errors import loi_pipeline
 from pipeline.spark_session import get_spark
@@ -296,16 +300,22 @@ def gcs_theo_benh_nhan(apache, hop_dong_std=None):
             .groupBy("patient_id").agg(F.min("gcs").cast("int").alias("gcs")))
 
 
+def nguong_do_f() -> float:
+    """Nhiệt độ trên ngưỡng này coi là °F (hợp đồng standardized_vitals, transform_rules); thiếu -> 45 + cảnh báo."""
+    return float(contract_rule("standardized_vitals", "transform_rules.temperature_fahrenheit_above", 45))
+
+
 def chuan_hoa_sinh_hieu(v, hop_dong_raw, hop_dong_std=None):
     """
     Sinh hiệu dạng dài (mỗi lần đo một dòng). Nhịp tim làm sạch theo hợp đồng raw_vital (giống heartrate_mean);
-    các cột khác theo luật làm sạch của hợp đồng standardized_vitals; nhiệt độ > 45 coi là °F, đổi sang °C trước.
+    các cột khác theo luật làm sạch của hợp đồng standardized_vitals; nhiệt độ > transform_rules.
+    temperature_fahrenheit_above (hợp đồng standardized_vitals) coi là °F, đổi sang °C trước.
     """
     from pyspark.sql import functions as F
 
     luat = (hop_dong_std or find_contract("standardized_vitals"))["columns"]
     so = {c: _cot(v, c).try_cast("double") for c in ("systemicmean", "sao2", "respiration", "temperature")}
-    nhiet_do = F.when(so["temperature"] > 45, (so["temperature"] - 32) * 5 / 9).otherwise(so["temperature"])
+    nhiet_do = F.when(so["temperature"] > nguong_do_f(), (so["temperature"] - 32) * 5 / 9).otherwise(so["temperature"])
     return v.select(
         v["patientunitstayid"].try_cast("long").alias("patient_id"),
         v["observationoffset"].try_cast("int").alias("observation_offset"),
@@ -336,7 +346,7 @@ def dem_lam_sach_sinh_hieu(v, sinh_hieu):
                      for c in ("systemicmean", "sao2", "respiration", "temperature")])
     sach = sinh_hieu.select("systemicmean", "sao2", "respiration", "temperature")
     dong_goc = goc.agg(*[F.count(c).alias(c) for c in goc.columns],
-                       F.count(F.when(F.col("temperature") > 45, 1)).alias("doi_f")).first()
+                       F.count(F.when(F.col("temperature") > nguong_do_f(), 1)).alias("doi_f")).first()
     dong_sach = sach.agg(*[F.count(c).alias(c) for c in sach.columns]).first()
     ket_qua = {c: dong_goc[c] - dong_sach[c] for c in sach.columns}
     ket_qua["temperature_doi_F_sang_C"] = dong_goc["doi_f"]
@@ -378,25 +388,37 @@ def check_both_gates(table_name, ho_so, db_path=None, inputs=None):
     return True
 
 
-def _ghi_bang_standardized(spark, table_name, sdf, ho_so, dau_vao, std_dir, db_path):
-    """Ghi bảng Delta (qua write_table_spark), ghi phiên bản provenance, đăng ký catalog. Trả về id phiên bản."""
+def _ghi_bang_standardized(spark, table_name, sdf, ho_so, dau_vao, std_dir, db_path, cac_vien=None):
+    """
+    Ghi bảng Delta (qua write_table_spark), ghi phiên bản provenance, đăng ký catalog, rồi thu lineage raw -> bảng này
+    từ sự kiện OpenLineage của chính lệnh ghi. Trả về id phiên bản.
+    """
     duong_dan = lake.join(std_dir, table_name)
     so_dong = ho_so["so_dong"]
+    moc = openlineage_ingest.vi_tri(spark)
     write_table_spark(spark, ACTOR, table_name, sdf, path=duong_dan, db_path=db_path,
                       so_file=max(1, math.ceil(so_dong / SO_DONG_MOI_FILE)))
     ma_phien_ban = record_dataset_version(table_name, "standardized", duong_dan, so_dong, dau_vao,
                                           db_path=db_path, ho_so=ho_so)
     register_standardized(table_name, duong_dan, so_dong, db_path)
+    openlineage_ingest.thu_lineage(spark, table_name, duong_dan, sdf.columns, moc, db_path, cac_vien)
     return ma_phien_ban
 
 
-def _chuan_bi_metadata(cac_file, cac_vien, db_path):
+def _chuan_bi_metadata(spark, cac_file, cac_vien, db_path):
     """
-    Ghi lineage đầy đủ (tham số gốc của nguồn khác chuẩn -> raw -> standardized -> ai_ready) TRƯỚC mọi check_gate, để
-    khi có vi phạm, violation_engine tìm được bảng AI-ready bị ảnh hưởng; cảnh báo nguồn định nghĩa cột khác hợp đồng;
-    kiểm tra (và ghi audit) quyền đọc một lần cho mỗi bảng raw.
+    Ghi lineage tham số gốc của nguồn khác chuẩn -> raw (sổ đăng ký nguồn: bộ chuyển Challenge 2012 không chạy trong
+    Spark nên OpenLineage không thấy) và cạnh đổi tên đã duyệt TRƯỚC mọi check_gate; cảnh báo nguồn định nghĩa cột
+    khác hợp đồng; kiểm tra (và ghi audit) quyền đọc một lần cho mỗi bảng raw.
+    Cạnh raw -> standardized -> ai_ready do OpenLineage thu SAU khi ghi bảng (lần chạy trước đã có thì cổng dùng; viện
+    chưa có cạnh thì tra theo viện cùng loại bảng - governance/lineage.py). Không có OpenLineage -> ghi danh sách viết
+    tay ngay từ đầu như trước.
     """
-    record_sample_lineage(db_path, cac_vien)
+    ly_do = openlineage_ingest.ly_do_tat(spark)
+    if ly_do is not None:
+        print(f"CẢNH BÁO: OpenLineage không chạy ({ly_do[:200]}): lineage giữa các tầng dùng danh sách viết tay "
+              "(governance/lineage.py), có thể lệch với code biến đổi.", file=sys.stderr)
+        record_sample_lineage(db_path, cac_vien)
     record_source_lineage(cac_vien, db_path)
     for a in get_schema_approvals(db_path=db_path):
         record_rename_lineage(a["table_name"], a["source_column"], a["target_column"], f"đổi tên đã duyệt #{a['id']}",
@@ -502,7 +524,7 @@ def _dung_bang_standardized(spark, chap_nhan, hop_dong):
     return benh_nhan.cache(), sinh_hieu, xet_nghiem, vital_raw
 
 
-def _kiem_tra_va_ghi(spark, bang, ma_lo, std_dir, db_path):
+def _kiem_tra_va_ghi(spark, bang, ma_lo, std_dir, db_path, cac_vien=None):
     """
     gate1 + gate2 cho từng bảng standardized, rồi ghi Delta + provenance + catalog các bảng qua cổng.
     `bang`: {tên bảng: DataFrame | None}. Bệnh nhân bị chặn -> không ghi gì. Trả về {tên bảng: (id phiên bản, hồ sơ)}.
@@ -521,7 +543,7 @@ def _kiem_tra_va_ghi(spark, bang, ma_lo, std_dir, db_path):
             if ten == "standardized_patients":
                 return {}
     return {ten: (_ghi_bang_standardized(spark, ten, bang[ten], ho_so, [("batch", m) for m in dau_vao[ten]],
-                                         std_dir, db_path), ho_so)
+                                         std_dir, db_path, cac_vien), ho_so)
             for ten, ho_so in qua_cong.items()}
 
 
@@ -537,7 +559,7 @@ def _chuan_hoa(spark, db_path, raw_dir, std_dir):
     print(f"Tầng raw: {len(cac_vien)} bệnh viện, {len(cac_file)} file gửi lên"
           + "".join(f"; {f.nhan_lo} {f.loai}: {f.mo_ta_doi_ten}" for f in cac_file if f.doi_ten))
 
-    _chuan_bi_metadata(cac_file, cac_vien, db_path)
+    _chuan_bi_metadata(spark, cac_file, cac_vien, db_path)
     hop_dong = {loai: find_contract(f"raw_{loai}_hospital_x") for loai in FILE_THEO_LOAI}
     ho_so, ket_qua["ho_so_moi_tinh"] = _lap_ho_so_moi_loai(spark, cac_file, hop_dong, db_path)
     chap_nhan, ma_lo = _kiem_tra_cac_lo(cac_file, cac_vien, ho_so, db_path, ket_qua)
@@ -554,7 +576,7 @@ def _chuan_hoa(spark, db_path, raw_dir, std_dir):
     benh_nhan, sinh_hieu, xet_nghiem, vital_raw = _dung_bang_standardized(spark, chap_nhan, hop_dong)
     try:
         da_ghi = _kiem_tra_va_ghi(spark, {"standardized_patients": benh_nhan, "standardized_labs": xet_nghiem,
-                                          "standardized_vitals": sinh_hieu}, ma_lo, std_dir, db_path)
+                                          "standardized_vitals": sinh_hieu}, ma_lo, std_dir, db_path, cac_vien)
         if "standardized_vitals" in da_ghi:
             ket_qua["lam_sach"].update(dem_lam_sach_sinh_hieu(vital_raw, sinh_hieu))
     finally:
@@ -587,6 +609,8 @@ def main(db_path=None, raw_dir=RAW_DIR, std_dir=STD_DIR, spark=None):
     with pipeline_run(ACTOR, "chuẩn hóa raw -> standardized", db_path) as run_id:
         ket_qua = _chuan_hoa(spark, db_path, raw_dir, std_dir)
         ket_qua["run_id"] = run_id
+        # Vi phạm của cổng (chạy trước khi có lineage tự động) chưa tra được bảng AI-ready: tra lại
+        update_affected_ai_tables([run_id], db_path)
     return ket_qua
 
 
