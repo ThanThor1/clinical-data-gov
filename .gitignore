@@ -36,3 +36,4 @@ _delta_log/
 
 # Sự kiện OpenLineage (lineage tự động từ Spark) cạnh metadata.db, xem governance/openlineage_ingest.py
 .lineage/
+*.pdf

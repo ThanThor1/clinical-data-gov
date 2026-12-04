@@ -15,9 +15,6 @@ st.caption("Tầng AI-ready đảm bảo hai điều: **danh tính được che*
            "tin, không lô nào sai đơn vị, không trùng bản ghi, biết người nằm nhiều lượt để chia train / test). "
            "gate3 kiểm tra trên cả bộ dữ liệu, không chỉ từng dòng.")
 
-chung.huong_dan("Chọn **bảng** bạn định dùng", "Đọc **kết luận** và **những điều cần biết**",
-                "Mở tab **Datasheet** để xem nguồn, giấy phép, hạn chế và tải về")
-
 tat_ca = get_readiness_reports(limit=500)
 if not tat_ca:
     st.info("Chạy pipeline (`python run_demo.py --reset`) để tạo bảng AI-ready và báo cáo kiểm định.",
@@ -59,16 +56,19 @@ m3.metric("Kiểm tra đạt", f"{so_dat} / {len(kiem_tra)}", border=True, heigh
 m4.metric("Lỗi chặn", bc["so_chan"], border=True, height="stretch")
 
 # ---------------------------------------------------------------------------
-# Những điều cần biết (ngôn ngữ dễ hiểu, xếp theo mức độ)
+# Những điều cần biết (xếp lưới 2 cột gọn để các tab hiện ngay bên dưới)
 # ---------------------------------------------------------------------------
 st.subheader("Những điều cần biết trước khi dùng", icon=":material/lightbulb:")
 thu_tu = {"BREAKING": 0, "WARNING": 1, "INFO": 2}
-can_biet = kiem_tra[kiem_tra["ket_qua"].isin(thu_tu)].assign(_t=lambda d: d["ket_qua"].map(thu_tu)).sort_values("_t")
+can_biet = kiem_tra[kiem_tra["ket_qua"].isin(thu_tu)].assign(_t=lambda d: d["ket_qua"].map(thu_tu)).sort_values("_t").reset_index(drop=True)
 if can_biet.empty:
     st.caption("Không có điểm nào cần lưu ý.")
-for _, k in can_biet.iterrows():
-    ten, mau, icon = chung.KET_QUA_KIEM_TRA[k["ket_qua"]]
-    st.markdown(f":{mau}-badge[{icon} {ten}] **{k['ten']}** · {k['nhom']}  \n:gray[{k['chi_tiet']}]")
+else:
+    cot_luu_y = st.columns(2, gap="medium")
+    for idx, k in can_biet.iterrows():
+        ten, mau, icon = chung.KET_QUA_KIEM_TRA[k["ket_qua"]]
+        with cot_luu_y[idx % 2]:
+            st.markdown(f":{mau}-badge[{icon} {ten}] **{k['ten']}** · {k['nhom']}  \n:gray[{k['chi_tiet']}]")
 
 with st.container(horizontal=True):
     chung.lien_ket("nguon_goc.py", "Các biến lấy từ đâu?")

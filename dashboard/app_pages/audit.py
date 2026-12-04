@@ -10,9 +10,6 @@ st.title("Nhật ký audit", icon=":material/receipt_long:")
 st.caption("Mọi hành động (đăng nhập, đọc dữ liệu, cổng kiểm định, duyệt thay đổi) được ghi kèm chuỗi băm "
            "HMAC-SHA256: mỗi dòng băm cả dòng trước, nên sửa, xóa hay chèn dòng đều làm đứt chuỗi.")
 
-chung.huong_dan("Xem dòng trên cùng: sổ có **toàn vẹn** không", "Lọc theo **kết quả**, **người dùng** hoặc **lần chạy**",
-                "Dòng tô đỏ là bị từ chối / bị chặn")
-
 toan_ven = verify_audit_chain()
 if toan_ven["ok"]:
     st.success(f"{toan_ven['ly_do']}: {toan_ven['so_dong']:,} dòng, không dòng nào bị sửa, xóa hay chèn.",
@@ -43,7 +40,7 @@ if df.empty:
 st.caption(f"{len(df):,} dòng mới nhất theo bộ lọc · tô đỏ: bị từ chối / bị chặn")
 st.dataframe(df.style.apply(lambda r: ["background-color: rgba(239, 68, 68, 0.12)"
                                        if r["ket_qua"] in ("DENIED", "BLOCKED", "FAILED") else ""] * len(r), axis=1),
-             hide_index=True, height=520, alt="Sổ audit",
+             hide_index=True, height=440, alt="Sổ audit",
              column_order=["thoi_gian", "ai", "lam_gi", "bang_nao", "ket_qua", "run_id"],
              column_config={"thoi_gian": "Thời gian", "ai": "Ai", "lam_gi": "Làm gì", "bang_nao": "Bảng",
                             "ket_qua": "Kết quả", "run_id": "Lần chạy"})
