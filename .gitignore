@@ -2,7 +2,9 @@ data/**/*.csv
 data/**/*.csv.gz
 data/**/*.parquet
 # Bản gốc tải từ PhysioNet (Challenge 2012: set-a.tar.gz + Outcomes-a.txt), xem README mục 3
-data/01_landing/challenge2012/
+data/01_landing/challenge2012/*
+!data/01_landing/challenge2012/.gitkeep
+
 *.db
 __pycache__/
 .venv/
@@ -36,4 +38,10 @@ _delta_log/
 
 # Sự kiện OpenLineage (lineage tự động từ Spark) cạnh metadata.db, xem governance/openlineage_ingest.py
 .lineage/
+
+
+intelligence/ml_mortality/models/*
+!intelligence/ml_mortality/models/.gitkeep
+
 *.pdf
+
