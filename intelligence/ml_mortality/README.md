@@ -237,8 +237,8 @@ jupyter notebook
 | 4 | `data_processing/process_lab.ipynb` | `lab_clean.csv` |
 | 5 | `data_processing/merge_features.ipynb` | `ai_ready.csv` |
 | 6 | `data_processing/split_data.ipynb` | `X_train/test`, `y_train/test` |
-| 7 | `src/train_xgboost.ipynb` | `xgboost_model.json`, plots |
-| 8 | `src/explain_shap.ipynb` | `test_shap_top5.csv`, SHAP plots |
+| 7 | `src` | `xgboost_model.json`, plots |
+| 8 | `models/explain_shap.ipynb` | `test_shap_top5.csv`, SHAP plots |
 
 ---
 

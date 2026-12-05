@@ -98,7 +98,7 @@ và output là log-odds, sau đó sigmoid để ra xác suất.
 - Native JSON format → load/save dễ dàng
 
 **Triển khai trong dự án:**
-- File: `src/train_xgboost.ipynb` (Cell 2)
+- File: `src` (Cell 2)
 - Class: `xgb.XGBClassifier`
 - Model lưu: `models/xgboost_model.json`
 
@@ -169,7 +169,7 @@ hơn là "feature này tăng log-odds lên 0.3".
 (do sigmoid là hàm phi tuyến), nhưng sai số nhỏ (< 0.001 trong dự án này).
 
 **Triển khai trong dự án:**
-- File: `src/explain_shap.ipynb`
+- File: `models/explain_shap.ipynb`
 - Output: `outputs/test_shap_top5.csv`, `outputs/plots/shap_*.png`
 
 ### 2.3 pandas
@@ -200,7 +200,7 @@ df_ai_ready = df_patient.merge(df_gcs, on="patientunitstayid", how="left")
 df_lab["lab_clean"] = df_lab["labname_clean"].map(LAB_MAP)
 ```
 
-**Files sử dụng:** Tất cả notebooks trong `data_processing/` và `src/`
+**Files sử dụng:** Tất cả notebooks trong `data_processing/` và `src`
 
 ### 2.4 scikit-learn
 
@@ -224,7 +224,7 @@ fpr, tpr, _ = roc_curve(y_test, y_pred_proba)
 precision, recall, _ = precision_recall_curve(y_test, y_pred_proba)
 ```
 
-**File sử dụng:** `data_processing/split_data.ipynb`, `src/train_xgboost.ipynb`
+**File sử dụng:** `data_processing/split_data.ipynb`, `src`
 
 ### 2.5 numpy
 
@@ -242,7 +242,7 @@ for i in range(N_BOOTSTRAP):
 auroc_ci_low, auroc_ci_high = np.nanpercentile(auroc_boot, [2.5, 97.5])
 ```
 
-**File sử dụng:** `src/train_xgboost.ipynb` (Bootstrap CI)
+**File sử dụng:** `src` (Bootstrap CI)
 
 ### 2.6 matplotlib & seaborn
 
@@ -628,8 +628,8 @@ mỗi xét nghiệm có aggregate logic riêng (max vs mean vs cả hai).
 | 4 | `data_processing/process_lab.ipynb` | 10 lab features | `lab.csv` | `lab_clean.csv` |
 | 5 | `data_processing/merge_features.ipynb` | Hợp nhất 4 bảng | 4 clean CSVs | `ai_ready.csv` |
 | 6 | `data_processing/split_data.ipynb` | Stratified split | `ai_ready.csv` | 4 split files |
-| 7 | `src/train_xgboost.ipynb` | Train + Evaluate | splits + | `xgboost_model.json`, plots |
-| 8 | `src/explain_shap.ipynb` | SHAP explanation | model + X_test | `test_shap_top5.csv`, SHAP plots |
+| 7 | `src` | Train + Evaluate | splits + | `xgboost_model.json`, plots |
+| 8 | `models/explain_shap.ipynb` | SHAP explanation | model + X_test | `test_shap_top5.csv`, SHAP plots |
 
 ### 5.2 data_quality.py — Module chất lượng dữ liệu
 
