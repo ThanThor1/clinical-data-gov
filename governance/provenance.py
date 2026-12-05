@@ -359,7 +359,8 @@ def find_version_by_checksum(table_name: str, checksum: str,
 
 def verify_input(table_name: str, duong_dan: str, db_path: Optional[str] = None) -> Optional[int]:
     """
-    "Cổng provenance": chỉ cho dùng file đầu vào do chính pipeline tạo ra.
+    Kiểm tra nguồn gốc đầu vào (bước đầu của tầng AI-ready, không phải cổng chất lượng): chỉ cho dùng file đầu vào
+    do chính pipeline tạo ra.
     File khớp checksum với một phiên bản đã ghi -> trả về id phiên bản đó.
     Không khớp (file bị sửa tay, chép từ nơi khác...) -> ghi vi phạm BREAKING PROVENANCE_UNVERIFIED,
     trả về None để bên gọi dừng lại.

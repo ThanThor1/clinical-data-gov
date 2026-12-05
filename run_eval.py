@@ -67,7 +67,7 @@ from governance.readiness import get_readiness_reports  # noqa: E402
 from governance.sources import load_sources, source_of_hospital  # noqa: E402
 from governance.lineage import get_lineage_edges  # noqa: E402
 from governance.violation_engine import get_violations  # noqa: E402
-from pipeline import build_ai_ready, inject_errors, source_adapters, split_hospitals, standardize  # noqa: E402
+from pipeline import build_ai_ready, inject_errors, run_pipeline, source_adapters, split_hospitals, standardize  # noqa: E402
 from pipeline.ingest_raw import FILE_THEO_LOAI, register_raw_tables  # noqa: E402
 from pipeline.spark_session import get_spark, stop_spark  # noqa: E402
 from pipeline.split_snapshots import STAGING_DIR, danh_sach_vien, split_into_timestamps  # noqa: E402
@@ -147,10 +147,9 @@ class MoiTruong:
     def chay(self, spark, ghi_chu):
         """Một lần chạy pipeline có governance. Trả về (kq standardize, AI-ready df hoặc None, run_id, giây)."""
         bat_dau = time.perf_counter()
-        with im_lang(), provenance.pipeline_run("pipeline_service", ghi_chu, self.db) as run_id:
-            kq = standardize.main(self.db, self.raw, self.std, spark)
-            ai_df = build_ai_ready.main(self.db, self.std, self.ai, spark)
-        return kq, ai_df, run_id, time.perf_counter() - bat_dau
+        with im_lang():
+            kq = run_pipeline.chay_mot_lan(spark, self.db, self.raw, self.std, self.ai, ghi_chu)
+        return kq["standardize"], kq["ai_icu"], kq["run_id"], time.perf_counter() - bat_dau
 
     def xoa_ho_so_da_luu(self):
         """Bỏ hồ sơ đã lưu để lần chạy sau phải tính lại toàn bộ (đo chi phí lần chạy đầu)."""

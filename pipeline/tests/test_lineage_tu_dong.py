@@ -8,7 +8,7 @@ import pytest
 from governance import openlineage_ingest as ol
 from governance.lineage import get_lineage_edges
 from governance.violation_engine import get_violations
-from pipeline import build_ai_ready, inject_errors, standardize
+from pipeline import inject_errors
 
 AI_24H = "ai_ready_mortality_24h"
 
@@ -56,12 +56,9 @@ def test_doi_cong_thuc_bmi_thi_canh_chieu_cao_bien_mat(can_openlineage, tmp_path
 
 
 def _chay(mt, spark):
-    from governance import provenance
+    from pipeline import run_pipeline
 
-    with provenance.pipeline_run("pipeline_service", "kiểm thử lineage", mt["db"]) as run_id:
-        standardize.main(mt["db"], mt["raw"], mt["std"], spark)
-        build_ai_ready.main(mt["db"], mt["std"], mt["ai"], spark)
-    return run_id
+    return run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"], "kiểm thử lineage")["run_id"]
 
 
 def test_pipeline_thu_lineage_tu_dong_va_bat_doi_cong_thuc(mt, can_openlineage):

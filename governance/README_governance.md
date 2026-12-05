@@ -11,17 +11,16 @@ số dòng sai kiểu / ngoài khoảng / ngoài tập giá trị của từng c
   Hồ sơ được lưu theo checksum file (`batch_profiles`) nên lần chạy sau chỉ tính cho file mới / bị sửa.
 
 ```
-Người 1 gọi check_gate(ten_bang, df | ho_so, "gate1" | "gate2")
+Người 1 gọi check_gate(ten_bang, df | ho_so, "gate1" | "gate2")   - CHỈ cho lô raw (bảng tầng khác -> ValueError)
    │
    ├─ contracts.find_contract(ten_bang)        tìm file contracts/*.yaml khớp tên bảng (hỗ trợ mẫu *)
    ├─ profiling.profile_pandas(df)             (nếu truyền DataFrame) hồ sơ dữ liệu
    │
-   ├─ gate1 (schema + hợp đồng)
+   ├─ gate1 (cấu trúc: schema + hợp đồng)
    │    ├─ schema_registry.register_schema()   lưu schema_versions, so với phiên bản HỢP LỆ gần nhất
    │    │                                      → COLUMN_RENAMED / REMOVED / TYPE_CHANGED / ADDED
-   │    ├─ đối chiếu hợp đồng                  cột bắt buộc có mặt? đúng kiểu?
-   │    └─ privacy.check_privacy()             (chỉ tầng ai_ready) có cột định danh? cột ngoài hợp đồng?
-   ├─ gate2 (chất lượng – khung Kahn)
+   │    └─ đối chiếu hợp đồng                  cột bắt buộc có mặt? đúng kiểu?
+   ├─ gate2 (giá trị – khung Kahn)
    │    ├─ Conformance   đúng kiểu số, giá trị thuộc allowed_values, khớp pattern
    │    ├─ Completeness  % ô trống <= max_null_pct, cột nullable:false không trống
    │    └─ Plausibility  giá trị trong [min, max]
@@ -83,9 +82,9 @@ và cảnh báo `SEMANTIC_MISMATCH` khi `semantics` của nguồn khác `semanti
 
 ## 1d. gate3 – AI readiness (`readiness.py`)
 
-Chạy khi tạo bảng AI-ready (sau gate1, gate2 và kiểm tra lệch đầu ra), trên cả bộ dữ liệu, cho hai mục tiêu:
-**che danh tính** (k-anonymity trên các cột gần định danh; mã bệnh nhân / mã người đã giả danh, luật quyền riêng tư
-ở gate1) và **dùng tốt cho học máy** (phân phối nhất quán giữa các lô gửi, tỷ lệ nhãn, nhãn mâu thuẫn / thiếu, trùng
+Cổng duy nhất của tầng AI-ready, chạy khi tạo bảng AI-ready (sau kiểm tra lệch đầu ra), trên cả bộ dữ liệu, cho hai
+mục tiêu: **che danh tính** (luật quyền riêng tư `privacy.check_privacy()`: không cột định danh / cột ngoài hợp đồng;
+k-anonymity trên các cột gần định danh; mã bệnh nhân / mã người đã giả danh) và **dùng tốt cho học máy** (phân phối nhất quán giữa các lô gửi, tỷ lệ nhãn, nhãn mâu thuẫn / thiếu, trùng
 bản ghi, một người nhiều lượt). Cấu hình ở mục `readiness` của hợp đồng `ai_ready_*`. Phát hiện của dữ liệu nguồn
 ghi vào bảng standardized một lần mỗi lần chạy; báo cáo + datasheet lưu ở `readiness_reports`.
 
@@ -123,7 +122,7 @@ bộ chuyển Challenge 2012 không chạy trong Spark nên vẫn sinh từ sổ
 
 **Thứ tự:** gate1 / gate2 chạy TRƯỚC khi ghi bảng, nên ở lần chạy đầu chưa có cạnh tự động. (a) Bảng
 `raw_<loại>_hospital_X` chưa có cạnh đi ra → tra tác động theo một bảng `raw_<loại>_hospital_*` khác (mọi viện đi qua
-cùng code chuẩn hóa; đường đi vẫn ghi tên bảng thật). (b) Cuối `standardize.main` / `build_ai_ready.main`,
+cùng code chuẩn hóa; đường đi vẫn ghi tên bảng thật). (b) Bước 3 của `run_pipeline.chay_mot_lan` (sau khi tạo xong tầng AI-ready),
 `violation_engine.update_affected_ai_tables` tra lại "bảng AI-ready bị ảnh hưởng" cho các vi phạm của lần chạy đang
 có danh sách rỗng.
 

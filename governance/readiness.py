@@ -1,15 +1,15 @@
 """
 gate3 - AI READINESS: kiểm tra MỨC BỘ DỮ LIỆU trước khi một bảng được lên tầng AI-ready.
 
-gate1 / gate2 xét TỪNG DÒNG của một lô (đúng kiểu, trong khoảng, không trống quá ngưỡng). Một bộ dữ liệu mà dòng
+gate1 / gate2 xét TỪNG DÒNG của một lô raw (đúng kiểu, trong khoảng, không trống quá ngưỡng). Một bộ dữ liệu mà dòng
 nào cũng hợp lệ vẫn có thể không dùng được: một bệnh viện gửi glucose theo mmol/L (6,8 vẫn hợp lệ từng dòng), nhãn
 bị đảo (vẫn là 0/1), cùng một người xuất hiện nhiều lần, tổ hợp tuổi + giới đủ hiếm để nhận ra người bệnh.
 gate3 kiểm tra cả bộ dữ liệu cho hai mục tiêu của tầng AI-ready, KHÔNG xét tới đặc trưng (feature) của mô hình:
 
   A. Che danh tính
+     A0. Quyền riêng tư (governance/privacy.py): không cột định danh (sensitive: true ở bất kỳ hợp đồng nào), không
+         cột ngoài hợp đồng -> BREAKING. Mã bệnh nhân và mã người đã được thay bằng HMAC: patient_hash, person_hash.
      A1. k-anonymity trên các cột gần định danh (quasi_identifiers): dòng thuộc tổ hợp < k_min người -> WARNING.
-         (Không có cột định danh / cột lạ là luật của gate1 tầng ai_ready - governance/privacy.py; mã bệnh nhân và
-         mã người đã được thay bằng HMAC: patient_hash, person_hash.)
   B. Dùng tốt cho học máy
      B1. Phân phối nhất quán giữa các LÔ gửi: trung vị (theo bệnh nhân) của mỗi biến trong lô so với toàn hệ thống.
          Lệch >= 3 lần -> BREAKING (cỡ của sai đơn vị: glucose mg/dL / mmol/L = 18), >= 2 lần -> WARNING.
@@ -41,6 +41,7 @@ import pandas as pd
 from catalog_access import get_audit_context, log_event
 from catalog_access.init_db import get_db_connection, now_str
 from governance.contracts import MIN_DONG_LOI_MAC_DINH, contract_label, find_contract
+from governance.privacy import check_privacy
 from governance.sources import load_sources
 from governance.violation_engine import report_violation
 
@@ -364,6 +365,15 @@ def _danh_gia_k_anon(ka: Optional[dict], tong: int) -> tuple[list[dict], list[tu
     return van_de, muc
 
 
+def evaluate_privacy(ten_bang: str, cac_cot, hop_dong: dict) -> tuple[list[dict], list[tuple]]:
+    """A0. Cột định danh / cột không khai báo trong hợp đồng ở bảng AI-ready -> BREAKING."""
+    loi = check_privacy(ten_bang, list(cac_cot), hop_dong)
+    van_de = [_van_de(x["error_type"], "BREAKING", x["message"], column=x["column"]) for x in loi]
+    chi_tiet = ", ".join(f"{x['column']} ({x['error_type']})" for x in loi) or \
+        "chỉ các cột khai báo trong hợp đồng, không cột định danh"
+    return van_de, [("Danh tính", "Không cột định danh / cột ngoài hợp đồng", "BREAKING" if loi else "PASS", chi_tiet)]
+
+
 def evaluate_table(tk: dict, cau_hinh: dict) -> tuple[list[dict], list[tuple]]:
     """Từ _thong_ke_bang_ai: (vấn đề, mục kiểm tra cho báo cáo) - B2, B5, A1."""
     van_de, muc = _danh_gia_ty_le_nhan(tk["theo_nguon"], cau_hinh)
@@ -486,9 +496,13 @@ def check_readiness(ten_bang: str, bang_ai, dau_vao: dict, db_path: Optional[str
     ghi_nhan=True: ghi violations, audit, và báo cáo vào readiness_reports.
     """
     hop_dong = find_contract(ten_bang)
+    vd_rieng_tu, muc_rieng_tu = evaluate_privacy(ten_bang, bang_ai.columns, hop_dong)       # A0
     cau_hinh = (hop_dong or {}).get("readiness")
     if not cau_hinh:
-        return True, [], {}
+        if ghi_nhan and vd_rieng_tu:
+            _ghi_vi_pham(ten_bang, vd_rieng_tu, db_path)
+            log_event("governance_gate", "gate3", ten_bang, "BLOCKED", db_path=db_path)
+        return not vd_rieng_tu, [f"[{v['severity']}] {v['error_type']}: {v['message']}" for v in vd_rieng_tu], {}
 
     pp = per_patient_values(dau_vao, cau_hinh.get("consistency"), nhom_xet_nghiem or {})
     vd_nhat_quan, chi_tiet_nhat_quan = evaluate_consistency(pp)                            # B1
@@ -497,8 +511,9 @@ def check_readiness(ten_bang: str, bang_ai, dau_vao: dict, db_path: Optional[str
     tk = _thong_ke_bang_ai(bang_ai, cau_hinh)
     vd_bang, muc_bang = evaluate_table(tk, cau_hinh)                                       # B2, B5, A1
 
-    van_de = vd_nhat_quan + vd_dau_vao + vd_bang
-    muc = [_muc_nhat_quan(chi_tiet_nhat_quan, pp["bien"].nunique() if not pp.empty else 0)] + muc_dau_vao + muc_bang
+    van_de = vd_rieng_tu + vd_nhat_quan + vd_dau_vao + vd_bang
+    muc = muc_rieng_tu + [_muc_nhat_quan(chi_tiet_nhat_quan, pp["bien"].nunique() if not pp.empty else 0)] \
+        + muc_dau_vao + muc_bang
     bao_cao = _lap_bao_cao(ten_bang, hop_dong, cau_hinh, van_de, muc, chi_tiet_nhat_quan, tk)
 
     if ghi_nhan:

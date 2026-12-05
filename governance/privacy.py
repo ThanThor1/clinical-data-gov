@@ -12,7 +12,7 @@ Giả danh hóa (pseudonymization) và kiểm tra quyền riêng tư cho tầng 
    Chưa có file thì tự sinh khóa ngẫu nhiên 256 bit, quyền 600. Thư mục .secrets/ nằm trong
    .gitignore: KHÔNG commit khóa, KHÔNG viết khóa vào code.
 
-3. check_privacy(): luật riêng cho bảng có hợp đồng tier: ai_ready (gate1 gọi):
+3. check_privacy(): luật riêng cho bảng có hợp đồng tier: ai_ready (gate3 gọi - governance/readiness.py):
      - PRIVACY_SENSITIVE_COLUMN : có cột định danh (cột sensitive: true ở bất kỳ hợp đồng nào)
      - PRIVACY_UNDECLARED_COLUMN: có cột không khai báo trong hợp đồng (nguyên tắc tối thiểu hóa
        dữ liệu: tầng AI-ready chỉ chứa đúng những gì đã được duyệt)
@@ -66,7 +66,7 @@ def check_privacy(ten_bang: str, cac_cot, hop_dong: dict,
     Kiểm tra quyền riêng tư cho bảng tầng AI-ready. Bảng tầng khác -> không kiểm tra.
     cac_cot: danh sách tên cột (hoặc một DataFrame pandas).
     Trả về danh sách vấn đề (dict: error_type, column, message, observed, expected),
-    gates.py gắn mức độ BREAKING cho tất cả.
+    readiness.py (gate3) gắn mức độ BREAKING cho tất cả.
     """
     if not hop_dong or hop_dong.get("tier") != "ai_ready":
         return []

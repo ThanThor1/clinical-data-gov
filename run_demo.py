@@ -55,7 +55,7 @@ from governance.readiness import KET_QUA, get_readiness_reports  # noqa: E402
 from governance.schema_registry import approve_rename  # noqa: E402
 from governance.sources import load_sources, native_table, source_of_hospital  # noqa: E402
 from governance.violation_engine import get_violations  # noqa: E402
-from pipeline import (build_ai_ready, ingest_raw, inject_errors, source_adapters, split_hospitals,  # noqa: E402
+from pipeline import (build_ai_ready, ingest_raw, inject_errors, run_pipeline, source_adapters, split_hospitals,  # noqa: E402
                       standardize)
 from pipeline.spark_session import get_spark  # noqa: E402
 
@@ -93,13 +93,10 @@ def trang_thai_run(run_id):
 
 
 def chay_pipeline(spark, ghi_chu):
-    """standardize -> build_ai_ready trong CÙNG một lần chạy. Trả về (kq standardize, AI-ready df, run_id)."""
-    with provenance.pipeline_run(ACTOR, ghi_chu) as run_id:
-        tieu_de(f"Chuẩn hóa: raw -> standardized (Spark) | {run_id}")
-        kq_std = standardize.main(spark=spark)
-        tieu_de(f"Tạo tầng AI-ready (Spark) | {run_id}")
-        ai_df = build_ai_ready.main(spark=spark)
-    return kq_std, ai_df, run_id
+    """Một lần chạy pipeline (cùng luồng với vận hành: run_pipeline.chay_mot_lan). Trả về (kq standardize, AI-ready df, run_id)."""
+    tieu_de(f"Một lần chạy pipeline: raw -> standardized -> AI-ready (Spark) | {ghi_chu}")
+    kq = run_pipeline.chay_mot_lan(spark, ghi_chu=ghi_chu)
+    return kq["standardize"], kq["ai_icu"], kq["run_id"]
 
 
 def in_tom_tat(kq_std, ai_df, run_id, vi_pham_breaking):
@@ -357,7 +354,7 @@ def kich_ban_ai_readiness(spark, lo_kem_co_san):
     for v in dung_lo:
         print(f"     ⛔ [{v['severity']}] {v['error_type']} tại {v['affected_table']}\n        {v['details']}")
     sau = _glucose_ai()
-    print(f"     gate1 / gate2 ở tầng standardized: {'cho qua (giá trị vẫn hợp lệ từng dòng)' if qua_gate12 else 'có chặn'}"
+    print(f"     gate1 / gate2 trên các lô raw: {'cho qua (giá trị vẫn hợp lệ từng dòng)' if qua_gate12 else 'có chặn'}"
           f" | glucose_mean tầng AI-ready {truoc:.1f} -> {sau:.1f} mg/dL")
     # Vi phạm ghi vào bảng nguồn (standardized_labs) một lần, kèm các bảng AI-ready bị ảnh hưởng (qua lineage)
     bang_bi_chan = {b for v in dung_lo for b in v["affected_ai_table"].split(",") if b}

@@ -2,7 +2,8 @@
 Demo phần Governance (chạy độc lập với pipeline của Người 1).
 
 Kịch bản (tài liệu phân công mục 8):
-  1. Dữ liệu sạch của 3 bệnh viện đi qua gate1 + gate2 ở cả 3 tầng -> không có lỗi BREAKING.
+  1. Dữ liệu sạch của 3 bệnh viện: từng lô raw qua gate1 (cấu trúc) + gate2 (giá trị), bảng AI-ready qua phần
+     quyền riêng tư của gate3 -> không có lỗi BREAKING.
   2. Bệnh viện đông bệnh nhân thứ 2 (B của dữ liệu giả, 123 của dữ liệu thật) đổi tên cột
      admissionweight -> weight.
   3. Hệ thống phát hiện, chặn, ghi violations (BREAKING), chỉ ra ai_ready_icu_mortality bị ảnh hưởng.
@@ -28,10 +29,10 @@ from catalog_access.init_db import DEFAULT_DB_PATH, get_db_connection, init_data
 from governance.contracts import find_contract, get_sensitive_columns
 from governance.gates import check_gate
 from governance.lineage import record_sample_lineage
+from governance.readiness import evaluate_privacy
 from governance.sample_data import (
     build_ai_ready,
     make_hospital,
-    standardize_labs,
     standardize_patients,
     top_hospitals,
 )
@@ -118,14 +119,14 @@ def kich_ban_1_du_lieu_sach(raw: dict, db: str) -> bool:
         for loai in ("patient", "lab", "vital"):
             tat_ca_dat &= qua_cong(f"raw_{loai}_hospital_{vien}", bang[loai], db)
 
-    print("Tầng STANDARDIZED:")
+    print("Tầng STANDARDIZED: bảng do code tạo từ các lô đã qua cổng (gate1 / gate2 chỉ chạy trên lô raw)")
     std_patients = standardize_patients(raw)
-    tat_ca_dat &= qua_cong("standardized_patients", std_patients, db)
-    tat_ca_dat &= qua_cong("standardized_labs", standardize_labs(raw), db)
 
-    print("Tầng AI-READY:")
-    tat_ca_dat &= qua_cong(AI, build_ai_ready(std_patients), db)
-    return tat_ca_dat
+    print("Tầng AI-READY: gate3, phần quyền riêng tư (phần mức bộ dữ liệu cần Spark - xem pipeline.build_ai_ready)")
+    ai = build_ai_ready(std_patients)
+    loi, _ = evaluate_privacy(AI, ai.columns, find_contract(AI))
+    print(f"  {AI:<26} {len(ai):>6} dòng | gate3 (riêng tư): {'CHẶN' if loi else 'ĐẠT '}")
+    return tat_ca_dat and not loi
 
 
 def kich_ban_2_doi_ten_cot(raw: dict, db: str) -> bool:

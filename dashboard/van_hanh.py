@@ -37,8 +37,8 @@ TINH_HUONG = {
                      "nằm trong khoảng hợp lệ.", "gate3",
                      "Glucose của cả viện sai 18 lần mà mọi luật kiểm tra từng dòng đều cho qua."),
 }
-TEN_CONG = {"gate1": "gate1 · schema và hợp đồng", "gate2": "gate2 · chất lượng (Kahn)",
-            "gate3": "gate3 · AI readiness (cả bộ dữ liệu)"}
+TEN_CONG = {"gate1": "gate1 · cấu trúc lô (schema, hợp đồng)", "gate2": "gate2 · giá trị lô (Kahn)",
+            "gate3": "gate3 · AI-ready (riêng tư + cả bộ dữ liệu)"}
 
 
 # ---------------------------------------------------------------------------

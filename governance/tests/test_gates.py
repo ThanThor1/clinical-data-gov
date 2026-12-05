@@ -10,7 +10,7 @@ import pytest
 from catalog_access import get_audit_logs
 from governance.gates import check_gate, check_gate_detailed
 from governance.lineage import record_sample_lineage
-from governance.sample_data import build_ai_ready, make_hospital, make_patient, make_vital, standardize_patients
+from governance.sample_data import make_hospital, make_patient, make_vital, standardize_patients
 from governance.schema_registry import get_schema_history
 from governance.violation_engine import get_violations
 
@@ -48,10 +48,6 @@ def test_du_lieu_sach_ca_3_vien_deu_dat(db):
         assert _qua_2_cong(f"raw_patient_hospital_{vien}", bang["patient"], db) == (True, [])
         assert _qua_2_cong(f"raw_lab_hospital_{vien}", bang["lab"], db) == (True, [])
         assert _qua_2_cong(f"raw_vital_hospital_{vien}", bang["vital"], db) == (True, [])
-
-    std = standardize_patients(raw)
-    assert _qua_2_cong("standardized_patients", std, db) == (True, [])
-    assert _qua_2_cong(AI, build_ai_ready(std), db) == (True, [])
 
     assert get_violations(db) == []
     ket_qua_cong = {a["ket_qua"] for a in get_audit_logs(db_path=db) if a["ai"] == "governance_gate"}
@@ -223,11 +219,11 @@ def test_gia_tri_gioi_tinh_sai(db):
     assert dat is False and _loai_loi(db) == ["CONFORMANCE"]
 
 
-def test_standardized_gioi_tinh_phai_la_M_F_U(db):
+def test_bang_standardized_khong_qua_gate1_gate2(db):
+    """gate1 / gate2 chỉ chạy trên lô raw; bảng standardized do code tạo ra, kiểm tra bằng bộ phát hiện lệch đầu ra."""
     std = standardize_patients({"A": make_hospital("A")})
-    std["gender"] = std["gender"].map({"M": "Male", "F": "Female", "U": "U"})
-    dat, _ = check_gate("standardized_patients", std, "gate2", db)
-    assert dat is False
+    with pytest.raises(ValueError, match="chỉ kiểm tra lô raw"):
+        check_gate("standardized_patients", std, "gate2", db)
 
 
 def test_bang_rong_cua_vien_B_dat(db):
