@@ -13,16 +13,16 @@ import pytest
 from catalog_access import AccessDenied, get_audit_logs, get_dataset, read_table
 from governance import provenance as pv
 from governance.violation_engine import get_violations
-from pipeline import build_ai_ready, inject_errors, standardize
+from pipeline import build_ai_ready, inject_errors, run_pipeline, standardize
 
 AI = "ai_ready_icu_mortality"
 AI_24H = build_ai_ready.AI_24H
 
 
 def _chay(mt, spark):
-    kq = standardize.main(mt["db"], mt["raw"], mt["std"], spark)
-    ai_df = build_ai_ready.main(mt["db"], mt["std"], mt["ai"], spark)
-    return kq, ai_df
+    """Một lần chạy đầy đủ, cùng luồng với vận hành (run_pipeline.chay_mot_lan)."""
+    kq = run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"])
+    return kq["standardize"], kq["ai_icu"]
 
 
 def _dot_3(mt, vien):
@@ -513,11 +513,9 @@ def test_glucose_sai_don_vi_qua_gate12_nhung_bi_gate3_chan(mt, spark, monkeypatc
     breaking = get_violations(mt["db"], severity="BREAKING", since_id=moc)
     glucose = [v for v in breaking if v["error_type"] == "DISTRIBUTION_INCONSISTENCY" and lo in v["details"]
                and "'glucose'" in v["details"]]
-    # Một vi phạm, ghi vào bảng nguồn (standardized_labs), chỉ ra bảng AI bị ảnh hưởng. Bảng 24h: chỉ gate3 bắt được.
-    # Bảng icu: lô giả nhỏ nên glucose_mean < 10 vượt 1% -> gate2 chặn trước
+    # Một vi phạm, ghi vào bảng nguồn (standardized_labs), chỉ ra cả hai bảng AI bị ảnh hưởng: chỉ gate3 bắt được
     assert [v["affected_table"] for v in glucose] == ["standardized_labs"]
-    assert AI_24H in glucose[0]["affected_ai_table"].split(",")
-    assert any(v["affected_table"] == AI for v in breaking)
+    assert {AI, AI_24H} <= set(glucose[0]["affected_ai_table"].split(","))
     assert ai_loi is None
     pd.testing.assert_frame_equal(_ai_tren_dia(mt), sach)          # tầng AI-ready giữ phiên bản sạch
 

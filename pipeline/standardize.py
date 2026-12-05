@@ -12,14 +12,15 @@ Dữ liệu thật (eICU demo): 186 bệnh viện x 3 đợt x 3 loại = 1.674 
      Lưu ý: Spark đọc nhiều file CSV một lúc thì khớp cột theo VỊ TRÍ, không theo tên. Vì vậy file được
      gom theo dòng tiêu đề và đọc từng nhóm: file bị đổi tên / xóa / thêm cột nằm riêng một nhóm,
      không làm lệch cột của các viện khác.
-  3. Cổng gate1 + gate2 chạy trên hồ sơ của từng lô, theo thứ tự đợt gửi của từng viện; ghi provenance
+  3. Cổng gate1 (cấu trúc) + gate2 (giá trị, khung Kahn) chạy trên hồ sơ của từng lô - đây là nơi DUY NHẤT hai cổng
+     này chạy, theo thứ tự đợt gửi của từng viện; ghi provenance
      của lô (file, SHA-256, số dòng, ACCEPTED / BLOCKED / SKIPPED).
   4. Spark đọc lại CHỈ các lô đã qua cổng và chuẩn hóa: đổi tên cột, '> 89' -> 90, Male/Female -> M/F/U,
      giá trị ngoài khoảng hợp lý của hợp đồng -> để trống (đã cảnh báo ở gate2), nhịp tim trung bình
      mỗi bệnh nhân, GCS từ bảng APACHE (không bắt buộc), sinh hiệu dạng dài (nhiệt độ °F -> °C, giá trị phi
      sinh lý -> trống theo luật làm sạch của hợp đồng standardized_vitals).
-  5. Cổng kiểm tra tầng standardized (gate1, gate2, rồi lệch đầu ra khi code pipeline đổi - xem
-     governance/pipeline_drift.py), ghi 3 bảng Delta Lake (patients, labs, vitals) qua write_table_spark, ghi
+  5. Kiểm tra đầu ra có lệch khi code pipeline đổi không (governance/pipeline_drift.py; bảng do code tạo ra nên
+     không chạy lại gate1 / gate2), ghi 3 bảng Delta Lake (patients, labs, vitals) qua write_table_spark, ghi
      phiên bản (dataset_versions, kèm số phiên bản Delta, phiên bản code, hồ sơ đầu ra) cùng danh sách lô đầu vào.
   6. Lineage raw -> standardized thu TỰ ĐỘNG từ kế hoạch thực thi của lệnh ghi (OpenLineage,
      governance/openlineage_ingest.py): sửa phép chuẩn hóa ở file này thì bản đồ lineage đổi theo.
@@ -50,7 +51,6 @@ from governance.profiling import empty_profile, load_cached_profiles, profile_sp
 from governance.provenance import batch_context, file_checksum, pipeline_run, record_batch, record_dataset_version
 from governance.schema_registry import get_latest_schema, get_schema_approvals
 from governance.sources import check_source_semantics, record_source_lineage
-from governance.violation_engine import update_affected_ai_tables
 from pipeline.ingest_raw import FILE_THEO_LOAI, LOAI_TUY_CHON
 from pipeline.inject_errors import loi_pipeline
 from pipeline.spark_session import get_spark
@@ -368,24 +368,16 @@ def register_standardized(table_name, file_path, row_count, db_path=None):
     )
 
 
-def check_both_gates(table_name, ho_so, db_path=None, inputs=None):
+def kiem_tra_dau_ra(table_name, ho_so, inputs, db_path=None):
     """
-    Chạy gate1 rồi gate2 cho bảng tầng standardized; có `inputs` (đầu vào của phiên bản sắp ghi) thì kiểm tra
-    thêm đầu ra có lệch khi code pipeline đổi không (governance/pipeline_drift.py). Trả về True nếu qua hết.
+    Bảng standardized do code pipeline tạo ra (gate1 / gate2 đã chạy trên từng lô đầu vào): chỉ kiểm tra đầu ra có
+    lệch khi code pipeline đổi không (governance/pipeline_drift.py). Trả về True nếu không lệch.
     """
-    for gate in ("gate1", "gate2"):
-        dat, loi = check_gate(table_name, ho_so, gate, db_path)
-        if not dat:
-            print(f"[CHẶN] {table_name} ở {gate}:")
-            print("\n".join(loi))
-            return False
-    if inputs is not None:
-        dat, lech = check_pipeline_drift(table_name, ho_so, inputs, db_path)
-        if not dat:
-            print(f"[CHẶN] {table_name}: đầu ra lệch khi code pipeline đổi:")
-            print("\n".join(lech))
-            return False
-    return True
+    dat, lech = check_pipeline_drift(table_name, ho_so, inputs, db_path)
+    if not dat:
+        print(f"[CHẶN] {table_name}: đầu ra lệch khi code pipeline đổi:")
+        print("\n".join(lech))
+    return dat
 
 
 def _ghi_bang_standardized(spark, table_name, sdf, ho_so, dau_vao, std_dir, db_path, cac_vien=None):
@@ -405,14 +397,15 @@ def _ghi_bang_standardized(spark, table_name, sdf, ho_so, dau_vao, std_dir, db_p
     return ma_phien_ban
 
 
-def _chuan_bi_metadata(spark, cac_file, cac_vien, db_path):
+def _ghi_lineage_truoc_cong(spark, cac_vien, db_path):
     """
-    Ghi lineage tham số gốc của nguồn khác chuẩn -> raw (sổ đăng ký nguồn: bộ chuyển Challenge 2012 không chạy trong
-    Spark nên OpenLineage không thấy) và cạnh đổi tên đã duyệt TRƯỚC mọi check_gate; cảnh báo nguồn định nghĩa cột
-    khác hợp đồng; kiểm tra (và ghi audit) quyền đọc một lần cho mỗi bảng raw.
+    Lineage phải có TRƯỚC khi chạy cổng (để vi phạm chỉ ra được cột / bảng bị ảnh hưởng):
+      - tham số gốc của nguồn khác chuẩn -> raw (sổ đăng ký nguồn: bộ chuyển Challenge 2012 không chạy trong Spark
+        nên OpenLineage không thấy);
+      - cạnh đổi tên cột đã được kỹ sư duyệt.
     Cạnh raw -> standardized -> ai_ready do OpenLineage thu SAU khi ghi bảng (lần chạy trước đã có thì cổng dùng; viện
     chưa có cạnh thì tra theo viện cùng loại bảng - governance/lineage.py). Không có OpenLineage -> ghi danh sách viết
-    tay ngay từ đầu như trước.
+    tay ngay từ đầu.
     """
     ly_do = openlineage_ingest.ly_do_tat(spark)
     if ly_do is not None:
@@ -423,6 +416,10 @@ def _chuan_bi_metadata(spark, cac_file, cac_vien, db_path):
     for a in get_schema_approvals(db_path=db_path):
         record_rename_lineage(a["table_name"], a["source_column"], a["target_column"], f"đổi tên đã duyệt #{a['id']}",
                               db_path)
+
+
+def _kiem_tra_nguon_va_quyen(cac_file, cac_vien, db_path):
+    """Cảnh báo nguồn định nghĩa cột khác hợp đồng (SEMANTIC_MISMATCH); kiểm tra (và ghi audit) quyền đọc mỗi bảng raw."""
     check_source_semantics(cac_vien, db_path)
     for bang in sorted({f.bang for f in cac_file}):
         require_access(ACTOR, bang, "read", db_path=db_path)
@@ -526,7 +523,7 @@ def _dung_bang_standardized(spark, chap_nhan, hop_dong):
 
 def _kiem_tra_va_ghi(spark, bang, ma_lo, std_dir, db_path, cac_vien=None):
     """
-    gate1 + gate2 cho từng bảng standardized, rồi ghi Delta + provenance + catalog các bảng qua cổng.
+    Kiểm tra lệch đầu ra cho từng bảng standardized, rồi ghi Delta + provenance + catalog các bảng qua cổng.
     `bang`: {tên bảng: DataFrame | None}. Bệnh nhân bị chặn -> không ghi gì. Trả về {tên bảng: (id phiên bản, hồ sơ)}.
     """
     dau_vao = {"standardized_patients": ma_lo["patient"] + ma_lo["vital"] + ma_lo["apache"],
@@ -536,7 +533,7 @@ def _kiem_tra_va_ghi(spark, bang, ma_lo, std_dir, db_path, cac_vien=None):
         if df is None:
             continue
         ho_so = profile_spark(df, find_contract(ten))
-        if check_both_gates(ten, ho_so, db_path, [("batch", m) for m in dau_vao[ten]]):
+        if kiem_tra_dau_ra(ten, ho_so, [("batch", m) for m in dau_vao[ten]], db_path):
             qua_cong[ten] = ho_so
         else:
             print(f"{ten.upper()} BỊ CHẶN, không ghi bảng.")
@@ -548,7 +545,7 @@ def _kiem_tra_va_ghi(spark, bang, ma_lo, std_dir, db_path, cac_vien=None):
 
 
 def _chuan_hoa(spark, db_path, raw_dir, std_dir):
-    """raw -> standardized: metadata, hồ sơ chất lượng, cổng từng lô, chuẩn hóa, cổng từng bảng, ghi Delta."""
+    """raw -> standardized: metadata, hồ sơ chất lượng, gate1 + gate2 từng lô, chuẩn hóa, lệch đầu ra, ghi Delta."""
     ket_qua = {"so_dot": 0, "so_dot_dat": 0, "bi_chan": [], "so_dong": None, "phien_ban": {},
                "trang_thai_lo": {}, "lam_sach": {}, "ho_so_moi_tinh": 0}
     cac_file = ap_doi_ten_da_duyet(tim_file_gui(raw_dir), db_path)
@@ -559,9 +556,13 @@ def _chuan_hoa(spark, db_path, raw_dir, std_dir):
     print(f"Tầng raw: {len(cac_vien)} bệnh viện, {len(cac_file)} file gửi lên"
           + "".join(f"; {f.nhan_lo} {f.loai}: {f.mo_ta_doi_ten}" for f in cac_file if f.doi_ten))
 
-    _chuan_bi_metadata(spark, cac_file, cac_vien, db_path)
+    # 1. Chuẩn bị: lineage cần có trước cổng, kiểm tra nguồn và quyền đọc
+    _ghi_lineage_truoc_cong(spark, cac_vien, db_path)
+    _kiem_tra_nguon_va_quyen(cac_file, cac_vien, db_path)
+    # 2. Hồ sơ chất lượng của mọi lô (Spark, tăng dần theo checksum)
     hop_dong = {loai: find_contract(f"raw_{loai}_hospital_x") for loai in FILE_THEO_LOAI}
     ho_so, ket_qua["ho_so_moi_tinh"] = _lap_ho_so_moi_loai(spark, cac_file, hop_dong, db_path)
+    # 3. gate1 (cấu trúc) + gate2 (giá trị) trên từng lô
     chap_nhan, ma_lo = _kiem_tra_cac_lo(cac_file, cac_vien, ho_so, db_path, ket_qua)
     if not chap_nhan["patient"]:
         print("Không có lô patient nào qua cổng!")
@@ -573,7 +574,9 @@ def _chuan_hoa(spark, db_path, raw_dir, std_dir):
             ho_so[f.duong_dan]["cot"].get(cot_raw, {}).get("vi_pham", {}).get("plausibility.range", [0])[0]
             for f in chap_nhan[loai])
 
+    # 4. Chuẩn hóa (Spark), chỉ trên các lô đã qua cổng
     benh_nhan, sinh_hieu, xet_nghiem, vital_raw = _dung_bang_standardized(spark, chap_nhan, hop_dong)
+    # 5. Kiểm tra lệch đầu ra khi code đổi, ghi Delta + provenance + catalog, thu lineage (OpenLineage)
     try:
         da_ghi = _kiem_tra_va_ghi(spark, {"standardized_patients": benh_nhan, "standardized_labs": xet_nghiem,
                                           "standardized_vitals": sinh_hieu}, ma_lo, std_dir, db_path, cac_vien)
@@ -609,10 +612,9 @@ def main(db_path=None, raw_dir=RAW_DIR, std_dir=STD_DIR, spark=None):
     with pipeline_run(ACTOR, "chuẩn hóa raw -> standardized", db_path) as run_id:
         ket_qua = _chuan_hoa(spark, db_path, raw_dir, std_dir)
         ket_qua["run_id"] = run_id
-        # Vi phạm của cổng (chạy trước khi có lineage tự động) chưa tra được bảng AI-ready: tra lại
-        update_affected_ai_tables([run_id], db_path)
     return ket_qua
 
 
 if __name__ == "__main__":
+    # Chạy riêng bước này (gỡ lỗi). Một lần chạy đầy đủ: python -m pipeline.run_pipeline
     main()

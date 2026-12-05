@@ -13,10 +13,10 @@ nhãn tử vong trong bệnh viện mà mô hình XGBoost + SHAP của nhóm AI 
 |---|---|
 | Metadata catalog cho nguồn không đồng nhất | Sổ đăng ký nguồn `sources/*.yaml` (định dạng gốc, giấy phép, ánh xạ về schema chuẩn) + bộ chuyển `pipeline/source_adapters.py`; `catalog_access/catalog.py` – 753 bảng (748 bảng raw của 187 nguồn gửi: patient, lab, vital, APACHE + 3 bảng standardized + 2 bảng AI-ready): tầng, hệ thống nguồn, định dạng gốc, chủ sở hữu, cột nhạy cảm, hợp đồng, vị trí, số dòng |
 | Lineage / provenance | `governance/lineage.py` (cột → cột, từ **tham số gốc của nguồn** tới AI-ready); cạnh giữa các tầng **thu tự động từ kế hoạch thực thi của Spark bằng OpenLineage** (`governance/openlineage_ingest.py`) – sửa code biến đổi thì bản đồ đổi theo, đổi thì báo `LINEAGE_CHANGED`, thiếu / lỗi thời thì cảnh báo; cạnh tham số gốc → raw sinh từ file ánh xạ của nguồn; `governance/provenance.py` (lần chạy, lô dữ liệu, checksum, phiên bản Delta, phiên bản code) |
-| Data contract + quality gate | `contracts/*.yaml`, `governance/gates.py` (gate1: schema + hợp đồng + quyền riêng tư, gate2: Kahn) trên hồ sơ dữ liệu tính bằng Spark (`governance/profiling.py`) |
+| Data contract + quality gate | `contracts/*.yaml`, `governance/gates.py` - chỉ chạy trên từng lô raw (gate1: cấu trúc - schema + hợp đồng, gate2: giá trị - Kahn) trên hồ sơ dữ liệu tính bằng Spark (`governance/profiling.py`) |
 | Theo dõi thay đổi schema và phiên bản | `governance/schema_registry.py` – phát hiện đổi tên / xóa / đổi kiểu cột theo từng viện; kỹ sư dữ liệu **duyệt** đổi tên cột hợp lệ (`approve_rename`) thay cho việc bắt bệnh viện gửi lại; phiên bản bảng Delta + phiên bản code của từng lần chạy |
 | Audit + phân quyền | `catalog_access/access.py`, `data_access.py`, `audit.py` – RBAC được thực thi khi đọc/ghi (pandas và Spark), sổ audit có chuỗi băm HMAC; dashboard đăng nhập bằng mật khẩu băm PBKDF2 (`catalog_access/auth.py`) |
-| Dữ liệu **AI-ready** (sẵn sàng cho AI, chưa tới tầng feature) | `governance/readiness.py` – **gate3** kiểm tra MỨC BỘ DỮ LIỆU cho hai mục tiêu. **Che danh tính**: mã bệnh nhân và mã người đã giả danh (`patient_hash`, `person_hash`), không cột định danh / cột lạ (gate1), k-anonymity. **Dùng tốt cho học máy**: phân phối nhất quán giữa các lô gửi (bắt sai đơn vị đo), tỷ lệ nhãn hợp lý, nhãn mâu thuẫn / thiếu, trùng bản ghi, một người nhiều lượt nằm ICU (chia train / test theo `person_hash`). Phát hiện của dữ liệu nguồn ghi một lần vào bảng standardized. Mỗi lần chạy ghi báo cáo + **datasheet** (mục đích, nhãn, nguồn, giấy phép, thời gian thu thập, hạn chế, từ điển cột, nhãn theo nhóm) vào `readiness_reports` |
+| Dữ liệu **AI-ready** (sẵn sàng cho AI, chưa tới tầng feature) | `governance/readiness.py` – **gate3** kiểm tra MỨC BỘ DỮ LIỆU cho hai mục tiêu. **Che danh tính**: mã bệnh nhân và mã người đã giả danh (`patient_hash`, `person_hash`), không cột định danh / cột lạ, k-anonymity. **Dùng tốt cho học máy**: phân phối nhất quán giữa các lô gửi (bắt sai đơn vị đo), tỷ lệ nhãn hợp lý, nhãn mâu thuẫn / thiếu, trùng bản ghi, một người nhiều lượt nằm ICU (chia train / test theo `person_hash`). Phát hiện của dữ liệu nguồn ghi một lần vào bảng standardized. Mỗi lần chạy ghi báo cáo + **datasheet** (mục đích, nhãn, nguồn, giấy phép, thời gian thu thập, hạn chế, từ điển cột, nhãn theo nhóm) vào `readiness_reports` |
 | Phát hiện vi phạm do **pipeline hoặc schema** thay đổi | `governance/violation_engine.py` – ghi vi phạm, chỉ ra bảng AI-ready bị ảnh hưởng và lô gây lỗi, vòng đời OPEN → RESOLVED / SUPERSEDED; `governance/pipeline_drift.py` – code pipeline đổi mà đầu ra lệch (cùng đầu vào) → chặn; nguồn định nghĩa cột khác hợp đồng → cảnh báo `SEMANTIC_MISMATCH` |
 
 ---
@@ -37,7 +37,8 @@ data/raw/hospital_<mã>/<thời điểm gửi>/{patient,lab,vitalPeriodic,apache
    │   1 job Spark / loại dữ liệu: hồ sơ chất lượng của MỌI lô cùng lúc (groupBy theo file)
    │   – file gom theo dòng tiêu đề (Spark đọc lẫn nhiều CSV sẽ khớp cột theo vị trí)
    │   – hồ sơ lưu theo checksum: lần sau chỉ tính file mới / bị sửa (xử lý tăng dần)
-   │   gate1 + gate2 trên hồ sơ từng lô → ACCEPTED / BLOCKED / SKIPPED, ghi provenance từng lô
+   │   gate1 (cấu trúc) + gate2 (giá trị) trên hồ sơ từng lô → ACCEPTED / BLOCKED / SKIPPED, ghi provenance
+   │   (nơi DUY NHẤT gate1 / gate2 chạy)
    │   chỉ lô đã qua cổng được chuẩn hóa; giá trị ngoài khoảng hợp lý → để trống
    │   (sinh hiệu: nhiệt độ °F → °C, MAP < 20, nhịp thở < 5, ... → trống theo hợp đồng standardized_vitals)
    │   trước khi ghi: code pipeline đổi mà đầu ra lệch (cùng đầu vào) → chặn (pipeline_drift)
@@ -45,10 +46,11 @@ data/raw/hospital_<mã>/<thời điểm gửi>/{patient,lab,vitalPeriodic,apache
    ▼
 data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake)        ← tầng STANDARDIZED
    │ build_ai_ready  (Apache Spark)
-   │   cổng provenance: bảng đầu vào phải khớp checksum một phiên bản pipeline đã ghi
+   │   kiểm tra nguồn gốc đầu vào (verify_input): bảng standardized phải khớp checksum một phiên bản pipeline đã ghi
    │   giả danh patient_id bằng HMAC-SHA256 (hàm có sẵn của Spark), đặc trưng xét nghiệm (groupBy)
-   │   gate1 (+ luật quyền riêng tư tầng AI-ready), gate2, kiểm tra lệch đầu ra khi code đổi
-   │   gate3 – AI readiness (mức bộ dữ liệu): phân phối giữa các lô, nhãn, một người nhiều lượt,
+   │   kiểm tra lệch đầu ra khi code đổi
+   │   gate3 – cổng duy nhất của tầng AI-ready: quyền riêng tư (cột định danh / cột lạ) + mức bộ dữ
+   │   liệu: phân phối giữa các lô, nhãn, một người nhiều lượt,
    │   k-anonymity ... + datasheet (readiness_reports); BREAKING -> không ghi, giữ phiên bản trước
    │   bảng 24h: cohort (tuổi ≥ 18, nằm ICU ≥ 4 giờ, có nhãn), cửa sổ 0–1440 phút, 9 đặc trưng sinh hiệu +
    │   10 đặc trưng xét nghiệm (groupBy), BMI, GCS, nhãn tử vong trong bệnh viện
@@ -66,6 +68,12 @@ dashboard/app.py (Streamlit, đăng nhập bằng mật khẩu): Tổng quan · 
              cột) · Catalog · Truy cập dữ liệu · Lineage · Provenance · Audit
 Spark chạy local[*] trên một máy, hoặc trên cụm Spark standalone (1 master + 2 worker) bằng docker-compose.
 ```
+
+**Một luồng chạy duy nhất.** Các bước của một lần chạy chỉ định nghĩa ở `pipeline/run_pipeline.py::chay_mot_lan`:
+(1) raw → standardized, (2) standardized → AI-ready, (3) tra lại bảng AI-ready bị ảnh hưởng cho vi phạm của lần chạy,
+(4) đối chiếu catalog với kho. Lịch chạy, Airflow, nút chạy trên dashboard, `run_demo.py`, `run_eval.py` và kiểm thử
+đều gọi hàm này. Mỗi cổng chỉ chạy ở một chỗ: gate1 + gate2 trên từng lô raw (bước 1), gate3 trên từng bảng AI-ready
+(bước 2).
 
 Mức độ vi phạm: **BREAKING** chặn lô, **WARNING** cho qua nhưng ghi lại, **INFO** chỉ để biết.
 **Chấp nhận rủi ro:** kỹ sư dữ liệu xem xét một cảnh báo (hoặc cả một loại cảnh báo) và chấp nhận rủi ro kèm lý do

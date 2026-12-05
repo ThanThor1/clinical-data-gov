@@ -800,7 +800,7 @@ X, y, nhom = df[DAC_TRUNG_24H], df["mortality"], df["person_hash"].fillna(df["pa
 
 | Câu chuyện | Trong project |
 |---|---|
-| Kiểm mã niêm phong sổ chung | **Cổng provenance** – `verify_input`, vi phạm `PROVENANCE_UNVERIFIED` |
+| Kiểm mã niêm phong sổ chung | **Kiểm tra nguồn gốc đầu vào** – `verify_input`, vi phạm `PROVENANCE_UNVERIFIED` |
 | Che danh tính bằng chìa khóa | **Giả danh hóa HMAC-SHA256** → cột `patient_hash`, `person_hash` – `governance/privacy.py` |
 | Chọn đúng người | **Cohort** |
 | Tóm tắt 24 giờ đầu | **Feature engineering**, cửa sổ 0–1440 phút – `pipeline/build_ai_ready.py` |

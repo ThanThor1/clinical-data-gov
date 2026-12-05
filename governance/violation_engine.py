@@ -353,7 +353,8 @@ def update_affected_ai_tables(run_ids, db_path: Optional[str] = None) -> int:
     """
     Tra lại "bảng AI-ready bị ảnh hưởng" cho các vi phạm của các lần chạy `run_ids` đang có danh sách rỗng.
     Cổng gate1 / gate2 chạy TRƯỚC khi ghi bảng, còn lineage tự động (OpenLineage) chỉ có SAU khi ghi: ở lần chạy đầu
-    (DB mới) vi phạm của tầng raw chưa tra được bảng AI nào. Gọi sau khi thu lineage xong. Trả về số vi phạm cập nhật.
+    (DB mới) vi phạm của tầng raw chưa tra được bảng AI nào. Gọi ở bước 3 của run_pipeline.chay_mot_lan, sau khi thu
+    lineage xong. Trả về số vi phạm cập nhật.
     """
     cac_lan = [r for r in dict.fromkeys(run_ids) if r]
     if not cac_lan:

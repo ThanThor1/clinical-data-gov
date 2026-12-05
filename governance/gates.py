@@ -1,12 +1,10 @@
 """
-Cổng kiểm tra dữ liệu (quality gates). Dữ liệu chỉ được lên tầng trên khi qua cổng.
+Cổng kiểm tra LÔ GỬI LÊN (quality gates). Mỗi cổng chạy ở đúng một giai đoạn và làm đúng một loại việc:
 
-    gate1 - Schema + hợp đồng:
+    gate1 - CẤU TRÚC của lô raw (chạy trên từng lô, trước khi chuẩn hóa):
         * ghi schema vào schema_registry, phát hiện đổi tên / xóa / đổi kiểu cột
         * cột bắt buộc phải có mặt, kiểu dữ liệu phải đúng hợp đồng
-        * bảng tầng ai_ready: luật quyền riêng tư (governance/privacy.py) - không cột định danh,
-          không cột ngoài hợp đồng
-    gate2 - Chất lượng theo khung Kahn:
+    gate2 - GIÁ TRỊ của lô raw theo khung Kahn (chạy ngay sau gate1, trên cùng lô):
         * Conformance  (tuân thủ) : đúng kiểu số, giá trị thuộc allowed_values, khớp pattern
         * Completeness (đầy đủ)   : không vượt max_null_pct, cột nullable: false không có ô trống
         * Plausibility (hợp lý)   : giá trị trong [min, max]
@@ -20,6 +18,10 @@ Ngưỡng 1% (tài liệu phân công mục 7): lỗi giá trị (sai định d�
 > 1% số dòng bị lỗi; ít hơn thì WARNING.
 Số dòng lỗi tối thiểu (min_bad_rows trong hợp đồng, mặc định 5): lỗi theo tỷ lệ (kể cả % ô trống)
 chỉ BREAKING khi có ít nhất chừng ấy dòng lỗi -> lô vài bệnh nhân không bị chặn oan vì 1-2 ô trống.
+
+gate3 - mức BỘ DỮ LIỆU + quyền riêng tư, chỉ chạy trước khi ghi tầng AI-ready: governance/readiness.py.
+Bảng đầu ra tầng standardized / AI-ready không chạy lại gate1 / gate2 (do code pipeline tạo ra, không phải do
+bệnh viện gửi): lỗi do code được bắt bằng bộ phát hiện lệch đầu ra (governance/pipeline_drift.py).
 
 Cổng đọc HỒ SƠ dữ liệu (governance/profiling.py) chứ không đọc thẳng dữ liệu:
     check_gate(ten_bang, df_pandas, cong)        -> tự tính hồ sơ bằng pandas
@@ -36,7 +38,6 @@ import pandas as pd
 
 from catalog_access import log_event
 from governance.contracts import MIN_DONG_LOI_MAC_DINH, contract_label, find_contract
-from governance.privacy import check_privacy
 from governance.profiling import profile_pandas
 from governance.schema_registry import register_schema, set_schema_breaking
 from governance.violation_engine import report_violation
@@ -188,13 +189,7 @@ def _gate1(ten_bang: str, ho_so: dict, hop_dong: Optional[dict],
                 f"Cột '{cot}' có kiểu {kieu_thuc}, hợp đồng yêu cầu {luat['type']}",
                 observed=kieu_thuc, expected=luat["type"]))
 
-    # 3. Tầng AI-ready: luật quyền riêng tư (cột định danh / cột ngoài hợp đồng -> chặn)
-    for loi in check_privacy(ten_bang, list(cot_du_lieu), hop_dong):
-        van_de.append(_van_de(f"privacy.{loi['error_type'].lower()}", loi["error_type"], "BREAKING",
-                              loi["column"], loi["message"], observed=loi["observed"],
-                              expected=loi["expected"]))
-
-    # 4. Đánh dấu phiên bản schema vừa ghi là gây hỏng hay không (theo kết luận của gate)
+    # 3. Đánh dấu phiên bản schema vừa ghi là gây hỏng hay không (theo kết luận của gate)
     if ghi_nhan and dang_ky["is_new_version"]:
         co_chan = any(v["severity"] == "BREAKING" for v in van_de)
         set_schema_breaking(ten_bang, dang_ky["version"], co_chan, db_path)
@@ -280,6 +275,9 @@ def check_gate_detailed(ten_bang: str, du_lieu: Union[pd.DataFrame, dict], cong:
         raise ValueError(f"Cổng '{cong}' không hợp lệ, chỉ nhận {CONG_HOP_LE}")
 
     hop_dong = find_contract(ten_bang)
+    if hop_dong is not None and hop_dong.get("tier") != "raw":
+        raise ValueError(f"{cong} chỉ kiểm tra lô raw, '{ten_bang}' thuộc tầng {hop_dong.get('tier')} "
+                         "(tầng AI-ready dùng gate3 - governance/readiness.py)")
     ho_so = _lay_ho_so(ten_bang, du_lieu, hop_dong)
     if cong == "gate1":
         van_de = _gate1(ten_bang, ho_so, hop_dong, db_path, ghi_nhan)

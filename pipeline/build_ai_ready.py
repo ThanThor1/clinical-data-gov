@@ -6,16 +6,16 @@ Tạo tầng AI-READY bằng Apache Spark, hai bảng:
     (intelligence/ml_mortality/, xem build_mortality_24h)
 Mỗi bảng đi qua các bước:
 
-  1. Cổng provenance: chỉ dùng bảng standardized do pipeline tạo ra (checksum phiên bản Delta hiện tại
-     khớp một phiên bản đã ghi trong dataset_versions). Bảng bị ghi ngoài pipeline -> chặn,
+  1. Kiểm tra nguồn gốc đầu vào (verify_input - không phải cổng chất lượng): chỉ dùng bảng standardized do pipeline
+     tạo ra (checksum phiên bản Delta hiện tại khớp một phiên bản đã ghi trong dataset_versions). Bảng bị ghi ngoài pipeline -> chặn,
      vi phạm PROVENANCE_UNVERIFIED.
   2. Giả danh patient_id -> patient_hash bằng HMAC-SHA256 (khóa bí mật, governance/privacy.py),
      tính bằng hàm có sẵn của Spark nên chạy ngay trên executor, không cần UDF Python; khóa không
      xuất hiện trong kế hoạch truy vấn / giao diện Spark UI.
   3. Đặc trưng xét nghiệm: creatinine_max, glucose_mean theo từng bệnh nhân (groupBy trên bảng lab).
-  4. gate1 (schema + hợp đồng + quyền riêng tư) rồi gate2 (chất lượng), trên hồ sơ tính bằng Spark;
-     rồi kiểm tra đầu ra có lệch khi code pipeline đổi không (governance/pipeline_drift.py);
-     rồi gate3 - AI readiness (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU - phân phối nhất quán giữa
+  4. Kiểm tra đầu ra có lệch khi code pipeline đổi không (governance/pipeline_drift.py) - gate1 / gate2 chỉ chạy
+     trên lô raw, không chạy lại ở đây; rồi gate3 - cổng DUY NHẤT của tầng này (governance/readiness.py): quyền
+     riêng tư (không cột định danh / cột ngoài hợp đồng) và kiểm tra MỨC BỘ DỮ LIỆU - phân phối nhất quán giữa
      các lô gửi (sai đơn vị đo), nhãn (tỷ lệ, mâu thuẫn, thiếu), trùng bản ghi, một người nhiều lượt, k-anonymity;
      ghi báo cáo + datasheet vào readiness_reports.
   5. Ghi bảng Delta Lake qua write_table_spark, ghi phiên bản (đầu vào = các phiên bản standardized),
@@ -38,14 +38,12 @@ from catalog_access.data_access import is_delta_table, read_table_spark, to_cata
 from governance.contracts import catalog_metadata, contract_rule, find_contract
 from governance import openlineage_ingest
 from governance.lineage import COT_XET_NGHIEM_24H
-from governance.gates import check_gate
 from governance.pipeline_drift import check_pipeline_drift
 from governance.privacy import pseudonymize_spark
 from governance.readiness import check_readiness
 from governance.profiling import profile_spark
 from governance.provenance import pipeline_run, record_dataset_version, verify_input
 from governance.sources import load_sources
-from governance.violation_engine import update_affected_ai_tables
 from pipeline.inject_errors import loi_pipeline
 from pipeline.spark_session import get_spark
 
@@ -251,17 +249,11 @@ def build_mortality_24h(benh_nhan, sinh_hieu=None, xet_nghiem=None, secret=None,
 
 def _kiem_tra_va_ghi(spark, db_path, ten_bang, bang, dau_vao, out, mo_ta_dau_vao, bang_std=None):
     """
-    gate1 + gate2 + lệch đầu ra khi code đổi + gate3 (AI readiness, trên `bang` và các bảng standardized
+    Lệch đầu ra khi code đổi + gate3 (quyền riêng tư + AI readiness, trên `bang` và các bảng standardized
     `bang_std`), rồi ghi Delta, ghi phiên bản, đăng ký catalog. Trả về hồ sơ hoặc None nếu bị chặn.
     """
     ho_so = profile_spark(bang, find_contract(ten_bang))
     print(f"Tạo {ho_so['so_dong']} dòng {ten_bang} từ {mo_ta_dau_vao}")
-    for gate in ("gate1", "gate2"):
-        dat, loi = check_gate(ten_bang, ho_so, gate, db_path)
-        if not dat:
-            print(f"{ten_bang.upper()} BỊ CHẶN ở {gate}:")
-            print("\n".join(loi))
-            return None
     dat, lech = check_pipeline_drift(ten_bang, ho_so, dau_vao, db_path)
     if not dat:
         print(f"{ten_bang.upper()} BỊ CHẶN: đầu ra lệch khi code pipeline đổi:")
@@ -288,7 +280,7 @@ def _kiem_tra_va_ghi(spark, db_path, ten_bang, bang, dau_vao, out, mo_ta_dau_vao
 
 def _doc_dau_vao(spark, db_path, std_dir, ten_bang, bat_buoc, dau_vao, bang_ai):
     """
-    Đọc một bảng standardized qua cổng provenance (checksum phải khớp một phiên bản pipeline đã ghi).
+    Đọc một bảng standardized qua bước kiểm tra nguồn gốc đầu vào (checksum phải khớp một phiên bản pipeline đã ghi).
     Trả về (DataFrame hoặc None, đạt?). Bảng không bắt buộc chưa có -> (None, True).
     """
     duong_dan = lake.join(std_dir, ten_bang)
@@ -332,7 +324,7 @@ def _tao_mortality_24h(spark, db_path, std_dir, ai_dir):
 
 def _tao_ai_ready(spark, db_path, std_dir, ai_dir):
     """Tạo ai_ready_icu_mortality. Trả về DataFrame pandas đã lưu, None nếu bị chặn / thiếu đầu vào."""
-    # Cổng provenance: đầu vào phải đúng là phiên bản pipeline đã ghi (khớp checksum)
+    # Kiểm tra nguồn gốc đầu vào: phải đúng là phiên bản pipeline đã ghi (khớp checksum)
     dau_vao = []
     doc = {}
     for ten_bang, bat_buoc in (("standardized_patients", True), ("standardized_labs", False)):
@@ -363,29 +355,14 @@ def main(db_path=None, std_dir=STD_DIR, ai_dir=AI_DIR, spark=None, ket_qua_24h=N
     """
     lake.makedirs(ai_dir)
     spark = spark or get_spark()
-    with pipeline_run(ACTOR, "tạo tầng AI-ready", db_path) as run_id:
+    with pipeline_run(ACTOR, "tạo tầng AI-ready", db_path):
         ket_qua = _tao_ai_ready(spark, db_path, std_dir, ai_dir)
         bang_24h = _tao_mortality_24h(spark, db_path, std_dir, ai_dir)
         if ket_qua_24h is not None:
             ket_qua_24h["df"] = bang_24h
-        # Lineage tới tầng AI-ready vừa có: tra lại bảng AI bị ảnh hưởng cho vi phạm của lần chạy này và của lần chạy
-        # đã tạo các bảng standardized đầu vào (vi phạm tầng raw ghi ở đó, trước khi có cạnh standardized -> ai_ready)
-        update_affected_ai_tables([run_id, *_lan_chay_tao_standardized(db_path)], db_path)
         return ket_qua
 
 
-def _lan_chay_tao_standardized(db_path=None) -> list[str]:
-    """run_id của các lần chạy đã tạo phiên bản mới nhất của mỗi bảng standardized."""
-    from catalog_access.init_db import get_db_connection
-
-    conn = get_db_connection(db_path)
-    try:
-        return [d[0] for d in conn.execute(
-            "SELECT run_id FROM dataset_versions v WHERE tier = 'standardized' AND id = "
-            "(SELECT MAX(id) FROM dataset_versions WHERE table_name = v.table_name)")]
-    finally:
-        conn.close()
-
-
 if __name__ == "__main__":
+    # Chạy riêng bước này (gỡ lỗi). Một lần chạy đầy đủ: python -m pipeline.run_pipeline
     main()

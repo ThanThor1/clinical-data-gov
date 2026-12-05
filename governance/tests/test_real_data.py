@@ -9,8 +9,10 @@ import os
 import pandas as pd
 import pytest
 
+from governance.contracts import find_contract
 from governance.gates import check_gate
 from governance.lineage import record_sample_lineage
+from governance.readiness import evaluate_privacy
 from governance.sample_data import build_ai_ready, standardize_patients, top_hospitals
 from governance.violation_engine import get_violations
 
@@ -44,12 +46,9 @@ def test_du_lieu_that_sach_deu_dat(db_path, raw):
                 dat, loi = check_gate(ten, bang[loai], cong, db_path)
                 assert dat, (ten, cong, loi)
 
-    std = standardize_patients(raw)
-    assert check_gate("standardized_patients", std, "gate1", db_path)[0]
-    assert check_gate("standardized_patients", std, "gate2", db_path)[0]
-    ai = build_ai_ready(std)
-    assert check_gate("ai_ready_icu_mortality", ai, "gate1", db_path)[0]
-    assert check_gate("ai_ready_icu_mortality", ai, "gate2", db_path)[0]
+    # gate1 / gate2 chỉ chạy trên lô raw; bảng AI-ready qua phần quyền riêng tư của gate3
+    ai = build_ai_ready(standardize_patients(raw))
+    assert evaluate_privacy("ai_ready_icu_mortality", ai.columns, find_contract("ai_ready_icu_mortality"))[0] == []
 
     # Không có lỗi BREAKING; cảnh báo duy nhất mong đợi: 1 dòng nhịp tim < 20 ở viện C
     assert get_violations(db_path, severity="BREAKING") == []

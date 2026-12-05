@@ -12,7 +12,7 @@ pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from catalog_access import get_audit_logs  # noqa: E402
-from pipeline import build_ai_ready, inject_errors, standardize  # noqa: E402
+from pipeline import inject_errors, run_pipeline  # noqa: E402
 
 APP = os.path.join(os.path.dirname(__file__), "..", "app.py")
 TRANG = ["tong_quan", "demo", "du_lieu_ai", "danh_muc", "quyen_cua_toi", "su_co", "nguon_goc", "lich_su", "audit"]
@@ -22,10 +22,9 @@ TRANG = ["tong_quan", "demo", "du_lieu_ai", "danh_muc", "quyen_cua_toi", "su_co"
 def du_lieu(mt_dung_chung, spark):
     """DB tạm dùng chung cho cả file: 1 lần chạy sạch + 1 lần chạy có lỗi đổi tên cột ở viện B."""
     mt = mt_dung_chung
-    standardize.main(mt["db"], mt["raw"], mt["std"], spark)
-    build_ai_ready.main(mt["db"], mt["std"], mt["ai"], spark)
+    run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"])
     inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"])
-    standardize.main(mt["db"], mt["raw"], mt["std"], spark)
+    run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"])
     return mt
 
 
