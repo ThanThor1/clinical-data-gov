@@ -290,7 +290,7 @@ def kich_ban_provenance(spark):
           f"{trang_thai_run(run_id)}")
 
     print("\n  Lịch sử phiên bản Delta của standardized_patients (mới nhất trước):")
-    for h in lake.delta_table(duong_dan).history()[:4]:
+    for h in list(lake.delta_table(duong_dan).history())[:4]:
         print(f"     v{h['version']:<3} {h.get('operation', ''):<8} {h.get('engineInfo', '')}")
 
     print("\n  Chạy lại pipeline để khôi phục tầng standardized và AI-ready từ dữ liệu raw:")

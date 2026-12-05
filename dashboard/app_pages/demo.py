@@ -8,8 +8,8 @@ import van_hanh
 from governance.readiness import get_readiness_reports
 
 st.title("Demo trực tiếp", icon=":material/science:")
-st.caption("Làm hỏng dữ liệu của một bệnh viện ngay trước mắt người xem, rồi để hệ thống tự phát hiện, chặn và chỉ ra "
-           "bảng AI bị ảnh hưởng. Dữ liệu gốc luôn được sao lưu, khôi phục bằng một nút bấm.")
+st.caption("Giả lập lỗi dữ liệu của một bệnh viện, chạy pipeline để xem hệ thống phát hiện, chặn và chỉ ra "
+           "bảng AI-ready bị ảnh hưởng. Dữ liệu gốc được sao lưu để khôi phục bằng một nút bấm.")
 
 if not chung.vai_tro().get("can_write"):
     st.info("Chỉ kỹ sư dữ liệu được gây lỗi giả lập và chạy pipeline.", icon=":material/lock:")
@@ -35,21 +35,21 @@ if not any(vien_cho.values()):
     st.stop()
 
 # ---------------------------------------------------------------------------
-# Bước 1: tình huống
+# Hàng trên: Bước 1 (Gây lỗi) & Bước 2 (Chạy pipeline) cạnh nhau
 # ---------------------------------------------------------------------------
-with st.container(border=True):
-    st.subheader(":primary-badge[1] Chọn tình huống và làm hỏng dữ liệu", divider=False)
-    ten = {k: v[0] for k, v in van_hanh.TINH_HUONG.items()}
-    loai = st.segmented_control("Tình huống", list(ten), format_func=ten.get, default="doi_ten", required=True,
-                                key="demo_loai", label_visibility="collapsed")
-    ten_loi, mo_ta, cong, khong_gov = van_hanh.TINH_HUONG[loai]
-    vien = vien_cho[loai]
-    trai, phai = st.columns([3, 2], gap="large")
-    with trai:
+col_loi, col_chay = st.columns([1.7, 1], gap="medium")
+
+with col_loi:
+    with st.container(border=True, height="stretch"):
+        st.subheader(":primary-badge[1] Chọn tình huống & làm hỏng dữ liệu", divider=False)
+        ten = {k: v[0] for k, v in van_hanh.TINH_HUONG.items()}
+        loai = st.segmented_control("Tình huống", list(ten), format_func=ten.get, default="doi_ten", required=True,
+                                    key="demo_loai", label_visibility="collapsed")
+        ten_loi, mo_ta, cong, khong_gov = van_hanh.TINH_HUONG[loai]
+        vien = vien_cho[loai]
         st.markdown(f"**Bệnh viện {vien}**, đợt gửi thứ 3: {mo_ta}")
-        st.markdown(f":material/shield: Cổng sẽ bắt: :blue-badge[{van_hanh.TEN_CONG[cong]}]")
-        st.markdown(f":material/visibility_off: Nếu không có governance: :gray[{khong_gov}]")
-    with phai:
+        st.markdown(f":material/shield: Cổng sẽ bắt: :blue-badge[{van_hanh.TEN_CONG[cong]}] · "
+                    f":material/visibility_off: :gray[{khong_gov}]")
         if vien in dang_loi:
             st.warning(f"Viện {vien} đang có lỗi giả lập. Khôi phục trước khi gây lỗi khác cho viện này.",
                        icon=":material/warning:")
@@ -61,30 +61,29 @@ with st.container(border=True):
                                                   "Bước tiếp theo: chạy pipeline.")
             st.rerun()
 
-    if dang_loi:
-        st.markdown("**Dữ liệu raw đang có lỗi giả lập**")
-        for v, l in dang_loi.items():
-            with st.container(horizontal=True, vertical_alignment="center"):
-                st.markdown(f":red-badge[:material/bug_report: Viện {v}] "
-                            f"{van_hanh.TINH_HUONG.get(l, ('lỗi giả lập (gây từ run_demo / dòng lệnh)',))[0]}", width="stretch")
-                if st.button("Khôi phục dữ liệu gốc", key=f"demo_go_{v}", icon=":material/restore:",
-                             disabled=dang_chay):
-                    van_hanh.go_loi(v)
-                    st.session_state["demo_thong_bao"] = (f"Đã khôi phục dữ liệu gốc của viện {v}. Chạy pipeline để "
-                                                          "lô qua cổng và sự cố tự chuyển sang Đã xử lý.")
-                    st.rerun()
-    else:
-        st.caption(":green[:material/check_circle:] Dữ liệu raw hiện đúng như bệnh viện gửi (không có lỗi giả lập).")
+        if dang_loi:
+            st.markdown("**Dữ liệu raw đang có lỗi giả lập**")
+            for v, l in dang_loi.items():
+                with st.container(horizontal=True, vertical_alignment="center"):
+                    st.markdown(f":red-badge[:material/bug_report: Viện {v}] "
+                                f"{van_hanh.TINH_HUONG.get(l, ('lỗi giả lập (gây từ run_demo / dòng lệnh)',))[0]}",
+                                width="stretch")
+                    if st.button("Khôi phục dữ liệu gốc", key=f"demo_go_{v}", icon=":material/restore:",
+                                 disabled=dang_chay):
+                        van_hanh.go_loi(v)
+                        st.session_state["demo_thong_bao"] = (f"Đã khôi phục dữ liệu gốc của viện {v}. Chạy pipeline để "
+                                                              "lô qua cổng và sự cố tự chuyển sang Đã xử lý.")
+                        st.rerun()
+        else:
+            st.caption(":green[:material/check_circle:] Dữ liệu raw hiện đúng như bệnh viện gửi (không có lỗi giả lập).")
 
-# ---------------------------------------------------------------------------
-# Bước 2: chạy pipeline
-# ---------------------------------------------------------------------------
-with st.container(border=True):
-    st.subheader(":primary-badge[2] Chạy pipeline", divider=False)
-    with st.container(horizontal=True, vertical_alignment="center"):
-        st.markdown("Raw → gate1 + gate2 → standardized → gate3 → AI-ready, trên toàn bộ 187 nguồn gửi. Mất khoảng "
-                    "1,5 phút; trong lúc chờ có thể sang trang khác, thanh bên trái báo tiến độ.", width="stretch")
-        if st.button("Chạy pipeline", type="primary", icon=":material/play_arrow:", disabled=dang_chay):
+with col_chay:
+    with st.container(border=True, height="stretch"):
+        st.subheader(":primary-badge[2] Chạy pipeline", divider=False)
+        st.markdown("Raw → **gate1 + gate2** → Standardized → **gate3** → AI-ready, trên toàn bộ 187 nguồn gửi.")
+        st.caption("Mất khoảng 1,5 phút; trong lúc chờ có thể sang trang khác, thanh bên trái báo tiến độ.")
+        if st.button("Chạy pipeline", type="primary", icon=":material/play_arrow:", width="stretch",
+                     disabled=dang_chay):
             mo_ta = ("dashboard: " + ", ".join(f"viện {v} {van_hanh.TINH_HUONG.get(l, ('lỗi',))[0].lower()}"
                                                for v, l in dang_loi.items())) if dang_loi else "dashboard: dữ liệu sạch"
             if van_hanh.chay_pipeline(mo_ta, chung.nguoi_dung()):
@@ -92,7 +91,7 @@ with st.container(border=True):
                 st.rerun()
 
 # ---------------------------------------------------------------------------
-# Bước 3: kết quả lần chạy gần nhất
+# Bước 3: kết quả lần chạy gần nhất (hiện ngay bên dưới không cần cuộn)
 # ---------------------------------------------------------------------------
 with st.container(border=True):
     st.subheader(":primary-badge[3] Xem hệ thống đã làm gì", divider=False)
@@ -143,18 +142,3 @@ with st.container(border=True):
         chung.lien_ket("su_co.py", "Xem và xử lý ở trang Sự cố")
         chung.lien_ket("du_lieu_ai.py", "Báo cáo AI-ready")
         chung.lien_ket("lich_su.py", "Lần chạy này tạo từ lô nào")
-
-# ---------------------------------------------------------------------------
-# Kịch bản trình bày
-# ---------------------------------------------------------------------------
-with st.expander("Kịch bản trình bày gợi ý (khoảng 5 phút)", icon=":material/slideshow:"):
-    st.markdown("""
-1. **Tổng quan**: hệ thống đang ổn, dữ liệu AI-ready đạt kiểm định.
-2. Ở đây chọn **Bệnh viện đổi tên cột** → **Làm hỏng dữ liệu** → **Chạy pipeline**.
-3. Khi chạy xong: lô của viện bị chặn, các viện khác vẫn đi tiếp, bảng AI bị ảnh hưởng được chỉ ra.
-4. Sang **Sự cố & vi phạm** → bấm **Duyệt đổi tên cột** (nội dung cột không đổi, viện không phải gửi lại) → quay lại
-   đây **Chạy pipeline** → sự cố chuyển **Đã xử lý**.
-5. Chọn **Sai đơn vị đo** (glucose): từng dòng vẫn hợp lệ nên gate1 / gate2 cho qua, chỉ gate3 bắt được.
-6. **Khôi phục dữ liệu gốc** → **Chạy pipeline** → mọi thứ trở lại bình thường.
-7. Kết thúc ở **Nhật ký audit**: mọi thao tác vừa rồi đều được ghi lại, sổ không sửa được.
-""")

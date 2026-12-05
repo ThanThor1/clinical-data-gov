@@ -11,9 +11,6 @@ st.caption("Đường đi của dữ liệu ở mức cột: tham số gốc c�
            "biến của bảng AI-ready, kèm phép biến đổi ở mỗi bước. Cạnh giữa các tầng do Spark tự ghi lại khi chạy "
            "(OpenLineage): sửa code biến đổi thì sơ đồ đổi theo.")
 
-chung.huong_dan("Chọn **bảng AI-ready** và **biến**", "Đọc sơ đồ từ trái (nguồn) sang phải (AI-ready)",
-                "Muốn biết một cột nguồn hỏng thì ảnh hưởng gì: mở tab thứ hai")
-
 canh = chung.doc_sql("SELECT source_table, source_column, target_table, target_column, transformation, kind, origin "
                      "FROM lineage_edges ORDER BY id")
 NGUON_GOC_CANH = {"openlineage": "Spark tự ghi (OpenLineage)", "source_registry": "Sổ đăng ký nguồn",
@@ -36,15 +33,16 @@ with tab_bien:
         st.caption("Chưa có biến AI-ready nào trong lineage.")
     else:
         bang_ai = sorted({c.split(".")[0] for c in cot_ai}, reverse=True)
-        c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
+        c1, c2, c3 = st.columns([2.2, 1.8, 1.6], vertical_alignment="bottom")
         with c1:
             bang = st.segmented_control("Bảng AI-ready", bang_ai, default=bang_ai[0], required=True, key="ng_bang")
         with c2:
             cac_cot = [c.split(".", 1)[1] for c in cot_ai if c.startswith(bang + ".")]
             cot = st.selectbox("Biến", cac_cot, index=cac_cot.index("glucose_mean") if "glucose_mean" in cac_cot else 0,
                                key="ng_cot")
-        gian_tiep = st.toggle("Kèm phụ thuộc gián tiếp (cột dùng để lọc, nối, gom nhóm)", key="ng_gian_tiep",
-                              help="Mặc định chỉ hiện cột mà giá trị của biến được tính ra từ đó.")
+        with c3:
+            gian_tiep = st.toggle("Kèm phụ thuộc gián tiếp", key="ng_gian_tiep",
+                                  help="Kèm cột dùng để lọc, nối, gom nhóm. Mặc định chỉ hiện cột mà giá trị của biến được tính ra từ đó.")
         dich = f"{bang}.{cot}"
         do_thi_xem = do_thi if gian_tiep else nx.subgraph_view(
             do_thi, filter_edge=lambda a, b: do_thi.edges[a, b].get("edge_kind", "direct") == "direct"

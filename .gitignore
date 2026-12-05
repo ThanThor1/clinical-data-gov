@@ -39,5 +39,9 @@ _delta_log/
 # Sự kiện OpenLineage (lineage tự động từ Spark) cạnh metadata.db, xem governance/openlineage_ingest.py
 .lineage/
 
+
 intelligence/ml_mortality/models/*
 !intelligence/ml_mortality/models/.gitkeep
+
+*.pdf
+

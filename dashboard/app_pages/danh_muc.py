@@ -13,9 +13,6 @@ st.title("Danh mục dữ liệu", icon=":material/menu_book:")
 st.caption("Mọi bảng qua ba tầng: Raw (bản gốc mỗi viện gửi), Standardized (đã chuẩn hóa, gộp các viện), "
            "AI-ready (đã giả danh, qua kiểm định, dùng cho AI). Chọn một dòng để xem chi tiết.")
 
-chung.huong_dan("Gõ tên bảng / mã viện hoặc chọn **tầng**", "**Bấm vào một dòng** trong bảng",
-                "Xem **từ điển cột** bên dưới: ý nghĩa, khoảng hợp lý, cột nhạy cảm")
-
 ds = list_datasets(as_df=True)
 if ds.empty:
     st.info("Chạy `python run_demo.py --reset` để nạp dữ liệu.", title="Danh mục đang trống", icon=":material/info:")
@@ -51,7 +48,7 @@ loc = (loc.assign(_t=loc["tier"].map({"ai_ready": 0, "standardized": 1, "raw": 2
        .sort_values(["_t", "name"]).reset_index(drop=True))
 
 st.caption(f"{len(loc):,} bảng")
-chon = st.dataframe(loc, hide_index=True, height=330, on_select="rerun", selection_mode="single-row", key="dm_bang",
+chon = st.dataframe(loc, hide_index=True, height=250, on_select="rerun", selection_mode="single-row", key="dm_bang",
                     alt="Danh mục bảng dữ liệu",
                     column_order=["name", "tier", "hospital", "source_system", "row_count", "contract",
                                   "sensitive_columns", "owner", "updated_at"],

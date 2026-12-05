@@ -123,11 +123,6 @@ def trang_duoc_xem() -> set:
     return tep
 
 
-def huong_dan(*buoc: str) -> None:
-    """Dòng 'cách dùng trang này': các bước đánh số, ngay dưới tiêu đề."""
-    st.markdown("  ".join(f":primary-badge[{i}] {b}" for i, b in enumerate(buoc, 1)))
-
-
 def lien_ket(tep: str, nhan: str, **kw) -> None:
     """Liên kết sang trang khác - chỉ hiện nếu tài khoản được xem trang đó."""
     if tep in trang_duoc_xem():
