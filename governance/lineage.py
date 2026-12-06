@@ -31,8 +31,9 @@ from governance.contracts import fill_contract_values
 _DO_THI_DA_DUNG: dict = {}
 
 # Nguồn gốc của cạnh, theo độ tin cậy tăng dần: cạnh đã có thì chỉ bị ghi đè bởi nguồn tin cậy bằng hoặc hơn
-# (vd. cạnh OpenLineage quan sát được không bị lời gọi record_rename_lineage của lần chạy sau hạ xuống 'rename')
-ORIGIN = ("manual", "source_registry", "rename", "openlineage")
+# (vd. cạnh OpenLineage quan sát được không bị danh sách viết tay dự phòng hạ xuống 'manual').
+# Cột bệnh viện đổi tên (đã duyệt) không có cạnh riêng: OpenLineage ghi cạnh theo tên hợp đồng (openlineage_ingest.py).
+ORIGIN = ("manual", "source_registry", "openlineage")
 KIND = ("direct", "indirect")
 
 # Bảng raw của một viện: raw_<loại>_hospital_<mã>
@@ -55,7 +56,7 @@ def record_lineage(nguon: str, dich: str, anh_xa_cot: dict[str, str],
     Mỗi cặp cột thành 1 dòng trong lineage_edges; cặp đã có thì không ghi lại (không trùng),
     chỉ cập nhật mô tả biến đổi / loại cạnh / nguồn gốc nếu khác - trừ khi cạnh đã có đến từ nguồn tin cậy hơn (ORIGIN).
     kind  : 'direct' | 'indirect' (lọc, nối, gom nhóm) - tham số tùy chọn, lời gọi cũ không đổi.
-    origin: 'openlineage' | 'source_registry' | 'rename' | 'manual' (mặc định).
+    origin: 'openlineage' | 'source_registry' | 'manual' (mặc định).
     transformation có số thì viết mẫu {hd:<bảng>:<đường.dẫn>}: điền từ hợp đồng lúc ghi (không gõ số tay).
     """
     if kind not in KIND or origin not in ORIGIN:
@@ -212,25 +213,6 @@ COT_XET_NGHIEM_24H = ("creatinine_max", "bun_mean", "lactate_mean", "lactate_max
                       "platelets_mean", "bilirubin_mean", "glucose_mean", "glucose_max")
 
 
-def record_rename_lineage(table: str, cot_moi: str, cot_chuan: str, ghi_chu: str,
-                          db_path: Optional[str] = None) -> None:
-    """
-    Đổi tên cột đã duyệt (cột `cot_moi` bệnh viện gửi = cột `cot_chuan` của hợp đồng): chép mọi cạnh đi ra từ
-    `table.cot_chuan` thành cạnh đi ra từ `table.cot_moi` (origin='rename'), để tra tác động / truy nguồn theo tên
-    cột mới. Bảng của viện chưa có cạnh nào (lần chạy đầu) -> chép từ cạnh của một viện cùng loại bảng.
-    """
-    canh_ra = [c for c in get_lineage_edges(db_path) if c["source_table"] == table]
-    nguon = table
-    if not canh_ra:
-        nguon = _bang_mau(build_graph(db_path), table) or table
-        canh_ra = [c for c in get_lineage_edges(db_path) if c["source_table"] == nguon]
-    for canh in canh_ra:
-        if canh["source_column"] == cot_chuan:
-            record_lineage(table, canh["target_table"], {cot_moi: canh["target_column"]},
-                           f"{ghi_chu} ({cot_moi} = {cot_chuan}); {canh['transformation']}", db_path,
-                           kind=canh["kind"], origin="rename")
-
-
 # ---------------------------------------------------------------------------
 # 2. Dựng đồ thị
 # ---------------------------------------------------------------------------
@@ -303,12 +285,28 @@ def _bang_mau(do_thi: nx.DiGraph, table: str) -> Optional[str]:
                 and _MAU_BANG_RAW.match(n) and do_thi.out_degree(n) > 0), default=None)
 
 
-def _node_bat_dau(do_thi: nx.DiGraph, table: str, column: Optional[str]) -> tuple[Optional[str], str]:
+def _ten_chuan(table: str, column: Optional[str], db_path: Optional[str]) -> Optional[str]:
+    """Cột bệnh viện gửi dưới tên mới đã được duyệt (schema_approvals) -> tên theo hợp đồng; cạnh ghi theo tên đó."""
+    if not column:
+        return column
+    conn = get_db_connection(db_path)
+    try:
+        dong = conn.execute("SELECT target_column FROM schema_approvals WHERE table_name = ? AND source_column = ?",
+                            (table, column)).fetchone()
+    finally:
+        conn.close()
+    return dong["target_column"] if dong else column
+
+
+def _node_bat_dau(do_thi: nx.DiGraph, table: str, column: Optional[str],
+                  db_path: Optional[str] = None) -> tuple[Optional[str], str]:
     """
     Chọn node để bắt đầu tìm, trả về (node, bảng thật sự dùng để tra):
     node cột nếu cột có trong lineage, không thì node bảng (cột chưa có lineage -> tra theo bảng cho chắc: chưa biết
     thì coi như có ảnh hưởng). Bảng raw chưa có cạnh đi ra -> tra theo bảng mẫu cùng loại (_bang_mau).
+    Tên cột mới đã duyệt đổi tên -> tra theo tên hợp đồng.
     """
+    column = _ten_chuan(table, column, db_path)
     bang = table
     if not (table in do_thi and do_thi.out_degree(table) > 0):
         bang = _bang_mau(do_thi, table) or table
@@ -323,7 +321,7 @@ def get_downstream_tables(table: str, column: Optional[str] = None,
                           db_path: Optional[str] = None) -> list[str]:
     """Mọi bảng nằm phía sau `table` (hoặc phía sau cột `table.column`) trong lineage."""
     do_thi = build_graph(db_path)
-    bat_dau, bang = _node_bat_dau(do_thi, table, column)
+    bat_dau, bang = _node_bat_dau(do_thi, table, column, db_path)
     if bat_dau is None:
         return []
     ket_qua = {do_thi.nodes[n]["table"] for n in nx.descendants(do_thi, bat_dau)}
@@ -366,7 +364,7 @@ def get_impact_paths(table: str, column: Optional[str] = None,
     (bảng chưa có cạnh, tra theo bảng mẫu cùng loại: đường đi vẫn ghi tên bảng thật).
     """
     do_thi = build_graph(db_path)
-    bat_dau, bang = _node_bat_dau(do_thi, table, column)
+    bat_dau, bang = _node_bat_dau(do_thi, table, column, db_path)
     if bat_dau is None:
         return []
     loai = do_thi.nodes[bat_dau]["kind"]

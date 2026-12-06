@@ -47,14 +47,16 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
 import lake  # noqa: E402
-from catalog_access import AccessDenied, read_table, verify_audit_chain  # noqa: E402
-from catalog_access.init_db import DEFAULT_DB_PATH, backup_database, get_db_connection, init_database  # noqa: E402
-from governance import provenance  # noqa: E402
-from governance.lineage import get_impact_paths  # noqa: E402
-from governance.readiness import KET_QUA, get_readiness_reports  # noqa: E402
-from governance.schema_registry import approve_rename  # noqa: E402
-from governance.sources import load_sources, native_table, source_of_hospital  # noqa: E402
-from governance.violation_engine import get_violations  # noqa: E402
+# Như pipeline, kịch bản demo chỉ nói chuyện với nền tảng quản trị qua governance-api (governance_client):
+# GOVERNANCE_API_URL đặt -> gọi API qua mạng; không đặt -> API chạy trong tiến trình trên metadata DB cục bộ.
+from governance_client import ket_noi, provenance  # noqa: E402
+from governance_client.cong import approve_rename, get_readiness_reports  # noqa: E402
+from governance_client.hop_dong import load_sources, native_table, source_of_hospital  # noqa: E402
+from governance_client.kho import read_table  # noqa: E402
+from governance_client.lineage import get_impact_paths  # noqa: E402
+from governance_client.loi import AccessDenied  # noqa: E402
+from governance_client.quyen import get_audit_logs, verify_audit_chain  # noqa: E402
+from governance_client.vi_pham import get_violations  # noqa: E402
 from pipeline import (build_ai_ready, ingest_raw, inject_errors, run_pipeline, source_adapters, split_hospitals,  # noqa: E402
                       standardize)
 from pipeline.spark_session import get_spark  # noqa: E402
@@ -67,25 +69,18 @@ def tieu_de(chu):
     print("\n" + "=" * 78 + f"\n{chu}\n" + "=" * 78, flush=True)
 
 
-def id_lon_nhat(bang):
-    """id lớn nhất hiện có trong bảng (violations / audit_log) để chỉ xét các dòng mới."""
-    conn = get_db_connection()
-    gia_tri = conn.execute(f"SELECT COALESCE(MAX(id), 0) FROM {bang}").fetchone()[0]
-    conn.close()
-    return gia_tri
+KET_QUA = {"PASS": "ĐẠT", "WARNING": "CẢNH BÁO", "BREAKING": "CHẶN", "SKIPPED": "BỎ QUA", "INFO": "THÔNG TIN"}
+
+
+def id_audit_moi_nhat():
+    """id lớn nhất hiện có trong sổ audit (để chỉ xét các dòng mới)."""
+    dong = get_audit_logs(limit=1)
+    return dong[0]["id"] if dong else 0
 
 
 def audit_moi(tu_id, ket_qua=None):
-    """Các dòng audit_log sinh ra sau id `tu_id` (lọc theo kết quả nếu có)."""
-    conn = get_db_connection()
-    cau_lenh = "SELECT id, ai, lam_gi, bang_nao, ket_qua FROM audit_log WHERE id > ?"
-    tham_so = [tu_id]
-    if ket_qua:
-        cau_lenh += " AND ket_qua = ?"
-        tham_so.append(ket_qua)
-    dong = conn.execute(cau_lenh, tham_so).fetchall()
-    conn.close()
-    return [dict(d) for d in dong]
+    """Các dòng audit sinh ra sau id `tu_id` (lọc theo kết quả nếu có), đọc qua governance-api."""
+    return [d for d in get_audit_logs(limit=5000, ket_qua=ket_qua) if d["id"] > tu_id]
 
 
 def trang_thai_run(run_id):
@@ -103,7 +98,11 @@ def in_tom_tat(kq_std, ai_df, run_id, vi_pham_breaking):
     print(f"  Lần chạy              : {run_id} -> {trang_thai_run(run_id)}")
     print(f"  Số đợt đi qua đủ cổng : {kq_std['so_dot_dat']}/{kq_std['so_dot']}")
     print(f"  Lô theo kết quả cổng  : {kq_std['trang_thai_lo']}")
-    print(f"  Làm sạch (ngoài khoảng hợp lý -> trống): {kq_std['lam_sach']}")
+    dung_lai = kq_std.get("dung_lai")
+    if dung_lai is not None:
+        print("  Viện dựng lại (std)   : " + (dung_lai if isinstance(dung_lai, str)
+                                            else ", ".join(dung_lai) or "không viện nào đổi - giữ nguyên"))
+    print(f"  Làm sạch (ngoài khoảng hợp lý -> trống, phần dựng lại): {kq_std['lam_sach']}")
     print(f"  {AI}: {len(ai_df) if ai_df is not None else 'KHÔNG tạo được'} dòng")
     print(f"  Vi phạm BREAKING      : {len(vi_pham_breaking)}")
 
@@ -218,7 +217,7 @@ def eicu_vien_dau():
 
 def kich_ban_phan_quyen(vien):
     """Kịch bản 4. Trả về True nếu mọi kỳ vọng đều đúng."""
-    audit_dau = id_lon_nhat("audit_log")
+    audit_dau = id_audit_moi_nhat()
     bang_raw = f"raw_patient_hospital_{vien}"
     cac_lan_thu = [
         ("researcher_bob", bang_raw, False),
@@ -305,8 +304,17 @@ def kich_ban_provenance(spark):
 def kich_ban_audit():
     """Kịch bản 6. Trả về True nếu mọi kỳ vọng đều đúng."""
     that = verify_audit_chain()
-    print(f"  metadata.db: {'✅' if that['ok'] else '❌'} {that['ly_do']} ({that['so_dong']} dòng, "
+    print(f"  metadata DB: {'✅' if that['ok'] else '❌'} {that['ly_do']} ({that['so_dong']} dòng, "
           f"băm cuối {str(that['hash_cuoi'])[:16]}…)")
+    if ket_noi.la_tu_xa():
+        # Sửa một dòng cần chạm thẳng vào DB của nền tảng - ngoài tầm của client: chỉ kiểm tra chuỗi băm
+        print("  (governance-api ở xa: bỏ qua phần sửa thử một dòng trên bản sao DB)")
+        return that["ok"]
+    from catalog_access.init_db import backup_database, is_postgres
+
+    if is_postgres():
+        print("  (metadata DB là PostgreSQL: bỏ qua phần sửa thử trên bản sao SQLite)")
+        return that["ok"]
 
     with tempfile.TemporaryDirectory() as thu_muc:
         ban_sao = backup_database(os.path.join(thu_muc, "ban_sao.db"))
@@ -315,7 +323,9 @@ def kich_ban_audit():
         conn.execute("UPDATE audit_log SET ket_qua = 'ALLOWED' WHERE id = ?", (dong[0],))
         conn.commit()
         conn.close()
-        bi_sua = verify_audit_chain(ban_sao)
+        from catalog_access.audit import verify_audit_chain as kiem_tra_tai_cho
+
+        bi_sua = kiem_tra_tai_cho(ban_sao)
     print(f"  Bản sao bị sửa dòng #{dong[0]} (DENIED -> ALLOWED): "
           f"{'⛔ phát hiện - ' + bi_sua['ly_do'] if not bi_sua['ok'] else '❌ KHÔNG phát hiện'}")
     return that["ok"] and not bi_sua["ok"] and bi_sua["dong_loi"] == dong[0]
@@ -377,14 +387,20 @@ def main(argv=None):
     ket_qua = []
 
     # -----------------------------------------------------------------------
-    tieu_de("BƯỚC 0: Khởi tạo metadata.db (không nạp dữ liệu giả)")
-    if args.reset and os.path.exists(DEFAULT_DB_PATH):
-        for duoi in ("", "-wal", "-shm"):
-            if os.path.exists(DEFAULT_DB_PATH + duoi):
-                os.remove(DEFAULT_DB_PATH + duoi)
-        print(f"Đã xóa DB cũ: {DEFAULT_DB_PATH}")
-    init_database(seed_sample_data=False)
-    print(f"DB: {DEFAULT_DB_PATH}")
+    tieu_de("BƯỚC 0: Kết nối nền tảng quản trị (governance-api + metadata DB)")
+    if ket_noi.la_tu_xa():
+        if args.reset:
+            print("CẢNH BÁO: --reset chỉ áp dụng cho DB cục bộ; governance-api ở xa giữ nguyên metadata DB.")
+    else:
+        from catalog_access.init_db import DEFAULT_DB_PATH, init_database, is_postgres
+
+        if args.reset and not is_postgres() and os.path.exists(DEFAULT_DB_PATH):
+            for duoi in ("", "-wal", "-shm"):
+                if os.path.exists(DEFAULT_DB_PATH + duoi):
+                    os.remove(DEFAULT_DB_PATH + duoi)
+            print(f"Đã xóa DB cũ: {DEFAULT_DB_PATH}")
+        init_database(seed_sample_data=False)
+    print(f"governance-api: {ket_noi.api_url() or 'trong tiến trình'} | metadata DB: {ket_noi.suc_khoe().get('db')}")
     lake.ensure_bucket()
     print(f"Kho dữ liệu: {lake.lake_root()}" + (f" (MinIO {lake.s3_endpoint()})" if lake.lake_uri() else " (đĩa local)"))
 
@@ -429,7 +445,7 @@ def main(argv=None):
     vien = inject_errors.xep_hang_vien()[inject_errors.MAPPING_HANG["doi_ten"] - 1]
     tieu_de(f"KỊCH BẢN 2: Bệnh viện {vien} đổi tên cột admissionweight -> weight (inject_errors --loi doi_ten)")
     inject_errors.gay_loi("doi_ten", vien=vien)
-    audit_dau = id_lon_nhat("audit_log")
+    audit_dau = id_audit_moi_nhat()
     kq_std, ai_df, run_id = chay_pipeline(spark, f"kịch bản 2: viện {vien} đổi tên cột")
     breaking = get_violations(severity="BREAKING", run_id=run_id)
     doi_ten = [v for v in breaking if v["error_type"] == "SCHEMA_COLUMN_RENAMED"]

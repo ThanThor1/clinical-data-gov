@@ -28,10 +28,9 @@ import hmac
 import json
 import os
 import sys
-import sqlite3
+
 from contextlib import contextmanager
 from typing import Any, Dict, List, Optional
-import pandas as pd
 
 # Thêm thư mục gốc dự án vào sys.path nếu cần
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +38,7 @@ parent_dir = os.path.dirname(current_dir)
 if parent_dir not in sys.path:
     sys.path.insert(0, parent_dir)
 
+from catalog_access import db as _db
 from catalog_access.init_db import get_db_connection, now_str
 from catalog_access.keys import get_key
 
@@ -102,7 +102,7 @@ def _chuan_hoa_ket_qua(ket_qua: Any) -> str:
     return 'DENIED'
 
 
-def _chen_dong_audit(conn: sqlite3.Connection, thoi_gian: str, ai: str, lam_gi: str, bang_nao: str,
+def _chen_dong_audit(conn, thoi_gian: str, ai: str, lam_gi: str, bang_nao: str,
                      ket_qua: str, run_id: str = "", ma: Optional[int] = None) -> int:
     """
     Chèn một dòng vào cuối chuỗi băm. Hàm không tự commit: người gọi phải giữ khóa ghi
@@ -113,16 +113,13 @@ def _chen_dong_audit(conn: sqlite3.Connection, thoi_gian: str, ai: str, lam_gi: 
     if ma is None:
         # Lấy id lớn nhất từng cấp (sqlite_sequence), không lấy id dòng cuối: nếu dòng cuối từng bị xóa
         # thì id mới để lại khoảng trống, verify_audit_chain vẫn thấy dấu vết thay vì bị lấp mất.
-        try:
-            so_thu_tu = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'audit_log'").fetchone()
-        except sqlite3.OperationalError:
-            so_thu_tu = None
-        ma = max(so_thu_tu["seq"] if so_thu_tu else 0, cuoi["id"] if cuoi else 0) + 1
+        ma = max(_db.id_lon_nhat_tung_cap(conn, "audit_log"), cuoi["id"] if cuoi else 0) + 1
     row_hash = compute_row_hash(prev_hash, ma, thoi_gian, ai, lam_gi, bang_nao, ket_qua, run_id)
     conn.execute("""
     INSERT INTO audit_log (id, thoi_gian, ai, lam_gi, bang_nao, ket_qua, run_id, prev_hash, row_hash)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
     """, (ma, thoi_gian, ai, lam_gi, bang_nao or "", ket_qua, run_id or "", prev_hash, row_hash))
+    _db.dat_id_da_cap(conn, "audit_log", ma)
     return ma
 
 
@@ -178,7 +175,7 @@ def log_event(
 
     conn = get_db_connection(db_path)
     try:
-        conn.execute("BEGIN IMMEDIATE")
+        _db.khoa_ghi(conn, "audit_log")
         log_id = _chen_dong_audit(
             conn,
             str(v_thoi_gian or now_str()),
@@ -210,10 +207,7 @@ def verify_audit_chain(db_path: Optional[str] = None) -> Dict[str, Any]:
         "SELECT id, thoi_gian, ai, lam_gi, bang_nao, ket_qua, run_id, prev_hash, row_hash "
         "FROM audit_log ORDER BY id"
     ).fetchall()
-    try:
-        so_thu_tu = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'audit_log'").fetchone()
-    except sqlite3.OperationalError:
-        so_thu_tu = None    # bảng sqlite_sequence chỉ có sau lần chèn đầu tiên
+    id_da_cap = _db.id_lon_nhat_tung_cap(conn, "audit_log")
     conn.close()
 
     def _loi(ma, ly_do):
@@ -234,9 +228,9 @@ def verify_audit_chain(db_path: Optional[str] = None) -> Dict[str, Any]:
         truoc = d["row_hash"]
 
     id_cuoi = dong[-1]["id"] if dong else 0
-    if so_thu_tu and so_thu_tu["seq"] > id_cuoi:
-        return _loi(id_cuoi + 1, f"Mất {so_thu_tu['seq'] - id_cuoi} dòng cuối sổ "
-                                 f"(id {id_cuoi + 1}..{so_thu_tu['seq']} đã từng được ghi)")
+    if id_da_cap > id_cuoi:
+        return _loi(id_cuoi + 1, f"Mất {id_da_cap - id_cuoi} dòng cuối sổ "
+                                 f"(id {id_cuoi + 1}..{id_da_cap} đã từng được ghi)")
     return {"ok": True, "so_dong": len(dong), "hash_cuoi": truoc, "dong_loi": None,
             "ly_do": "Chuỗi băm toàn vẹn"}
 
@@ -292,7 +286,7 @@ def get_audit_logs(
     params.append(limit)
 
     if as_df:
-        df = pd.read_sql_query(query, conn, params=params)
+        df = _db.doc_df(conn, query, params)
         conn.close()
         return df
 

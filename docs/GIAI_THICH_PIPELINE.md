@@ -51,7 +51,7 @@ Dữ liệu này có thể có các lỗi sau:
 
 **Kết quả:** bảng **`ai_ready_mortality_24h`** – mỗi lượt nằm ICU một dòng, 23 đặc trưng của 24 giờ đầu nằm ICU và
 nhãn tử vong trong bệnh viện, mã bệnh nhân và mã người đã thay bằng mã băm. Kèm theo mỗi bảng AI-ready là một
-**datasheet** (mục đích, định nghĩa nhãn, nguồn, giấy phép, hạn chế) và `metadata.db` ghi catalog, lỗi đã phát
+**datasheet** (mục đích, định nghĩa nhãn, nguồn, giấy phép, hạn chế) và metadata DB của nền tảng ghi catalog, lỗi đã phát
 hiện, nguồn gốc và log truy cập.
 
 **Pipeline đảm bảo:**
@@ -65,7 +65,7 @@ hiện, nguồn gốc và log truy cập.
 | Bảng AI-ready **dùng được cho học máy**: không lô nào sai đơn vị, nhãn không bị đảo, không trùng bản ghi, biết người nào nằm nhiều lượt | gate3 kiểm tra cả bộ dữ liệu (`governance/readiness.py`) |
 | Mỗi phiên bản bảng AI-ready **truy ngược được** về từng file nguồn (viện, đợt, checksum) | Provenance ghi từng lô và từng phiên bản bảng |
 | Bảng bị sửa ngoài pipeline thì **không được dùng** để tạo AI-ready | Kiểm checksum đầu vào với các phiên bản pipeline đã ghi |
-| Code pipeline đổi mà cùng đầu vào cho đầu ra lệch → **bị chặn** | So hồ sơ đầu ra với phiên bản trước (pipeline drift) |
+| Code pipeline đổi mà cùng đầu vào cho đầu ra lệch → **bị chặn** (có hồ sơ mới cùng lúc thì so trên các viện không đổi) | So hồ sơ đầu ra với phiên bản trước (pipeline drift) |
 | Mọi lần đọc / ghi **đều được kiểm quyền và ghi log**; sửa, xóa hay chèn dòng log **bị phát hiện** | RBAC thực thi trong `read_table`; log có chuỗi băm HMAC |
 
 **Không đảm bảo** (giới hạn đã biết):
@@ -165,7 +165,10 @@ khớp cohort của bài báo gốc (2.326 bệnh nhân).
 **`ai_ready_icu_mortality`** – bảng mẫu nhỏ hơn: 6.520 dòng, 9 cột (`patient_hash`, `person_hash`, `age`, `gender`,
 `weight_kg`, `heartrate_mean`, `creatinine_max`, `glucose_mean`, nhãn `icu_mortality`).
 
-#### Đầu ra phụ (metadata, trong `metadata.db`)
+#### Đầu ra phụ (metadata, trong metadata DB của nền tảng quản trị)
+
+Metadata nằm ở PostgreSQL (`metadata-db`, docker-compose) hoặc SQLite `metadata.db` khi chạy một máy, và **chỉ
+governance-api đọc / ghi**. Pipeline báo số liệu lên API; dashboard đọc qua API.
 
 | Bảng | Chứa gì |
 |---|---|
@@ -178,6 +181,8 @@ khớp cohort của bài báo gốc (2.326 bệnh nhân).
 | `audit_log` | Mọi lần đọc / ghi / bị từ chối, có chuỗi băm chống sửa |
 | `readiness_reports` | Kết quả gate3 và datasheet của mỗi lần tạo bảng AI-ready |
 | `violation_acknowledgements` | Cảnh báo kỹ sư đã xem xét và chấp nhận rủi ro (lần chạy sau gặp lại thì tự đóng) |
+| `config_documents` | Hợp đồng, sổ nguồn, phân quyền – mỗi lần sửa một phiên bản (ai sửa, khi nào) |
+| `openlineage_events` | Sự kiện OpenLineage Spark đã gửi lên, đánh dấu dùng cho bảng nào, lần chạy nào |
 
 ### 0.4. Ba tầng dữ liệu
 
@@ -208,7 +213,7 @@ AI-READY       bảng đầu vào cho mô hình
         ▼
 Mô hình XGBoost
 
-Mọi bước đều ghi vào metadata.db: catalog, lineage, provenance, vi phạm, audit log.
+Mọi bước đều báo lên governance-api, nền tảng ghi vào metadata DB: catalog, lineage, provenance, vi phạm, audit log.
 ```
 
 ### 0.5. Công nghệ dùng
@@ -218,10 +223,12 @@ Mọi bước đều ghi vào metadata.db: catalog, lineage, provenance, vi ph�
 | **Apache Spark** | Xử lý dữ liệu ở hai bước raw → standardized và standardized → AI-ready (đọc CSV, tính hồ sơ chất lượng, chuẩn hóa, tính đặc trưng). Chạy một máy (`local[*]`) hoặc cụm 1 master + 2 worker |
 | **MinIO** | Kho lưu trữ đối tượng tương thích S3, chứa cả 3 tầng trong bucket `lakehouse` |
 | **Delta Lake** | Định dạng bảng của tầng standardized và AI-ready. Ghi có giao dịch (lỗi giữa chừng không để lại bảng hỏng) và lưu các phiên bản cũ |
-| **SQLite** (`metadata.db`) | Lưu metadata: catalog, lịch sử schema, lineage, provenance, vi phạm, audit log |
-| **YAML** | Hợp đồng dữ liệu (`contracts/`), sổ đăng ký nguồn (`sources/`), chính sách phân quyền (`policies.yaml`) |
-| **Streamlit** | Dashboard quản trị có đăng nhập |
-| **Docker Compose** | Chạy MinIO, cụm Spark, pipeline và dashboard |
+| **FastAPI** (`governance-api`) | Cửa duy nhất vào nền tảng quản trị: cổng kiểm tra, lineage, provenance, vi phạm, phân quyền, audit, cấu hình |
+| **PostgreSQL** (`metadata-db`) | Lưu metadata: catalog, lịch sử schema, lineage, provenance, vi phạm, audit log, cấu hình có phiên bản (SQLite khi chạy một máy) |
+| **OpenLineage** | Spark tự sinh lineage mức cột, gửi http tới governance-api |
+| **YAML** | Bản nạp lần đầu của hợp đồng (`contracts/`), sổ nguồn (`sources/`), phân quyền (`policies.yaml`) |
+| **Streamlit** | Dashboard quản trị có đăng nhập (client của governance-api) |
+| **Docker Compose** | Chạy MinIO, PostgreSQL, governance-api, cụm Spark, pipeline và dashboard |
 
 ### 0.6. Sơ đồ kỹ thuật
 
@@ -246,8 +253,14 @@ Sơ đồ dưới đây là cùng luồng ở mục 0.4, nhưng ghi bằng tên 
       ▼
  Nhóm AI đọc qua lớp phân quyền → huấn luyện XGBoost + SHAP
 ═════════════════════════════════════════════════════════════════════════════════════
- CHẠY XUYÊN SUỐT: catalog, lineage, provenance, schema registry, vi phạm, phân quyền, audit
-                  → tất cả ghi vào metadata.db (SQLite)
+ NỀN TẢNG QUẢN TRỊ (tách riêng, chỉ nói chuyện qua HTTP):
+   governance-api (FastAPI) ── metadata-db (PostgreSQL)      dashboard = client của API
+   catalog, hợp đồng / nguồn / phân quyền có phiên bản, schema registry, cổng kiểm tra,
+   lineage, provenance, vi phạm, audit
+   Ba điểm nối với pipeline:
+     cổng kiểm tra  : Spark tính hồ sơ / số liệu tổng hợp → API quyết định qua / chặn (không gửi dữ liệu bệnh nhân)
+     lineage        : listener OpenLineage của Spark → POST /api/v1/lineage
+     đọc dữ liệu    : read_table hỏi API được phép không, cột nào ẩn → API ghi audit
 ```
 
 ---
@@ -366,7 +379,7 @@ Mỗi lần chạy, pipeline **đăng ký lại** (upsert): lần đầu thì th
 
 | Đối chiếu | Trong project |
 |---|---|
-| Bảng catalog | Bảng `datasets` trong `metadata.db` |
+| Bảng catalog | Bảng `datasets` trong metadata DB (qua governance-api) |
 | Hàm đăng ký | `register_dataset` – `catalog_access/catalog.py` |
 | Đăng ký bảng raw | `register_raw_tables` – `pipeline/ingest_raw.py` |
 | Lấy thông tin từ hợp đồng | `catalog_metadata` – `governance/contracts.py` |
@@ -571,7 +584,10 @@ Trước khi cất, văn phòng kiểm thêm:
 
 - **Sổ chung vừa lập** có đúng hợp đồng của tầng standardized không? (Bắt lỗi do chính việc chép sai.)
 - **Cách chép có vừa bị sửa không?** Nếu cùng hồ sơ đầu vào mà kết quả lại khác lần trước (ví dụ cân nặng trung
-  bình tăng gấp đôi vì code lỡ đổi sang pound) → **không cất**.
+  bình tăng gấp đôi vì code lỡ đổi sang pound) → **không cất**. Nếu đúng lúc đó có hồ sơ mới của vài viện, văn phòng
+  chỉ so ngăn của **các viện không gửi gì mới** (ngăn cũ lấy lại từ phiên bản trước): ngăn của họ mà khác thì chắc
+  chắn do cách chép → vẫn **không cất**. Chỉ khi mọi viện đều có hồ sơ mới thì mới không phân biệt được, đành ghi
+  cảnh báo.
 
 Qua hết thì:
 
@@ -833,11 +849,12 @@ Mỗi lần chạy, pipeline đi **lại đủ quy trình**, nhưng tận dụng
 | Bước | Lần đầu | Các đợt sau |
 |---|---|---|
 | Catalog | Tạo mới | **Cập nhật** số dòng; viện mới thì tạo |
-| Kiểm kê | Quét toàn bộ raw | Vẫn quét toàn bộ (để phát hiện file cũ bị sửa) |
+| Kiểm kê | Quét toàn bộ raw | Vẫn quét toàn bộ (để phát hiện file cũ bị sửa); file **đã nhận** mà nay khác mã niêm phong → cảnh báo `RAW_BATCH_MODIFIED` rồi khám lại như hồ sơ mới |
 | Khám (Spark) | Mọi file | **Chỉ file mới hoặc bị sửa** (mã niêm phong khác) |
 | So với lần gửi trước | Chưa có gì để so – ghi phiên bản 1 | **Phát hiện đổi tên / xóa / đổi kiểu** |
 | Đổi tên đã duyệt | Không có | **Tự áp khi đọc** |
-| Sổ chung, bản soạn | Phiên bản 0 | **Lập lại toàn bộ** thành phiên bản mới; phiên bản cũ vẫn xem được |
+| Sổ chung | Phiên bản 0, chia ngăn theo viện | **Chỉ chép lại ngăn của viện có thay đổi** (hồ sơ mới, bị sửa, bị trả lại, đổi tên vừa duyệt); các ngăn khác giữ nguyên. Đổi cách tính hoặc đổi hợp đồng → chép lại toàn bộ. Không viện nào đổi → giữ nguyên |
+| Bản soạn (AI-ready) | Phiên bản 0 | **Lập lại toàn bộ** từ sổ chung (cần cả bộ để kiểm gate3); phiên bản cũ vẫn xem được |
 | Phát hiện cách tính bị lỗi | Không có gì để so | So nếu code thay đổi |
 | Vi phạm cũ | Không có | **Tự RESOLVED** (đã qua cổng) hoặc **SUPERSEDED** (vẫn lỗi) |
 | Cảnh báo đã chấp nhận rủi ro | Không có | Gặp lại đúng vấn đề đó → **tự đóng** (ACKNOWLEDGED), không làm phiền nữa |
@@ -846,8 +863,10 @@ Lưu ý:
 
 - **Schema của hồ sơ bị trả lại không trở thành chuẩn.** Viện B bị trả lại ở đợt 2 vì đổi tên; đến đợt 3 hệ
   thống vẫn so với mẫu của đợt 1, nên lỗi không được "hợp thức hóa" chỉ vì lặp lại.
-- Chỉ phần **khám** là tăng dần. Phần **chép sổ chung** vẫn đọc lại mọi hồ sơ đã nhận và ghi đè cả bảng. Với
-  khoảng 2 triệu dòng thì vẫn nhanh; hướng cải tiến là chỉ chép hồ sơ mới rồi `MERGE` vào bảng Delta.
+- **Khám** tăng dần theo từng file, **chép sổ chung** tăng dần theo từng viện: bảng standardized chia phân vùng theo
+  `source_hospital`, kết quả của một viện chỉ phụ thuộc hồ sơ của chính viện đó, nên chỉ ngăn của viện có thay đổi
+  được đọc lại từ raw và ghi đè (Delta `replaceWhere`). Kết quả giống hệt chép lại toàn bộ (có kiểm thử so sánh).
+- **Bản soạn** vẫn lập lại toàn bộ, nhưng đọc từ sổ chung (Parquet) chứ không đọc lại CSV, nên rẻ.
 
 ---
 

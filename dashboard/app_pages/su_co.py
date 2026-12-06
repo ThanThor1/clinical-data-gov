@@ -6,9 +6,9 @@ import pandas as pd
 import streamlit as st
 
 import chung
-from catalog_access.access import AccessDenied
-from governance.schema_registry import approve_rename, get_schema_approvals
-from governance.violation_engine import acknowledge_violations, get_acknowledgements, revoke_acknowledgement
+from governance_client.cong import approve_rename, get_schema_approvals
+from governance_client.loi import AccessDenied
+from governance_client.vi_pham import acknowledge_violations, get_acknowledgements, revoke_acknowledgement
 
 # Mô tả vi phạm đổi tên cột (gates.py + schema_registry.py): "Cột 'admissionweight' bị đổi tên thành 'weight'"
 MAU_DOI_TEN = re.compile(r"Cột '([^']+)' bị đổi tên thành '([^']+)'")

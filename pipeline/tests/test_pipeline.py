@@ -302,6 +302,25 @@ def test_loi_pipeline_qua_hop_dong_nhung_bi_chan(mt, spark, loi, bang, cot):
     pd.testing.assert_frame_equal(_ai_tren_dia(mt), sach)          # tầng AI-ready không bị nhiễm bẩn
 
 
+def test_loi_pipeline_cung_luc_co_lo_moi_van_bi_chan(mt, spark):
+    """Code lỗi (cân nặng x2,2) và viện B gửi đè đợt 3 trong CÙNG một lần chạy: đầu vào cả bảng đổi, nhưng viện A, C
+    có đầu vào y hệt -> so trên phần đó, lệch chắc chắn do code -> chặn (trước đây chỉ cảnh báo)."""
+    _chay(mt, spark)
+    sach = _ai_tren_dia(mt)
+    moc = max([v["id"] for v in get_violations(mt["db"])], default=0)
+    du_lieu = inject_errors.doc_csv(f"{inject_errors.get_batch_3_dir('B', mt['raw'])}/patient.csv")
+    du_lieu.loc[0, "age"] = 71                                    # bản sửa hợp lệ của viện B
+    inject_errors.ghi_csv(du_lieu, f"{inject_errors.get_batch_3_dir('B', mt['raw'])}/patient.csv")
+    with inject_errors.gay_loi_pipeline("can_nang_pound"):
+        kq, _ = _chay(mt, spark)
+    breaking = get_violations(mt["db"], severity="BREAKING", since_id=moc)
+    assert {(v["error_type"], v["affected_table"]) for v in breaking} == {("PIPELINE_OUTPUT_DRIFT",
+                                                                          "standardized_patients")}
+    assert any("[Cột: weight_kg]" in v["details"] and "2/3 viện không đổi đầu vào" in v["details"] for v in breaking)
+    assert kq["bi_chan"] == [] and "standardized_patients" not in kq["phien_ban"]
+    pd.testing.assert_frame_equal(_ai_tren_dia(mt), sach)          # tầng AI-ready không bị nhiễm bẩn
+
+
 def test_tat_loi_pipeline_thi_chay_lai_binh_thuong_va_dong_vi_pham(mt, spark):
     _chay(mt, spark)
     with inject_errors.gay_loi_pipeline("can_nang_pound"):
@@ -555,7 +574,7 @@ def test_chay_dinh_ky_chi_chay_khi_co_viec(mt, spark):
     so_lan = len(pv.get_runs(db_path=mt["db"]))
 
     inject_errors.gay_loi("thieu_can_nang", mt["raw"], mt["backup"])         # viện gửi lại file đợt 3
-    assert "file raw mới / bị sửa" in run_pipeline.ly_do_can_chay(mt["db"], mt["raw"])[0]
+    assert run_pipeline.ly_do_can_chay(mt["db"], mt["raw"]) == ["1 file raw bị sửa ở 1 viện (B)"]
     kq2 = run_pipeline.chay(chi_khi_co_moi=True, **tham_so)
     assert kq2["trang_thai"] == "PARTIAL" and len(pv.get_runs(db_path=mt["db"])) == so_lan + 1
 
@@ -568,3 +587,65 @@ def test_chay_dinh_ky_khong_chay_chong(mt, spark):
         assert run_pipeline.chay(db_path=mt["db"], raw_dir=mt["raw"], std_dir=mt["std"], ai_dir=mt["ai"],
                                  spark=spark) is None
     assert pv.get_runs(db_path=mt["db"]) == []
+
+
+# ---------------------------------------------------------------------------
+# Dựng lại theo viện, file đã nhận bị sửa
+# ---------------------------------------------------------------------------
+
+def _doc_std(mt, bang):
+    df = read_table("engineer_alice", bang, db_path=mt["db"])
+    return df.sort_values(list(df.columns)).reset_index(drop=True)[sorted(df.columns)]
+
+
+def test_chi_dung_lai_vien_co_thay_doi_va_giong_dung_lai_toan_bo(mt, spark, monkeypatch):
+    from governance.lineage import get_lineage_edges
+
+    kq_1, _ = _chay(mt, spark)
+    assert kq_1["dung_lai"] == "toàn bộ"
+    assert dataset_partition(mt) == ["source_hospital"]
+    truoc = _doc_std(mt, "standardized_patients")
+
+    # Không có gì đổi: không đọc lại raw, không ghi; phiên bản của lần chạy này trỏ tới đúng phiên bản Delta cũ
+    kq_2, ai_2 = _chay(mt, spark)
+    assert kq_2["dung_lai"] == [] and len(ai_2) == 95
+    for ten, ma in kq_2["phien_ban"].items():
+        cu, moi = (next(v for v in pv.get_dataset_versions(ten, mt["db"]) if v["id"] == m)
+                   for m in (kq_1["phien_ban"][ten], ma))
+        assert ma != kq_1["phien_ban"][ten] and (moi["table_version"], moi["checksum"]) == (cu["table_version"],
+                                                                                           cu["checksum"])
+
+    # Viện B gửi đè đợt 3 (nội dung khác, gate2 chặn): cảnh báo file đã nhận bị sửa; chỉ B được dựng lại, không còn
+    # đợt 3 của B
+    inject_errors.gay_loi("thieu_can_nang", mt["raw"], mt["backup"])
+    kq_3, _ = _chay(mt, spark)
+    assert kq_3["dung_lai"] == ["B"] and kq_3["so_dong"] == 85
+    sua = [v for v in get_violations(mt["db"]) if v["error_type"] == "RAW_BATCH_MODIFIED"]
+    assert [(v["affected_table"], v["severity"]) for v in sua] == [("raw_patient_hospital_B", "WARNING")]
+    sau = _doc_std(mt, "standardized_patients")
+    khac_b = truoc["source_hospital"] != "B"
+    pd.testing.assert_frame_equal(sau[sau["source_hospital"] != "B"].reset_index(drop=True),
+                                  truoc[khac_b].reset_index(drop=True))
+    assert set(sau.loc[sau["source_hospital"] == "B", "source_batch"]) == \
+        set(truoc.loc[truoc["source_hospital"] == "B", "source_batch"]) - {_dot_3_cua(mt, "B")}
+    # Lineage: cạnh của viện A, C không bị mất khi chỉ ghi lại phân vùng của B
+    nguon = {c["source_table"] for c in get_lineage_edges(mt["db"], "standardized_patients", origin="openlineage")}
+    assert {"raw_patient_hospital_A", "raw_patient_hospital_B", "raw_patient_hospital_C"} <= nguon
+
+    # Dựng lại toàn bộ cho cùng kết quả
+    tung_phan = {b: _doc_std(mt, b) for b in standardize.BANG_STD}
+    monkeypatch.setattr(standardize, "vien_can_dung_lai", lambda *a, **k: (None, "kiểm thử"))
+    kq_4, _ = _chay(mt, spark)
+    assert kq_4["dung_lai"] == "toàn bộ"
+    for b in standardize.BANG_STD:
+        pd.testing.assert_frame_equal(_doc_std(mt, b), tung_phan[b])
+
+
+def _dot_3_cua(mt, vien):
+    return f"hospital_{vien}/" + os.path.basename(inject_errors.get_batch_3_dir(vien, mt["raw"]).rstrip("/"))
+
+
+def dataset_partition(mt):
+    from catalog_access.data_access import partition_columns
+
+    return partition_columns(os.path.join(mt["std"], "standardized_patients"))

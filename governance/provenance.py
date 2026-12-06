@@ -25,116 +25,26 @@ Cách dùng trong pipeline:
 Chạy thử: python -m governance.provenance   (in provenance của bảng AI-ready mới nhất)
 """
 
-import glob
 import hashlib
 import json
-import os
 import secrets
-import subprocess
 from contextlib import contextmanager
 from datetime import datetime
-from functools import lru_cache
 from typing import Optional
-from urllib.parse import unquote, urlparse
 
 import lake
 from catalog_access import audit_context, get_audit_context, log_event
-from catalog_access.data_access import from_catalog_path, is_delta_table, to_catalog_path
+from catalog_access.data_access import from_catalog_path, to_catalog_path
 from catalog_access.init_db import get_db_connection, now_str
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-
-# Mã nguồn quyết định đầu ra của pipeline (đổi file nào là phiên bản code đổi)
-MA_NGUON_PIPELINE = ("pipeline/*.py", "governance/*.py", "sources/*.yaml")
+# Dấu vân tay dữ liệu và phiên bản code do PIPELINE tính (governance_client), nền tảng dùng lại khi tự kiểm tra
+from governance_client.kho import delta_version, file_checksum, path_checksum  # noqa: E402,F401
+from governance_client.phien_ban_code import get_code_version, source_hash  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------------------
 # 1. Tiện ích
 # ---------------------------------------------------------------------------
-
-def file_checksum(duong_dan: str) -> str:
-    """SHA-256 nội dung file (đọc từng khối 1 MB, file lớn cũng không tốn RAM)."""
-    bam = hashlib.sha256()
-    with lake.open(duong_dan, "rb") as f:
-        for khoi in iter(lambda: f.read(1 << 20), b""):
-            bam.update(khoi)
-    return bam.hexdigest()
-
-
-def _bam_danh_sach(thu_muc: str, cac_file) -> str:
-    """Checksum của một tập file: SHA-256 của các dòng 'đường_dẫn_tương_đối:sha256' đã sắp xếp."""
-    bam = hashlib.sha256()
-    for ten in sorted(cac_file):
-        bam.update(f"{ten}:{file_checksum(lake.join(thu_muc, ten))}\n".encode("utf-8"))
-    return bam.hexdigest()
-
-
-def delta_version(duong_dan: str) -> Optional[int]:
-    """Phiên bản hiện tại của bảng Delta (None nếu không phải bảng Delta)."""
-    if not is_delta_table(duong_dan):
-        return None
-    return lake.delta_table(duong_dan).version()
-
-
-def path_checksum(duong_dan: str, version: Optional[int] = None) -> str:
-    """
-    Checksum của một file, hoặc của một bảng:
-      - bảng Delta : các file Parquet thuộc phiên bản `version` (mặc định phiên bản hiện tại)
-      - thư mục khác (Parquet): mọi file dữ liệu trong thư mục (bỏ file ẩn / file bắt đầu bằng '_')
-    """
-    if lake.isfile(duong_dan):
-        return file_checksum(duong_dan)
-    if is_delta_table(duong_dan):
-        cac_uri = lake.delta_table(duong_dan, version=version).file_uris()
-        return _bam_danh_sach(duong_dan, [_tuong_doi(u, duong_dan) for u in cac_uri])
-    cac_file = [f for f in lake.walk_files(duong_dan)
-                if not any(phan.startswith(("_", ".")) for phan in f.split("/"))]
-    return _bam_danh_sach(duong_dan, cac_file)
-
-
-def _tuong_doi(uri: str, thu_muc_bang: str) -> str:
-    """Đường dẫn của một file Parquet (từ DeltaTable.file_uris) tương đối với thư mục bảng; s3:// hay file:// đều được."""
-    if lake.is_remote(thu_muc_bang):
-        return lake.normalize(uri)[len(lake.normalize(thu_muc_bang).rstrip("/")) + 1:]
-    return os.path.relpath(unquote(urlparse(uri).path), thu_muc_bang)
-
-
-@lru_cache(maxsize=1)
-def _git_describe() -> str:
-    try:
-        ket_qua = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT,
-                                 capture_output=True, text=True, timeout=5)
-        if ket_qua.returncode == 0 and ket_qua.stdout.strip():
-            return ket_qua.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return os.environ.get("CODE_VERSION", "")
-
-
-@lru_cache(maxsize=1)
-def source_hash() -> str:
-    """SHA-256 (12 ký tự đầu) nội dung mã nguồn quyết định đầu ra: pipeline/*.py, governance/*.py, sources/*.yaml."""
-    bam = hashlib.sha256()
-    for mau in MA_NGUON_PIPELINE:
-        for duong_dan in sorted(glob.glob(os.path.join(ROOT, mau))):
-            bam.update(os.path.relpath(duong_dan, ROOT).encode())
-            with open(duong_dan, "rb") as f:
-                bam.update(f.read())
-    return bam.hexdigest()[:12]
-
-
-def get_code_version() -> str:
-    """
-    Phiên bản code đang chạy: '<git describe>+src.<băm mã nguồn>', ví dụ '5b38172-dirty+src.3fa1c09b2e7d'.
-    git describe chỉ thêm '-dirty' (không đổi khi sửa tiếp code chưa commit) nên kèm băm NỘI DUNG mã nguồn:
-    sửa một dòng code pipeline là phiên bản đổi. Không có git (ví dụ trong container) -> biến môi trường CODE_VERSION.
-    Đang bật lỗi pipeline giả lập (PIPELINE_LOI_GIA_LAP, xem pipeline/inject_errors.py) -> thêm '+loi.<tên lỗi>',
-    vì code chạy thật lúc đó khác code gốc.
-    """
-    phien_ban = f"{_git_describe() or 'khong-git'}+src.{source_hash()}"
-    loi = os.environ.get("PIPELINE_LOI_GIA_LAP", "")
-    return phien_ban + (f"+loi.{loi}" if loi else "")
-
 
 def get_config_version() -> str:
     """
@@ -183,15 +93,19 @@ def current_run_id() -> str:
 # 2. Lần chạy (Activity)
 # ---------------------------------------------------------------------------
 
-def start_run(actor: str, note: str = "", db_path: Optional[str] = None) -> str:
-    """Mở một lần chạy mới (trạng thái RUNNING), trả về run_id."""
+def start_run(actor: str, note: str = "", db_path: Optional[str] = None, code_version: Optional[str] = None) -> str:
+    """
+    Mở một lần chạy mới (trạng thái RUNNING), trả về run_id.
+    code_version: phiên bản code của PIPELINE gọi tới (pipeline tự tính, gửi qua API); không truyền -> tính tại chỗ.
+    """
     run_id = f"run_{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}"
     phien_ban_cau_hinh = record_config_version(db_path)
     conn = get_db_connection(db_path)
+    thu_tu = conn.execute("SELECT COALESCE(MAX(thu_tu), 0) + 1 FROM pipeline_runs").fetchone()[0]
     conn.execute(
-        "INSERT INTO pipeline_runs (run_id, actor, started_at, status, code_version, note, config_version) "
-        "VALUES (?, ?, ?, 'RUNNING', ?, ?, ?)",
-        (run_id, actor, now_str(), get_code_version(), note, phien_ban_cau_hinh),
+        "INSERT INTO pipeline_runs (run_id, actor, started_at, status, code_version, note, config_version, thu_tu) "
+        "VALUES (?, ?, ?, 'RUNNING', ?, ?, ?, ?)",
+        (run_id, actor, now_str(), code_version or get_code_version(), note, phien_ban_cau_hinh, thu_tu),
     )
     conn.commit()
     conn.close()
@@ -295,6 +209,18 @@ def record_batch(table_name: str, hospital: str, batch: str, source_file: str, r
     return ma
 
 
+def last_checksums(chi_lo_da_nhan: bool = False, db_path: Optional[str] = None) -> dict[str, dict]:
+    """
+    Lần ghi gần nhất của mỗi file nguồn: {đường dẫn catalog: {"checksum", "run_id", "status"}}.
+    chi_lo_da_nhan: chỉ tính các lần lô được nhận (ACCEPTED) - nội dung đã chảy xuống các tầng sau.
+    """
+    dieu_kien = "WHERE status = 'ACCEPTED' " if chi_lo_da_nhan else ""
+    dong = _truy_van("SELECT b.source_file, b.checksum, b.run_id, b.status FROM batch_ingestions b "
+                     "JOIN (SELECT MAX(id) AS id FROM batch_ingestions "
+                     f"{dieu_kien}GROUP BY source_file) m ON b.id = m.id", (), db_path)
+    return {d["source_file"]: {"checksum": d["checksum"], "run_id": d["run_id"], "status": d["status"]} for d in dong}
+
+
 def input_fingerprint(inputs: list[tuple[str, int]], db_path: Optional[str] = None) -> str:
     """
     Dấu vân tay của tập đầu vào theo các LÔ RAW gốc (đi ngược qua các phiên bản trung gian) và NỘI DUNG của
@@ -319,12 +245,16 @@ def tom_tat_ho_so(ho_so: dict) -> dict:
 
 def record_dataset_version(table_name: str, tier: str, file_path: str, row_count: int,
                            inputs: list[tuple[str, int]], run_id: Optional[str] = None,
-                           db_path: Optional[str] = None, ho_so: Optional[dict] = None) -> int:
+                           db_path: Optional[str] = None, ho_so: Optional[dict] = None,
+                           checksum: Optional[str] = None, table_version: Optional[int] = None,
+                           code_version: Optional[str] = None) -> int:
     """
     Ghi một phiên bản bảng đầu ra vừa được tạo (file / bảng Delta đã ghi xong) và các đầu vào của nó:
     inputs = [("batch", id_lô), ("dataset_version", id_phiên_bản), ...]. Trả về id phiên bản.
     Lưu kèm phiên bản code, dấu vân tay đầu vào và (nếu có) hồ sơ đầu ra -> governance/pipeline_drift.py
     so được lần chạy sau với lần này.
+    checksum / table_version / code_version: pipeline tự tính trên bảng vừa ghi rồi gửi qua API (nền tảng không phải
+    đọc lại kho); không truyền -> tính tại chỗ.
     """
     conn = get_db_connection(db_path)
     con_tro = conn.execute(
@@ -332,9 +262,36 @@ def record_dataset_version(table_name: str, tier: str, file_path: str, row_count
         "table_version, code_version, input_fingerprint, profile_json, config_version) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (run_id or current_run_id(), table_name, tier, to_catalog_path(file_path),
-         path_checksum(file_path), int(row_count), now_str(), delta_version(file_path), get_code_version(),
+         checksum or path_checksum(file_path), int(row_count), now_str(),
+         delta_version(file_path) if table_version is None else table_version, code_version or get_code_version(),
          input_fingerprint(inputs, db_path),
          json.dumps(tom_tat_ho_so(ho_so), ensure_ascii=False) if ho_so else "", get_config_version()),
+    )
+    ma = con_tro.lastrowid
+    conn.executemany(
+        "INSERT OR IGNORE INTO dataset_version_inputs (version_id, input_type, input_id) VALUES (?, ?, ?)",
+        [(ma, loai, int(ma_vao)) for loai, ma_vao in inputs],
+    )
+    conn.commit()
+    conn.close()
+    return ma
+
+
+def record_unchanged_version(previous: dict, inputs: list[tuple[str, int]], run_id: Optional[str] = None,
+                             db_path: Optional[str] = None) -> int:
+    """
+    Lần chạy này kiểm tra lại và GIỮ NGUYÊN bảng (không ghi): ghi một phiên bản trỏ tới đúng phiên bản Delta đang có
+    (`previous`: dòng dataset_versions mới nhất, cùng code / cấu hình / file) với đầu vào là các lô của lần chạy này.
+    Nhờ vậy provenance của lần chạy vẫn đầy đủ và vi phạm mức bảng của lần chạy trước được đóng như khi ghi bảng.
+    """
+    conn = get_db_connection(db_path)
+    con_tro = conn.execute(
+        "INSERT INTO dataset_versions (run_id, table_name, tier, file_path, checksum, row_count, created_at, "
+        "table_version, code_version, input_fingerprint, profile_json, config_version) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (run_id or current_run_id(), previous["table_name"], previous["tier"], previous["file_path"],
+         previous["checksum"], previous["row_count"], now_str(), previous["table_version"], previous["code_version"],
+         input_fingerprint(inputs, db_path), previous["profile_json"], previous["config_version"]),
     )
     ma = con_tro.lastrowid
     conn.executemany(
@@ -357,17 +314,18 @@ def find_version_by_checksum(table_name: str, checksum: str,
     return dict(dong) if dong else None
 
 
-def verify_input(table_name: str, duong_dan: str, db_path: Optional[str] = None) -> Optional[int]:
+def verify_input(table_name: str, duong_dan: str, db_path: Optional[str] = None,
+                 checksum: Optional[str] = None) -> Optional[int]:
     """
     Kiểm tra nguồn gốc đầu vào (bước đầu của tầng AI-ready, không phải cổng chất lượng): chỉ cho dùng file đầu vào
     do chính pipeline tạo ra.
     File khớp checksum với một phiên bản đã ghi -> trả về id phiên bản đó.
     Không khớp (file bị sửa tay, chép từ nơi khác...) -> ghi vi phạm BREAKING PROVENANCE_UNVERIFIED,
-    trả về None để bên gọi dừng lại.
+    trả về None để bên gọi dừng lại. checksum: pipeline tự tính và gửi qua API; không truyền -> tính tại chỗ.
     """
     from governance.violation_engine import report_violation
 
-    checksum = path_checksum(duong_dan)
+    checksum = checksum or path_checksum(duong_dan)
     phien_ban = find_version_by_checksum(table_name, checksum, db_path)
     if phien_ban:
         return phien_ban["id"]
@@ -393,7 +351,7 @@ def _truy_van(cau_lenh: str, tham_so: tuple, db_path: Optional[str]) -> list[dic
 
 def get_runs(limit: int = 50, db_path: Optional[str] = None) -> list[dict]:
     """Các lần chạy, mới nhất trước."""
-    return _truy_van("SELECT * FROM pipeline_runs ORDER BY started_at DESC, rowid DESC LIMIT ?",
+    return _truy_van("SELECT * FROM pipeline_runs ORDER BY started_at DESC, thu_tu DESC LIMIT ?",
                      (limit,), db_path)
 
 
@@ -438,6 +396,23 @@ def trace_version(version_id: int, db_path: Optional[str] = None) -> Optional[di
             if lo:
                 con.append({"batch": lo[0]})
     return {"version": dong[0], "inputs": con}
+
+
+def get_batches_by_id(ids, db_path: Optional[str] = None) -> list[dict]:
+    """Các lô theo id (thứ tự id)."""
+    ids = sorted({int(i) for i in ids})
+    ket_qua = []
+    for i in range(0, len(ids), 500):                     # SQLite giới hạn số tham số trong một câu lệnh
+        phan = ids[i:i + 500]
+        ket_qua += _truy_van(f"SELECT * FROM batch_ingestions WHERE id IN ({','.join('?' * len(phan))}) ORDER BY id",
+                             tuple(phan), db_path)
+    return ket_qua
+
+
+def direct_input_batches(version_id: int, db_path: Optional[str] = None) -> list[dict]:
+    """Các lô là đầu vào TRỰC TIẾP của một phiên bản (không đi ngược qua phiên bản trung gian)."""
+    return _truy_van("SELECT b.* FROM batch_ingestions b JOIN dataset_version_inputs i ON i.input_id = b.id "
+                     "WHERE i.version_id = ? AND i.input_type = 'batch' ORDER BY b.id", (int(version_id),), db_path)
 
 
 def source_batches(version_id: int, db_path: Optional[str] = None) -> list[dict]:
@@ -524,3 +499,58 @@ if __name__ == "__main__":
         print(f"\nKiểm tra checksum: {'OK' if kiem_tra['ok'] else 'CÓ VẤN ĐỀ'} ({kiem_tra['da_kiem']} file)")
         for v in kiem_tra["van_de"]:
             print("  -", v)
+
+
+def scheduler_state(db_path: Optional[str] = None) -> dict:
+    """
+    Trạng thái cho bộ lập lịch của pipeline: lần chạy đã xong gần nhất (started_at, code_version, config_version) và
+    số đổi tên cột được duyệt sau lần đó. {"lan_cuoi": None, ...} nếu chưa từng chạy.
+    """
+    conn = get_db_connection(db_path)
+    try:
+        lan_cuoi = conn.execute("SELECT started_at, code_version, config_version FROM pipeline_runs "
+                                "WHERE status != 'RUNNING' ORDER BY started_at DESC, thu_tu DESC LIMIT 1").fetchone()
+        duyet_moi = (conn.execute("SELECT COUNT(*) FROM schema_approvals WHERE approved_at > ?",
+                                  (lan_cuoi["started_at"],)).fetchone()[0] if lan_cuoi else 0)
+    finally:
+        conn.close()
+    return {"lan_cuoi": dict(lan_cuoi) if lan_cuoi else None, "duyet_moi": int(duyet_moi)}
+
+
+def latest_standardized_runs(db_path: Optional[str] = None) -> list[str]:
+    """run_id của các lần chạy đã tạo phiên bản mới nhất của mỗi bảng standardized."""
+    return [d["run_id"] for d in _truy_van(
+        "SELECT run_id FROM dataset_versions v WHERE tier = 'standardized' AND id = "
+        "(SELECT MAX(id) FROM dataset_versions WHERE table_name = v.table_name)", (), db_path)]
+
+
+def delta_history(file_path: str, limit: int = 20) -> list[dict]:
+    """
+    Lịch sử phiên bản Delta Lake (time travel) của bảng ở `file_path` (đường dẫn catalog), mới nhất trước.
+    Nền tảng đọc nhật ký giao dịch trên kho (chỉ đọc); không phải bảng Delta -> [].
+    """
+    from catalog_access.data_access import is_delta_table
+
+    duong_dan = from_catalog_path(file_path)
+    if not is_delta_table(duong_dan):
+        return []
+    dong = []
+    for h in lake.delta_table(duong_dan).history()[:limit]:
+        luc = h.get("timestamp")
+        dong.append({"version": h.get("version"), "operation": h.get("operation"), "engineInfo": h.get("engineInfo"),
+                     "timestamp": datetime.fromtimestamp(luc / 1000).strftime("%Y-%m-%d %H:%M:%S") if luc else None})
+    return dong
+
+
+def blocking_counts_by_run(limit: int = 12, db_path: Optional[str] = None) -> list[dict]:
+    """Số vi phạm chặn (BREAKING / CRITICAL) của mỗi lần chạy đã xong, mới nhất trước (biểu đồ tổng quan)."""
+    conn = get_db_connection(db_path)
+    try:
+        dong = conn.execute(
+            "SELECT r.run_id, r.started_at, r.note, r.status, COUNT(v.id) AS so FROM pipeline_runs r "
+            "LEFT JOIN violations v ON v.run_id = r.run_id AND v.severity IN ('BREAKING', 'CRITICAL') "
+            "WHERE r.status != 'RUNNING' GROUP BY r.run_id, r.started_at, r.note, r.status "
+            "ORDER BY r.started_at DESC LIMIT ?", (int(limit),)).fetchall()
+    finally:
+        conn.close()
+    return [dict(d) for d in dong]

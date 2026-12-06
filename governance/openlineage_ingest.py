@@ -15,7 +15,10 @@ pipeline/standardize.py, pipeline/build_ai_ready.py thì bản đồ không đ�
        .../hospital_<mã>/<đợt>             -> (OpenLineage gộp theo thư mục) loại file nào trong thư mục có cột đó
        đường dẫn bảng Delta                -> tên bảng theo datasets.file_path của catalog
      Cột metadata _metadata (_metadata.file_path, Spark đọc đường dẫn file) -> cột '_file' như cạnh viết tay cũ.
+     Cột bệnh viện gửi dưới tên mới đã được duyệt (schema_approvals, vd. weight = admissionweight) -> ghi theo TÊN
+     HỢP ĐỒNG: mỗi cột nguồn chỉ có một cạnh, đổi tên ghi ở provenance của lô (batch_ingestions.mapping).
   4. THAY THẾ, không cộng dồn: xóa cạnh origin in ('openlineage', 'manual') đi vào bảng đó rồi ghi tập cạnh mới.
+     Bảng standardized chỉ ghi lại các viện có thay đổi (pipeline/standardize.py) -> chỉ thay cạnh của các viện đó.
      Tập cạnh tự động khác lần trước -> ghi audit + vi phạm INFO LINEAGE_CHANGED liệt kê cạnh thêm / bớt
      (đổi công thức thì bản đồ đổi theo, và người vận hành thấy).
   5. Lưới an toàn: cột thật của bảng không có cạnh nào đi vào -> WARNING LINEAGE_INCOMPLETE; cạnh trỏ tới cột không
@@ -23,14 +26,14 @@ pipeline/standardize.py, pipeline/build_ai_ready.py thì bản đồ không đ�
   6. Không có OpenLineage (OPENLINEAGE_ENABLED=0, không tải được jar, hết giờ chờ sự kiện, sự kiện hỏng) -> dùng danh
      sách viết tay cho bảng đó, in cảnh báo và ghi WARNING LINEAGE_FALLBACK. Pipeline không bao giờ dừng vì lineage.
 
-Sự kiện đã dùng được lưu lại ở .lineage/<run_id>/<bảng>.json cạnh metadata.db (truy vết: cạnh nào đến từ sự kiện nào).
+Sự kiện nhận qua API được lưu ở bảng openlineage_events (kèm bảng / lần chạy đã dùng nó: truy vết cạnh nào đến từ
+sự kiện nào). Phần chờ / đọc sự kiện bên pipeline nằm ở governance_client/openlineage.py.
 """
 
 import json
 import os
 import re
 import sys
-import time
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
@@ -40,8 +43,11 @@ import yaml
 import lake
 from catalog_access import get_audit_context, log_event
 from catalog_access.data_access import from_catalog_path
-from catalog_access.init_db import DEFAULT_DB_PATH, get_db_connection
+from catalog_access.init_db import get_db_connection, now_str
 from governance.lineage import get_lineage_edges, record_lineage, record_sample_lineage
+# Đọc / chờ sự kiện ở phía pipeline (governance_client); các hàm đặt khóa dataset dùng chung hai phía
+from governance_client.openlineage import (_cho_toi_da, _khoa_dataset, _khoa_duong_dan, cho_su_kien,  # noqa: F401
+                                           doc_su_kien, ly_do_tat, su_kien_cua_bang, tep_su_kien, vi_tri)
 
 ACTOR = "pipeline_service"
 TEP_MO_TA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lineage_descriptions.yaml")
@@ -55,14 +61,6 @@ _MAU_BANG_TANG = re.compile(r"^(standardized|ai_ready)_[A-Za-z0-9_]+$")
 _MAU_BANG_RAW = re.compile(r"^raw_([A-Za-z0-9]+)_hospital_(.+)$")
 # Cột metadata của nguồn file trong Spark (đường dẫn file đang đọc) -> cột '_file' của lineage
 COT_METADATA = {"_metadata", "_metadata.file_path", "file_path", "_file"}
-
-
-def _cho_toi_da() -> float:
-    """Số giây tối đa chờ sự kiện COMPLETE sau một lần ghi (OPENLINEAGE_CHO_GIAY, mặc định 60)."""
-    try:
-        return float(os.environ.get("OPENLINEAGE_CHO_GIAY", "60"))
-    except ValueError:
-        return 60.0
 
 
 @dataclass(frozen=True)
@@ -84,93 +82,60 @@ class Canh:
 # 1. Trạng thái OpenLineage và đọc sự kiện
 # ---------------------------------------------------------------------------
 
-def ly_do_tat(spark) -> Optional[str]:
-    """Lý do OpenLineage KHÔNG thu được lineage trong phiên Spark này; None = đang chạy."""
-    from pipeline import spark_session
+# ---------------------------------------------------------------------------
+# 1. Nhận và tìm sự kiện (POST /api/v1/lineage)
+# ---------------------------------------------------------------------------
 
-    if not spark_session.openlineage_enabled():
-        return "OPENLINEAGE_ENABLED=0"
-    cau_hinh = spark.sparkContext.getConf()
-    if spark_session.OPENLINEAGE_LISTENER not in (cau_hinh.get("spark.extraListeners", "") or ""):
-        return spark_session.OPENLINEAGE_LY_DO_TAT or "phiên Spark không gắn listener OpenLineage"
-    if not cau_hinh.get("spark.openlineage.transport.location", ""):
-        return "phiên Spark không cấu hình nơi ghi sự kiện OpenLineage"
-    return None
-
-
-def tep_su_kien(spark) -> str:
-    """Tệp JSON-lines listener đang ghi sự kiện vào."""
-    return spark.sparkContext.getConf().get("spark.openlineage.transport.location", "")
-
-
-def vi_tri(spark) -> int:
-    """Mốc hiện tại của tệp sự kiện (số byte): gọi TRƯỚC khi ghi bảng, sự kiện của lệnh ghi nằm sau mốc này."""
+def receive_event(su_kien: dict, db_path: Optional[str] = None) -> dict:
+    """Lưu một sự kiện OpenLineage (Spark gửi qua HTTP, hoặc pipeline chuyển tiếp từ tệp). Trả về {"id": ...}."""
+    dau_ra = [_khoa_dataset(o.get("namespace", ""), o.get("name", "")) for o in su_kien.get("outputs") or []]
+    conn = get_db_connection(db_path)
     try:
-        return os.path.getsize(tep_su_kien(spark))
-    except OSError:
-        return 0
+        ma = conn.execute(
+            "INSERT INTO openlineage_events (event_type, event_time, job_name, ol_run_id, outputs, payload, "
+            "received_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (str(su_kien.get("eventType") or ""), str(su_kien.get("eventTime") or ""),
+             str((su_kien.get("job") or {}).get("name") or ""), str((su_kien.get("run") or {}).get("runId") or ""),
+             "\n".join(dau_ra), json.dumps(su_kien, ensure_ascii=False), now_str())).lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return {"id": ma}
 
 
-def doc_su_kien(tep: str, tu_byte: int = 0) -> list[dict]:
-    """Các sự kiện (dòng JSON trọn vẹn) từ byte `tu_byte`. Dòng đang ghi dở / hỏng thì bỏ qua."""
+def latest_event_id(db_path: Optional[str] = None) -> int:
+    conn = get_db_connection(db_path)
     try:
-        with open(tep, "rb") as f:
-            f.seek(tu_byte)
-            du_lieu = f.read()
-    except OSError:
-        return []
-    ket_qua = []
-    for dong in du_lieu.split(b"\n")[:-1]:          # phần sau dấu xuống dòng cuối cùng có thể chưa ghi xong
-        if dong.strip():
-            try:
-                ket_qua.append(json.loads(dong))
-            except ValueError:
-                continue
-    return ket_qua
+        return int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM openlineage_events").fetchone()[0])
+    finally:
+        conn.close()
 
 
-def _khoa_dataset(namespace: str, name: str) -> str:
-    """Khóa so khớp một dataset của OpenLineage với đường dẫn bảng: s3://bucket/khóa hoặc đường dẫn tuyệt đối local."""
-    if namespace.startswith(("s3://", "s3a://", "s3n://")):
-        return lake.normalize(namespace.rstrip("/") + "/" + name.lstrip("/"))
-    if name.startswith(("s3://", "s3a://", "s3n://")):
-        return lake.normalize(name)
-    duong_dan = name[len("file:"):] if name.startswith("file:") else name
-    return os.path.realpath(duong_dan)
-
-
-def _khoa_duong_dan(duong_dan: str) -> str:
-    return lake.normalize(duong_dan) if lake.is_remote(duong_dan) else os.path.realpath(duong_dan)
-
-
-def su_kien_cua_bang(cac_su_kien: Iterable[dict], duong_dan: str) -> Optional[dict]:
-    """Sự kiện COMPLETE cuối cùng có output là bảng ở `duong_dan` và mang facet columnLineage."""
+def find_event(duong_dan: str, sau_id: int = 0, db_path: Optional[str] = None) -> Optional[dict]:
+    """Sự kiện COMPLETE cuối cùng (id > sau_id) có output là bảng ở `duong_dan` kèm facet columnLineage (thêm '_id')."""
     khoa = _khoa_duong_dan(duong_dan)
+    conn = get_db_connection(db_path)
+    try:
+        dong = conn.execute("SELECT id, outputs, payload FROM openlineage_events WHERE id > ? AND event_type = 'COMPLETE' "
+                            "ORDER BY id", (int(sau_id),)).fetchall()
+    finally:
+        conn.close()
     tim_thay = None
-    for su_kien in cac_su_kien:
-        if su_kien.get("eventType") != "COMPLETE":
-            continue
-        for dau_ra in su_kien.get("outputs") or []:
-            if (_khoa_dataset(dau_ra.get("namespace", ""), dau_ra.get("name", "")) == khoa
-                    and "columnLineage" in (dau_ra.get("facets") or {})):
-                tim_thay = su_kien
+    for d in dong:
+        if khoa in (d["outputs"] or "").split("\n"):
+            su_kien = json.loads(d["payload"])
+            if su_kien_cua_bang([su_kien], duong_dan) is not None:
+                tim_thay = {**su_kien, "_id": d["id"]}
     return tim_thay
 
 
-def cho_su_kien(spark, duong_dan: str, moc: int, cho_toi_da: Optional[float] = None) -> Optional[dict]:
-    """
-    Chờ sự kiện COMPLETE của lệnh ghi bảng `duong_dan` (sau mốc `moc`). Listener gửi sự kiện bất đồng bộ sau khi
-    lệnh ghi xong, nên thăm dò tệp tới khi thấy hoặc hết `cho_toi_da` giây (OPENLINEAGE_CHO_GIAY). Không thấy -> None.
-    """
-    het_han = time.monotonic() + (_cho_toi_da() if cho_toi_da is None else cho_toi_da)
-    tep = tep_su_kien(spark)
-    cho = 0.05
-    while True:
-        su_kien = su_kien_cua_bang(doc_su_kien(tep, moc), duong_dan)
-        if su_kien is not None or time.monotonic() >= het_han:
-            return su_kien
-        time.sleep(cho)
-        cho = min(cho * 2, 1.0)
+def _doc_su_kien_da_luu(ma: int, db_path: Optional[str]) -> Optional[dict]:
+    conn = get_db_connection(db_path)
+    try:
+        dong = conn.execute("SELECT payload FROM openlineage_events WHERE id = ?", (int(ma),)).fetchone()
+    finally:
+        conn.close()
+    return json.loads(dong["payload"]) if dong else None
 
 
 # ---------------------------------------------------------------------------
@@ -198,11 +163,15 @@ class AnhXaDataset:
         self._doc_tieu_de = doc_tieu_de
         self._tieu_de: dict = {}
         self.chi_muc: dict[str, str] = {}
+        # Đổi tên đã duyệt: (bảng raw, tên bệnh viện gửi) -> tên theo hợp đồng
+        self.doi_ten: dict[tuple[str, str], str] = {}
         conn = get_db_connection(db_path)
         try:
             for dong in conn.execute("SELECT name, file_path FROM datasets WHERE tier != 'raw' AND file_path != ''"):
                 if "*" not in dong["file_path"]:
                     self.chi_muc[_khoa_duong_dan(from_catalog_path(dong["file_path"]))] = dong["name"]
+            for dong in conn.execute("SELECT table_name, source_column, target_column FROM schema_approvals"):
+                self.doi_ten[(dong["table_name"], dong["source_column"])] = dong["target_column"]
         finally:
             conn.close()
 
@@ -212,6 +181,11 @@ class AnhXaDataset:
         if truong in COT_METADATA and not (tieu_de and truong in tieu_de):
             return "_file"
         return truong
+
+    def _cot_raw(self, bang: str, truong: str) -> str:
+        """Cột của bảng raw theo tên hợp đồng: tên mới đã duyệt đổi về tên chuẩn."""
+        cot = self._cot(truong)
+        return self.doi_ten.get((bang, cot), cot)
 
     def bang_raw_cua_file(self, duong_dan: str) -> Optional[str]:
         khop = _MAU_FILE_RAW.search(duong_dan)
@@ -223,7 +197,7 @@ class AnhXaDataset:
         khoa = _khoa_dataset(namespace, name)
         bang = self.bang_raw_cua_file(khoa)
         if bang:
-            return [(bang, self._cot(truong))]
+            return [(bang, self._cot_raw(bang, truong))]
         khop = _MAU_THU_MUC_RAW.search(khoa)
         if khop:
             # Input đặt tên theo THƯ MỤC đợt gửi: loại file nào trong thư mục có cột này. Cột có ở nhiều loại file
@@ -238,7 +212,8 @@ class AnhXaDataset:
             vien = khop.group(1)
             if truong in COT_METADATA:
                 return [(f"raw_{loai}_hospital_{vien}", "_file") for loai in sorted(ung_vien)]
-            return [(f"raw_{loai}_hospital_{vien}", truong) for loai, td in sorted(ung_vien.items()) if truong in td]
+            return [(f"raw_{loai}_hospital_{vien}", self._cot_raw(f"raw_{loai}_hospital_{vien}", truong))
+                    for loai, td in sorted(ung_vien.items()) if truong in td]
         if khoa in self.chi_muc:
             return [(self.chi_muc[khoa], self._cot(truong))]
         ten = khoa.rstrip("/").rsplit("/", 1)[-1]
@@ -338,24 +313,37 @@ def _ghi_cac_canh(bang_dich: str, canh: list[Canh], db_path: Optional[str]) -> N
             record_lineage(nguon, bang_dich, anh_xa, mo_ta, db_path, kind=kind, origin="openlineage")
 
 
-def thay_the_canh(bang_dich: str, canh_moi: list[Canh], db_path: Optional[str] = None) -> dict:
+def thay_the_canh(bang_dich: str, canh_moi: list[Canh], db_path: Optional[str] = None,
+                  pham_vi: Optional[Iterable[str]] = None) -> dict:
     """
     Thay toàn bộ cạnh tự động (và cạnh viết tay dự phòng) đi vào `bang_dich` bằng `canh_moi`.
+    pham_vi: chỉ thay cạnh đi ra từ bảng raw của các viện này (bảng được ghi lại một phần - chỉ các viện đó), giữ
+    nguyên cạnh của viện khác.
     Trả về {"them": [...], "bot": [...], "lan_dau": bool, "cu": [...], "moi": [...]} - so với tập cạnh OpenLineage đã
-    có trước đó (mỗi cạnh: (bảng nguồn, cột nguồn, cột đích, kind)).
+    có trước đó trong phạm vi (mỗi cạnh: (bảng nguồn, cột nguồn, cột đích, kind)).
     """
+    pham_vi = None if pham_vi is None else set(pham_vi)
+
+    def trong_pham_vi(bang: str) -> bool:
+        return pham_vi is None or _vien(bang) in pham_vi
+
+    tat_ca = get_lineage_edges(db_path, target_table=bang_dich, origin="openlineage")
     cu = {(c["source_table"], c["source_column"], c["target_column"], c["kind"])
-          for c in get_lineage_edges(db_path, target_table=bang_dich, origin="openlineage")}
+          for c in tat_ca if trong_pham_vi(c["source_table"])}
+    canh_moi = [c for c in canh_moi if trong_pham_vi(c.nguon)]
     moi = {c.khoa for c in canh_moi}
     conn = get_db_connection(db_path)
     try:
-        conn.execute("DELETE FROM lineage_edges WHERE target_table = ? AND origin IN ('openlineage', 'manual')",
-                     (bang_dich,))
+        dong = conn.execute("SELECT id, source_table FROM lineage_edges WHERE target_table = ? "
+                            "AND origin IN ('openlineage', 'manual')", (bang_dich,)).fetchall()
+        conn.executemany("DELETE FROM lineage_edges WHERE id = ?",
+                         [(d["id"],) for d in dong if trong_pham_vi(d["source_table"])])
         conn.commit()
     finally:
         conn.close()
     _ghi_cac_canh(bang_dich, canh_moi, db_path)
-    return {"them": sorted(moi - cu), "bot": sorted(cu - moi), "lan_dau": not cu, "cu": sorted(cu), "moi": sorted(moi)}
+    return {"them": sorted(moi - cu), "bot": sorted(cu - moi), "lan_dau": not tat_ca, "cu": sorted(cu),
+            "moi": sorted(moi)}
 
 
 def mo_ta_thay_doi(bang_dich: str, cu: Iterable[tuple], moi: Iterable[tuple], toi_da: int = 8) -> str:
@@ -449,15 +437,15 @@ def kiem_tra_do_day_du(bang: str, cot_thuc_te: Iterable[str], db_path: Optional[
 # 5. Điểm vào cho pipeline
 # ---------------------------------------------------------------------------
 
-def _luu_su_kien(su_kien: dict, bang: str, db_path: Optional[str]) -> str:
-    """Lưu sự kiện đã dùng: .lineage/<run_id>/<bảng>.json cạnh metadata.db."""
-    lan_chay = get_audit_context()["run_id"] or "ngoai_lan_chay"
-    thu_muc = os.path.join(os.path.dirname(os.path.abspath(db_path or DEFAULT_DB_PATH)), ".lineage", lan_chay)
-    os.makedirs(thu_muc, exist_ok=True)
-    duong_dan = os.path.join(thu_muc, f"{bang}.json")
-    with open(duong_dan, "w", encoding="utf-8") as f:
-        json.dump(su_kien, f, ensure_ascii=False)
-    return duong_dan
+def _danh_dau_da_dung(ma: int, bang: str, db_path: Optional[str]) -> None:
+    """Ghi lại sự kiện đã dùng cho bảng nào, lần chạy nào (truy vết: cạnh nào đến từ sự kiện nào)."""
+    conn = get_db_connection(db_path)
+    try:
+        conn.execute("UPDATE openlineage_events SET used_for = ?, used_in_run = ? WHERE id = ?",
+                     (bang, get_audit_context()["run_id"] or "ngoai_lan_chay", int(ma)))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def du_phong(bang: str, ly_do: str, db_path: Optional[str] = None,
@@ -475,29 +463,30 @@ def du_phong(bang: str, ly_do: str, db_path: Optional[str] = None,
     return {"nguon": "du_phong", "ly_do": ly_do, "so_canh": len(get_lineage_edges(db_path, target_table=bang))}
 
 
-def thu_lineage(spark, bang: str, duong_dan: str, cot_thuc_te: Iterable[str], moc: int,
-                db_path: Optional[str] = None, cac_vien: Optional[Iterable[str]] = None) -> dict:
+def ingest_for_table(bang: str, duong_dan: str, cot_thuc_te: Iterable[str], ma_su_kien: Optional[int] = None,
+                     ly_do: Optional[str] = None, db_path: Optional[str] = None,
+                     cac_vien: Optional[Iterable[str]] = None, pham_vi: Optional[Iterable[str]] = None) -> dict:
     """
-    Gọi ngay sau khi ghi bảng Delta `bang` ở `duong_dan` (`moc` = vi_tri(spark) lấy TRƯỚC lệnh ghi):
-    thu cạnh từ sự kiện OpenLineage, thay cạnh cũ, báo thay đổi, kiểm tra độ đầy đủ. Lỗi gì cũng không làm dừng
-    pipeline: chuyển sang lineage viết tay (du_phong). Trả về tóm tắt:
+    Dựng lineage của `bang` (vừa ghi ở `duong_dan`) từ sự kiện đã nhận `ma_su_kien`: thu cạnh, thay cạnh cũ, báo thay
+    đổi, kiểm tra độ đầy đủ. Không có sự kiện (`ly_do` cho biết vì sao) hoặc lỗi -> lineage viết tay (du_phong).
+    pham_vi: lệnh ghi chỉ thay dữ liệu của các viện này (thay_the_canh chỉ thay cạnh của chúng); khi đó sự kiện không
+    có cạnh nào là hợp lệ (các viện đó không còn lô nào được nhận). Trả về tóm tắt:
     {"nguon": "openlineage" | "du_phong", "so_canh", "them", "bot", "khong_anh_xa", "ly_do", "vi_pham"}.
     """
     ket_qua = None
-    ly_do = ly_do_tat(spark)
     if ly_do is None:
         try:
-            su_kien = cho_su_kien(spark, duong_dan, moc)
+            su_kien = _doc_su_kien_da_luu(ma_su_kien, db_path) if ma_su_kien is not None else None
             if su_kien is None:
-                ly_do = f"không thấy sự kiện COMPLETE của lệnh ghi sau {_cho_toi_da():g} giây"
+                ly_do = "không có sự kiện OpenLineage của lệnh ghi"
             else:
                 canh, khong_ro = canh_tu_su_kien(su_kien, duong_dan, bang, AnhXaDataset(db_path))
-                if not canh:
+                if not canh and pham_vi is None:
                     ly_do = "sự kiện không có cạnh mức cột nào ánh xạ được về bảng trong catalog"
                 else:
-                    thay_doi = thay_the_canh(bang, canh, db_path)
+                    thay_doi = thay_the_canh(bang, canh, db_path, pham_vi)
                     bao_thay_doi(bang, thay_doi, db_path)
-                    _luu_su_kien(su_kien, bang, db_path)
+                    _danh_dau_da_dung(ma_su_kien, bang, db_path)
                     ket_qua = {"nguon": "openlineage", "so_canh": len(canh), "them": thay_doi["them"],
                                "bot": thay_doi["bot"], "khong_anh_xa": khong_ro}
                     if khong_ro:
@@ -509,6 +498,27 @@ def thu_lineage(spark, bang: str, duong_dan: str, cot_thuc_te: Iterable[str], mo
         ket_qua = du_phong(bang, ly_do, db_path, cac_vien)
     ket_qua["vi_pham"] = kiem_tra_do_day_du(bang, cot_thuc_te, db_path)
     return ket_qua
+
+
+def thu_lineage(spark, bang: str, duong_dan: str, cot_thuc_te: Iterable[str], moc: int,
+                db_path: Optional[str] = None, cac_vien: Optional[Iterable[str]] = None,
+                pham_vi: Optional[Iterable[str]] = None) -> dict:
+    """
+    Như governance_client.openlineage.thu_lineage nhưng gọi thẳng trong tiến trình (không qua API): đọc tệp sự kiện,
+    lưu sự kiện, rồi ingest_for_table. Dùng cho kiểm thử của nền tảng.
+    """
+    ly_do = ly_do_tat(spark)
+    ma = None
+    if ly_do is None:
+        try:
+            su_kien = cho_su_kien(spark, duong_dan, moc)
+            if su_kien is None:
+                ly_do = f"không thấy sự kiện COMPLETE của lệnh ghi sau {_cho_toi_da():g} giây"
+            else:
+                ma = receive_event(su_kien, db_path)["id"]
+        except Exception as loi:
+            ly_do = f"lỗi khi đọc sự kiện OpenLineage: {type(loi).__name__}: {loi}"
+    return ingest_for_table(bang, duong_dan, cot_thuc_te, ma, ly_do, db_path, cac_vien, pham_vi)
 
 
 # ---------------------------------------------------------------------------

@@ -45,3 +45,7 @@ intelligence/ml_mortality/models/*
 
 *.pdf
 
+
+# Trạng thái bộ giả lập bệnh viện, khóa chạy pipeline
+.simulator/
+.pipeline.lock

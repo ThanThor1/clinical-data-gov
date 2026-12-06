@@ -1,11 +1,10 @@
 """Demo trực tiếp: gây một lỗi giả lập ở một bệnh viện, chạy pipeline, xem hệ thống chặn đúng lô lỗi, rồi khôi phục."""
 
-import pandas as pd
 import streamlit as st
 
 import chung
 import van_hanh
-from governance.readiness import get_readiness_reports
+from governance_client.cong import get_readiness_reports
 
 st.title("Demo trực tiếp", icon=":material/science:")
 st.caption("Giả lập lỗi dữ liệu của một bệnh viện, chạy pipeline để xem hệ thống phát hiện, chặn và chỉ ra "
@@ -100,9 +99,9 @@ with st.container(border=True):
         st.caption("Chưa có lần chạy nào.")
         st.stop()
     r = cac_lan[0]
-    lo = pd.DataFrame(chung.doc_sql("SELECT status, COUNT(*) AS so FROM batch_ingestions WHERE run_id = ? "
-                                    "GROUP BY status", (r["run_id"],)))
-    so_lo = dict(zip(lo["status"], lo["so"], strict=True)) if not lo.empty else {}
+    from collections import Counter
+
+    so_lo = Counter(b["status"] for b in chung.get_batches(r["run_id"]))
     vp = chung.vi_pham()
     vp_lan = vp[vp["run_id"] == r["run_id"]]
     chan = vp_lan[vp_lan["severity"].isin(["BREAKING", "CRITICAL"])]

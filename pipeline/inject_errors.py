@@ -121,7 +121,73 @@ def backup_batch_3(hospital, batch_dir, backup_dir=None):
                 print(f"Đã backup: {file}")
 
 
+# Lỗi dữ liệu -> tệp bị làm hỏng
+TEP_CUA_LOI = {"doi_ten": "patient.csv", "doi_kieu": "patient.csv", "xoa_cot": "patient.csv",
+               "nhip_tim_500": "vitalPeriodic.csv", "thieu_can_nang": "patient.csv", "glucose_mmol": "lab.csv"}
+
+
+def lam_hong(error_type, tep, hat_giong=HAT_GIONG):
+    """
+    Làm hỏng dữ liệu của MỘT đợt gửi, trên bộ nhớ: `tep` là {tên tệp: DataFrame} (patient.csv, lab.csv,
+    vitalPeriodic.csv, ...), sửa tại chỗ. Trả về mô tả lỗi đã gây; None nếu đợt không có tệp / cột để gây lỗi.
+    Dùng chung cho inject_errors (đợt 3 trên kho) và bộ giả lập bệnh viện (simulator/benh_vien.py).
+    """
+    ten_tep = TEP_CUA_LOI.get(error_type)
+    if ten_tep is None:
+        raise ValueError(f"Lỗi '{error_type}' không hợp lệ, chỉ nhận {sorted(TEP_CUA_LOI)}")
+    df = tep.get(ten_tep)
+    if df is None or df.empty:
+        return None
+
+    if error_type == "doi_ten":
+        # admissionweight -> weight
+        if "admissionweight" not in df.columns:
+            return None
+        tep[ten_tep] = df.rename(columns={"admissionweight": "weight"})
+        return "Đã đổi tên cột admissionweight -> weight"
+
+    if error_type == "doi_kieu":
+        # admissionweight từ số -> chuỗi có đơn vị ("70.5 kg")
+        # Lưu ý: chỉ astype(str) là KHÔNG đủ với pandas 3 - ô trống vẫn là NaN, ghi ra CSV
+        # vẫn là "70.5" nên đọc lại thành số như cũ, lỗi biến mất.
+        if "admissionweight" not in df.columns:
+            return None
+        df["admissionweight"] = df["admissionweight"].map(lambda x: f"{x} kg" if pd.notna(x) else "")
+        return "Đã đổi kiểu cột admissionweight -> chuỗi (ví dụ '70.5 kg')"
+
+    if error_type == "xoa_cot":
+        if "gender" not in df.columns:
+            return None
+        tep[ten_tep] = df.drop(columns=["gender"])
+        return "Đã xóa cột gender"
+
+    if error_type == "nhip_tim_500":
+        # gán 500 cho 5% số dòng (ít nhất 1 dòng), chọn ngẫu nhiên
+        so_dong_hong = max(1, int(len(df) * 0.05))
+        df.loc[df.sample(n=so_dong_hong, random_state=hat_giong).index, "heartrate"] = 500
+        return f"Đã gán nhịp tim 500 cho {so_dong_hong}/{len(df)} dòng"
+
+    if error_type == "thieu_can_nang":
+        # xóa trắng 50% admissionweight
+        if "admissionweight" not in df.columns:
+            return None
+        so_dong_trong = max(1, int(len(df) * 0.5))
+        df.loc[df.sample(n=so_dong_trong, random_state=hat_giong).index, "admissionweight"] = pd.NA
+        return f"Đã xóa trắng {so_dong_trong}/{len(df)} dòng admissionweight"
+
+    # glucose_mmol: viện đổi máy xét nghiệm, gửi glucose theo mmol/L (mg/dL / 18,016) mà không đổi tên / đơn vị
+    la_glucose = df["labname"].astype(str).str.strip().str.lower().isin(TEN_GLUCOSE)
+    if not la_glucose.any():
+        return None
+    df.loc[la_glucose, "labresult"] = (pd.to_numeric(df.loc[la_glucose, "labresult"], errors="coerce")
+                                       / MG_DL_MOI_MMOL_L).round(1)
+    return f"Đã đổi {int(la_glucose.sum())} kết quả glucose sang mmol/L"
+
+
 def inject_error(error_type, hospital, raw_dir=None, backup_dir=None):
+    if error_type not in TEP_CUA_LOI:
+        print("Lỗi không hợp lệ!")
+        return
     batch_dir = get_batch_3_dir(hospital, raw_dir)
     if not batch_dir:
         print(f"Không tìm thấy đợt 3 của viện {hospital}")
@@ -132,73 +198,19 @@ def inject_error(error_type, hospital, raw_dir=None, backup_dir=None):
     # 1. Backup trước
     backup_batch_3(hospital, batch_dir, backup_dir)
 
-    patient_file = lake.join(batch_dir, "patient.csv")
-    vital_file = lake.join(batch_dir, "vitalPeriodic.csv")
-    lab_file = lake.join(batch_dir, "lab.csv")
-
-    # 2. Thực hiện lỗi
-    if error_type == "doi_ten":
-        # B: admissionweight -> weight
-        df = doc_csv(patient_file)
-        df = df.rename(columns={"admissionweight": "weight"})
-        ghi_csv(df, patient_file)
-        print("Đã đổi tên cột admissionweight -> weight")
-
-    elif error_type == "doi_kieu":
-        # A: admissionweight từ số -> chuỗi có đơn vị ("70.5 kg")
-        # Lưu ý: chỉ astype(str) là KHÔNG đủ với pandas 3 - ô trống vẫn là NaN, ghi ra CSV
-        # vẫn là "70.5" nên đọc lại thành số như cũ, lỗi biến mất.
-        df = doc_csv(patient_file)
-        df["admissionweight"] = df["admissionweight"].map(
-            lambda x: f"{x} kg" if pd.notna(x) else "")
-        ghi_csv(df, patient_file)
-        print("Đã đổi kiểu cột admissionweight -> chuỗi (ví dụ '70.5 kg')")
-
-    elif error_type == "xoa_cot":
-        # C: xóa cột gender
-        df = doc_csv(patient_file)
-        if "gender" in df.columns:
-            df = df.drop(columns=["gender"])
-        ghi_csv(df, patient_file)
-        print("Đã xóa cột gender")
-
-    elif error_type == "nhip_tim_500":
-        # A: gán 500 cho 5% số dòng
-        if not lake.exists(vital_file):
-            print("Lỗi: Không có file vitalPeriodic.csv để gán nhịp tim 500!")
-            return
-        df = doc_csv(vital_file)
-        so_dong = len(df)
-        so_dong_hong = max(1, int(so_dong * 0.05))  # 5% số dòng (ít nhất 1 dòng)
-
-        # Chọn ngẫu nhiên 5% số dòng
-        hong_indices = df.sample(n=so_dong_hong, random_state=HAT_GIONG).index
-        df.loc[hong_indices, "heartrate"] = 500
-        ghi_csv(df, vital_file)
-        print(f"Đã gán nhịp tim 500 cho {so_dong_hong}/{so_dong} dòng")
-
-    elif error_type == "thieu_can_nang":
-        # B: xóa trắng 50% admissionweight
-        df = doc_csv(patient_file)
-        so_dong = len(df)
-        so_dong_trong = max(1, int(so_dong * 0.5))  # 50%
-
-        # Chọn ngẫu nhiên 50% số dòng
-        trong_indices = df.sample(n=so_dong_trong, random_state=HAT_GIONG).index
-        df.loc[trong_indices, "admissionweight"] = pd.NA
-        ghi_csv(df, patient_file)
-        print(f"Đã xóa trắng {so_dong_trong}/{so_dong} dòng admissionweight")
-
-    elif error_type == "glucose_mmol":
-        # Viện đổi máy xét nghiệm, gửi glucose theo mmol/L (mg/dL / 18,016) mà không đổi tên / đơn vị trong file
-        df = doc_csv(lab_file)
-        la_glucose = df["labname"].astype(str).str.strip().str.lower().isin(TEN_GLUCOSE)
-        df.loc[la_glucose, "labresult"] = (pd.to_numeric(df.loc[la_glucose, "labresult"], errors="coerce")
-                                           / MG_DL_MOI_MMOL_L).round(1)
-        ghi_csv(df, lab_file)
-        print(f"Đã đổi {int(la_glucose.sum())} kết quả glucose sang mmol/L")
-    else:
-        print("Lỗi không hợp lệ!")
+    # 2. Thực hiện lỗi trên tệp tương ứng rồi ghi đè
+    ten_tep = TEP_CUA_LOI[error_type]
+    duong_dan = lake.join(batch_dir, ten_tep)
+    if not lake.exists(duong_dan):
+        print(f"Lỗi: Không có file {ten_tep} để gây lỗi '{error_type}'!")
+        return
+    tep = {ten_tep: doc_csv(duong_dan)}
+    mo_ta = lam_hong(error_type, tep)
+    if mo_ta is None:
+        print(f"Đợt 3 của viện {hospital} không có dữ liệu để gây lỗi '{error_type}'")
+        return
+    ghi_csv(tep[ten_tep], duong_dan)
+    print(mo_ta)
 
 
 def sua_lai(hospital, raw_dir=None, backup_dir=None):
@@ -236,7 +248,7 @@ def xep_hang_vien(raw_dir=None):
     trước). Nguồn khác (ví dụ Challenge 2012, 4.000 lượt nằm ICU) không xếp hạng, để lỗi giả lập luôn rơi vào
     đúng các viện eICU như mô tả ở đầu file.
     """
-    from governance.sources import is_default_source
+    from governance_client.hop_dong import is_default_source
 
     so_benh_nhan = {}
     for thu_muc in lake.glob(lake.join(raw_dir or RAW_DIR, "hospital_*")):

@@ -33,17 +33,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import lake
-from catalog_access import register_dataset
-from catalog_access.data_access import is_delta_table, read_table_spark, to_catalog_path, write_table_spark
-from governance.contracts import catalog_metadata, contract_rule, find_contract
-from governance import openlineage_ingest
-from governance.lineage import COT_XET_NGHIEM_24H
-from governance.pipeline_drift import check_pipeline_drift
-from governance.privacy import pseudonymize_spark
-from governance.readiness import check_readiness
-from governance.profiling import profile_spark
-from governance.provenance import pipeline_run, record_dataset_version, verify_input
-from governance.sources import load_sources
+# Mọi trao đổi với nền tảng governance đi qua governance-api (thư viện governance_client)
+from governance_client import openlineage as openlineage_ingest
+from governance_client.catalog import register_dataset
+from governance_client.cong import check_pipeline_drift, check_readiness
+from governance_client.gia_danh import pseudonymize_spark
+from governance_client.hop_dong import catalog_metadata, contract_rule, find_contract, load_sources
+from governance_client.ho_so import profile_spark
+from governance_client.kho import is_delta_table, read_table_spark, to_catalog_path, write_table_spark
+from governance_client.provenance import pipeline_run, record_dataset_version, verify_input
 from pipeline.inject_errors import loi_pipeline
 from pipeline.spark_session import get_spark
 
@@ -54,6 +52,10 @@ AI_DIR = lake.tier_dir("ai_ready")
 
 AI = "ai_ready_icu_mortality"
 ACTOR = "pipeline_service"
+
+# Đặc trưng xét nghiệm của ai_ready_mortality_24h (lineage viết tay dự phòng ở governance/lineage.py dùng cùng danh sách)
+COT_XET_NGHIEM_24H = ("creatinine_max", "bun_mean", "lactate_mean", "lactate_max", "wbc_mean", "hemoglobin_mean",
+                      "platelets_mean", "bilirubin_mean", "glucose_mean", "glucose_max")
 
 COT_AI = ["patient_hash", "person_hash", "age", "gender", "weight_kg", "heartrate_mean",
           "creatinine_max", "glucose_mean", "icu_mortality"]
@@ -85,9 +87,9 @@ TEN_XET_NGHIEM_24H = {
 }
 
 
-def quy_tac_24h(contracts_dir=None) -> dict:
+def quy_tac_24h() -> dict:
     """Các ngưỡng của bảng 24h đọc từ hợp đồng (khóa như MAC_DINH_24H); khóa thiếu -> mặc định + cảnh báo."""
-    return {khoa: contract_rule(AI_24H, khoa, mac_dinh, contracts_dir) for khoa, mac_dinh in MAC_DINH_24H.items()}
+    return {khoa: contract_rule(AI_24H, khoa, mac_dinh) for khoa, mac_dinh in MAC_DINH_24H.items()}
 
 
 def _cua_so(cot, quy_tac):
@@ -267,7 +269,7 @@ def _kiem_tra_va_ghi(spark, db_path, ten_bang, bang, dau_vao, out, mo_ta_dau_vao
         print(f"{ten_bang.upper()} BỊ CHẶN ở gate3 (AI readiness):")
         print("\n".join(x for x in loi if x.startswith("[BREAKING]")))
         return None
-    moc = openlineage_ingest.vi_tri(spark)
+    moc = openlineage_ingest.vi_tri(spark, db_path)
     write_table_spark(spark, ACTOR, ten_bang, bang, path=out, db_path=db_path, so_file=1)
     print(f"Đã lưu bảng Delta {out}")
     record_dataset_version(ten_bang, "ai_ready", out, ho_so["so_dong"], dau_vao, db_path=db_path, ho_so=ho_so)

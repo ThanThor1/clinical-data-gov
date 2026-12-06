@@ -23,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from governance.sources import load_sources
+from governance_client.hop_dong import load_sources
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAGING_DIR = os.path.join(ROOT, "data", "02_staging")
@@ -145,11 +145,27 @@ def chuyen_eav_long(nguon: dict, landing_dir: str, staging_dir: str) -> dict:
 BO_CHUYEN = {"eav_long": chuyen_eav_long}
 
 
+def _doc_nguon_tu_thu_muc(thu_muc: str) -> list[dict]:
+    """Sổ nguồn đọc thẳng từ một thư mục YAML (thử nghiệm cục bộ); bình thường lấy từ nền tảng qua API."""
+    import glob
+
+    import yaml
+
+    cac_nguon = []
+    for duong_dan in sorted(glob.glob(os.path.join(thu_muc, "*.yaml"))):
+        with open(duong_dan, encoding="utf-8") as f:
+            nguon = yaml.safe_load(f)
+        if nguon["hospitals"] != "default":
+            nguon["hospitals"] = [str(m) for m in nguon["hospitals"]]
+        cac_nguon.append(nguon)
+    return cac_nguon
+
+
 def main(staging_dir=None, sources_dir=None):
     """Chuyển mọi nguồn có bộ chuyển (bỏ qua nguồn chưa tải dữ liệu). Trả về mã các viện đã chuyển."""
     staging_dir = staging_dir or STAGING_DIR
     da_chuyen = []
-    for nguon in load_sources(sources_dir):
+    for nguon in (_doc_nguon_tu_thu_muc(sources_dir) if sources_dir else load_sources()):
         if nguon["format"] == "csv_wide":
             continue
         landing = os.path.join(ROOT, nguon["landing"])

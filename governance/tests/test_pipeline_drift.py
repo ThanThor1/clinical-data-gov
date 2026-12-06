@@ -78,6 +78,40 @@ def test_code_doi_khac_dau_vao_chi_canh_bao(db_path, lo, phien_ban_truoc, code_m
     assert dat and get_violations(db_path)[0]["severity"] == "WARNING"
 
 
+def test_code_doi_kem_lo_moi_so_tren_phan_cung_dau_vao_thi_chan(db_path, lo, phien_ban_truoc, code_moi):
+    """Code lỗi và lô mới đến cùng lúc: phần bảng có đầu vào y hệt (các viện không đổi) vẫn lệch -> chặn."""
+    da_goi = []
+
+    def phan(truoc):
+        da_goi.append(truoc["code_version"])
+        return _ho_so(so_dong=60), _ho_so(so_dong=60, can_nang=176.0), "2/3 viện không đổi đầu vào"
+
+    dat, lech = pd_.check_pipeline_drift(BANG, _ho_so(can_nang=150.0), [("batch", lo[1])], db_path, phan)
+    assert not dat and lech == ["cột 'weight_kg' trung bình 80 -> 176 (+120%)"] and len(da_goi) == 1
+    v = get_violations(db_path)[0]
+    assert v["severity"] == "BREAKING" and "so trên 2/3 viện không đổi đầu vào" in v["details"]
+
+
+def test_phan_cung_dau_vao_khong_lech_thi_qua(db_path, lo, phien_ban_truoc, code_moi):
+    """Cả bảng lệch (do lô mới) nhưng phần cùng đầu vào không lệch -> code không sai, không cảnh báo."""
+    dat, _ = pd_.check_pipeline_drift(BANG, _ho_so(can_nang=176.0), [("batch", lo[1])], db_path,
+                                      lambda truoc: (_ho_so(so_dong=60), _ho_so(so_dong=60), "2/3 viện"))
+    assert dat and get_violations(db_path) == []
+
+
+def test_khong_tach_duoc_phan_cung_dau_vao_thi_chi_canh_bao(db_path, lo, phien_ban_truoc, code_moi):
+    dat, _ = pd_.check_pipeline_drift(BANG, _ho_so(can_nang=176.0), [("batch", lo[1])], db_path, lambda truoc: None)
+    v = get_violations(db_path)[0]
+    assert dat and v["severity"] == "WARNING" and "không tách được phần cùng đầu vào" in v["details"]
+
+
+def test_cung_dau_vao_thi_khong_can_tach_phan(db_path, phien_ban_truoc, code_moi):
+    def khong_duoc_goi(truoc):
+        raise AssertionError("cùng đầu vào thì so cả bảng")
+
+    assert not pd_.check_pipeline_drift(BANG, _ho_so(can_nang=176.0), phien_ban_truoc, db_path, khong_duoc_goi)[0]
+
+
 def test_code_doi_nhung_dau_ra_giong_thi_qua(db_path, phien_ban_truoc, code_moi):
     assert pd_.check_pipeline_drift(BANG, _ho_so(), phien_ban_truoc, db_path) == (True, [])
 

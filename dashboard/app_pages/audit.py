@@ -3,8 +3,7 @@
 import streamlit as st
 
 import chung
-from catalog_access.access import can_view_audit
-from catalog_access.audit import get_audit_logs, verify_audit_chain
+from governance_client.quyen import can_view_audit, get_audit_logs, verify_audit_chain
 
 st.title("Nhật ký audit", icon=":material/receipt_long:")
 st.caption("Mọi hành động (đăng nhập, đọc dữ liệu, cổng kiểm định, duyệt thay đổi) được ghi kèm chuỗi băm "

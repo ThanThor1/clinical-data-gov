@@ -16,7 +16,6 @@ Nhiệm vụ:
 import os
 import sys
 from typing import Any, Dict, List, Optional
-import pandas as pd
 
 # Thêm thư mục gốc dự án vào sys.path nếu cần
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -24,6 +23,7 @@ parent_dir = os.path.dirname(current_dir)
 if parent_dir not in sys.path:
     sys.path.insert(0, parent_dir)
 
+from catalog_access import db as _db
 from catalog_access.init_db import get_db_connection, now_str
 from catalog_access.audit import log_event
 
@@ -136,7 +136,7 @@ def list_datasets(
     query += " ORDER BY tier DESC, name ASC"
 
     if as_df:
-        df = pd.read_sql_query(query, conn, params=params)
+        df = _db.doc_df(conn, query, params)
         conn.close()
         return df
 

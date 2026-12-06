@@ -37,27 +37,25 @@ HANH_DONG_DOC = ("read", "select", "query")
 HANH_DONG_GHI = ("write", "update", "delete", "insert")
 
 
-class AccessDenied(PermissionError):
-    """Bị từ chối truy cập theo policies.yaml (dòng DENIED đã được ghi vào audit_log)."""
-
-    def __init__(self, nguoi_dung: str, bang: str, action: str, reason: str):
-        super().__init__(reason)
-        self.nguoi_dung = nguoi_dung
-        self.bang = bang
-        self.action = action
-        self.reason = reason
+# Cùng một lớp với lỗi SDK dựng lại từ phản hồi 403 của governance-api: bắt AccessDenied ở phía nào cũng được
+from governance_client.loi import AccessDenied  # noqa: E402,F401
 
 
 def load_policies(policy_path: Optional[str] = None) -> Dict[str, Any]:
-    """Tải tập luật phân quyền từ file YAML."""
-    path = os.path.abspath(policy_path or DEFAULT_POLICY_PATH)
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"Không tìm thấy file chính sách phân quyền tại: {path}")
-    dau_vet = os.stat(path).st_mtime_ns
-    da_doc = _CHINH_SACH_DA_DOC.get(path)
-    if da_doc is None or da_doc[0] != dau_vet:
-        with open(path, encoding="utf-8") as f:
-            da_doc = _CHINH_SACH_DA_DOC[path] = (dau_vet, yaml.safe_load(f))
+    """
+    Tập luật phân quyền hiện hành: kho cấu hình có phiên bản (governance/config_store.py, tài liệu policies.yaml);
+    `policy_path` / biến môi trường POLICIES_FILE -> đọc thẳng tệp đó.
+    """
+    from governance import config_store
+
+    if policy_path and not os.path.exists(policy_path):
+        raise FileNotFoundError(f"Không tìm thấy file chính sách phân quyền tại: {policy_path}")
+    khoa, tai_lieu = config_store.documents("policies", policy_path)
+    if not tai_lieu:
+        raise FileNotFoundError("Chưa có cấu hình phân quyền (policies.yaml) trong kho cấu hình")
+    da_doc = _CHINH_SACH_DA_DOC.get(khoa)
+    if da_doc is None or da_doc[0] is not tai_lieu:
+        da_doc = _CHINH_SACH_DA_DOC[khoa] = (tai_lieu, yaml.safe_load(next(iter(tai_lieu.values()))))
     return da_doc[1]
 
 
@@ -66,8 +64,11 @@ def resolve_role(user_identifier: str, policies: Optional[Dict[str, Any]] = None
     Vai trò của một tài khoản: CHỈ tra mục `users` trong policies.yaml.
     Tên vai trò ("data_engineer", "Kỹ sư dữ liệu", ...) không phải tài khoản -> không được nhận vai trò đó,
     nếu không ai gõ tên vai trò cũng có toàn quyền và audit_log không ghi được người thật.
+    Không có trong `users` thì thử `user_patterns` (mẫu tên, ví dụ "benh_vien_*" cho tài khoản từng bệnh viện).
     Tài khoản không có trong danh sách -> default_role (mặc định guest, bị từ chối mọi tầng dữ liệu).
     """
+    import fnmatch
+
     if not policies:
         policies = load_policies()
 
@@ -75,7 +76,19 @@ def resolve_role(user_identifier: str, policies: Optional[Dict[str, Any]] = None
     users_map = policies.get("users", {})
     if user_clean in users_map:
         return users_map[user_clean]
+    for mau, vai_tro in (policies.get("user_patterns") or {}).items():
+        if fnmatch.fnmatchcase(user_clean, str(mau).lower()):
+            return vai_tro
     return policies.get("default_role", "guest")
+
+
+TIEN_TO_TAI_KHOAN_VIEN = "benh_vien_"
+
+
+def hospital_of_account(nguoi_dung: str) -> Optional[str]:
+    """'benh_vien_146' -> '146'; tài khoản không phải của một bệnh viện -> None."""
+    ten = str(nguoi_dung).strip().lower()
+    return ten[len(TIEN_TO_TAI_KHOAN_VIEN):] or None if ten.startswith(TIEN_TO_TAI_KHOAN_VIEN) else None
 
 
 def get_role_info(nguoi_dung: str, policies: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -138,6 +151,11 @@ def evaluate_access(
     if action == "view_catalog":
         is_allowed = "catalog" in allowed_tiers
         reason = "Đọc danh mục catalog" if is_allowed else "Không có quyền xem catalog"
+    elif role_info.get("own_hospital_only") and not (
+            hospital_of_account(nguoi_dung) and bang.lower().endswith(f"_hospital_{hospital_of_account(nguoi_dung)}")):
+        is_allowed = False
+        reason = (f"Từ chối: Vai trò [{ten_vai_tro}] chỉ được động vào dữ liệu của chính viện mình "
+                  f"(tài khoản '{nguoi_dung}', bảng '{bang}')")
     elif tier not in allowed_tiers:
         is_allowed = False
         reason = f"Từ chối vi phạm bảo mật: Vai trò [{ten_vai_tro}] bị cấm truy cập dữ liệu tầng [{tier}] (bảng '{bang}')"

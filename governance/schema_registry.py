@@ -25,10 +25,10 @@ import json
 from typing import Optional
 
 import pandas as pd
-from pandas.api import types as ptypes
 
 from catalog_access.audit import log_event
 from catalog_access.init_db import get_db_connection, now_str
+from governance_client.ho_so import logical_type
 
 # Hai giá trị trung bình chênh nhau không quá 20% thì coi là "phân phối gần giống"
 NGUONG_LECH_TRUNG_BINH = 0.20
@@ -42,24 +42,6 @@ KIEU_SQL_CU = {"INTEGER": "int", "REAL": "float", "TEXT": "string", "BOOLEAN": "
 # ---------------------------------------------------------------------------
 # 1. Mô tả schema của một DataFrame
 # ---------------------------------------------------------------------------
-
-def logical_type(cot: pd.Series) -> str:
-    """
-    Đổi kiểu pandas sang kiểu logic: int | float | string | bool | datetime | unknown.
-    Cột không có giá trị nào (toàn rỗng, hoặc bảng 0 dòng) -> 'unknown' vì không đoán được kiểu.
-    """
-    if cot.notna().sum() == 0:
-        return "unknown"
-    if ptypes.is_bool_dtype(cot):
-        return "bool"
-    if ptypes.is_integer_dtype(cot):
-        return "int"
-    if ptypes.is_float_dtype(cot):
-        return "float"
-    if ptypes.is_datetime64_any_dtype(cot):
-        return "datetime"
-    return "string"
-
 
 def type_family(kieu: str) -> str:
     """int và float cùng họ 'number' (cột int có ô rỗng thì pandas đọc thành float)."""
