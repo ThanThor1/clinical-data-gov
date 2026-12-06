@@ -45,12 +45,9 @@ intelligence/ml_mortality/models/*
 
 *.pdf
 
-<<<<<<< HEAD
-
 # Trạng thái bộ giả lập bệnh viện, khóa chạy pipeline
 .simulator/
 .pipeline.lock
-=======
+
 docs/bao_cao/KICH_BAN_DEMO_UI.md
 docs/bao_cao/GIAI_THICH_CAC_TRANG_UI.md
->>>>>>> origin/main
