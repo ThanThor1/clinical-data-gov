@@ -1,12 +1,33 @@
-# Các dịch vụ dùng chung một ảnh (Dockerfile):
-#   spark-master, spark-worker-1, spark-worker-2 : cụm Spark standalone (profile "cluster")
-#   pipeline  : chạy kịch bản demo / đánh giá rồi thoát (profile "pipeline")
-#   dashboard : giao diện Streamlit ở http://localhost:8501
+# Hai phía tách biệt, chỉ nói chuyện qua HTTP:
+#
+#   NỀN TẢNG QUẢN TRỊ (governance platform)
+#     metadata-db    : PostgreSQL - catalog, hợp đồng / nguồn / phân quyền có phiên bản, provenance, lineage,
+#                      vi phạm, sổ audit, sự kiện OpenLineage
+#     governance-api : FastAPI ở http://localhost:8000 (tài liệu: /docs) - mọi bên khác chỉ đi qua đây
+#     dashboard      : Streamlit ở http://localhost:8501 - một client của API (người dùng đăng nhập, nhận token)
+#
+#   HỆ SINH THÁI DỮ LIỆU (data ecosystem)
+#     minio             : kho 3 tầng raw / standardized / ai_ready (bucket "lakehouse"); minio-init tạo bucket và
+#                         tài khoản kho của bệnh viện (chỉ ghi được raw/)
+#     hospital-simulator: các bệnh viện gửi đợt dữ liệu mới vài phút một lần, thỉnh thoảng kèm lỗi, rồi gửi lại
+#                         bản đúng (profile "simulator"); chỉ ghi tệp, mỗi viện một tài khoản benh_vien_<mã>
+#     airflow           : DAG chạy pipeline định kỳ, mỗi bước một task, chỉ chạy khi có đợt mới (profile "airflow",
+#                         http://localhost:8088)
+#     scheduler         : thay cho Airflow khi không cần giao diện (profile "scheduler") - KHÔNG bật cùng airflow
+#     pipeline          : kịch bản demo có kiểm soát (run_demo.py) và đo đánh giá (run_eval.py): cần các bước lặp lại
+#                         được, không ngẫu nhiên (profile "pipeline") - không chạy cùng lúc với simulator
+#     spark-master, spark-worker-1, spark-worker-2 : cụm Spark standalone (profile "cluster")
+#   Pipeline gửi governance-api HỒ SƠ / SỐ LIỆU TỔNG HỢP của từng lô (không gửi dữ liệu bệnh nhân), sự kiện
+#   OpenLineage (Spark gửi thẳng, http transport) và hỏi quyền khi đọc bảng; xác thực bằng GOVERNANCE_SERVICE_TOKEN.
+#
+#   docker compose up -d                                              # nền tảng + MinIO + dashboard
+#   docker compose --profile simulator --profile airflow up -d        # + bệnh viện gửi liên tục + Airflow
+#   docker compose logs -f hospital-simulator
 #
 # Cách dùng (từ gốc repo, đã có data/01_landing/{patient,lab,vitalPeriodic}.csv):
 #   CODE_VERSION=$(git describe --always --dirty) docker compose build
 #
-#   # a) Spark chạy ngay trong container pipeline (local[*])
+#   # Kịch bản demo có kiểm soát: a) Spark chạy ngay trong container pipeline (local[*])
 #   docker compose run --rm pipeline
 #
 #   # b) Spark chạy trên cụm 1 master + 2 worker
@@ -25,6 +46,11 @@
 #   docker compose up -d minio        # API http://localhost:9000, giao diện web http://localhost:9001
 #   Chạy pipeline từ máy (ngoài Docker): đặt LAKE_URI=s3://lakehouse và S3_ENDPOINT=http://localhost:9000
 #   (xem .env.example). Không đặt LAKE_URI thì dữ liệu nằm trong thư mục data/ như cũ.
+x-goi-api: &goi-api
+  # Phía hệ sinh thái gọi nền tảng qua mạng bằng token dịch vụ (đặt GOVERNANCE_SERVICE_TOKEN trong .env)
+  GOVERNANCE_API_URL: http://governance-api:8000
+  GOVERNANCE_SERVICE_TOKEN: ${GOVERNANCE_SERVICE_TOKEN:-doi-token-dich-vu-nay}
+
 x-anh-chung: &anh-chung
   image: clinical-data-gov:latest
   build:
@@ -59,6 +85,62 @@ services:
       timeout: 5s
       retries: 5
 
+  minio-init:
+    # Một lần: bucket + tài khoản kho của bệnh viện chỉ được ghi tiền tố raw/ (ảnh minio có sẵn lệnh mc)
+    image: minio/minio:RELEASE.2024-06-13T22-53-53Z
+    entrypoint: ["sh", "/khoi_tao.sh"]
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      HOSPITAL_S3_ACCESS_KEY: ${HOSPITAL_S3_ACCESS_KEY:-benh-vien}
+      HOSPITAL_S3_SECRET_KEY: ${HOSPITAL_S3_SECRET_KEY:-doi-mat-khau-benh-vien}
+    volumes:
+      - ./orchestration/minio/khoi_tao.sh:/khoi_tao.sh:ro
+    restart: "no"
+
+  metadata-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gov}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gov}
+      POSTGRES_DB: ${POSTGRES_DB:-governance}
+    volumes:
+      - metadata-db:/var/lib/postgresql/data
+    # Không mở cổng ra máy: chỉ governance-api đọc / ghi metadata. Cần xem trực tiếp: docker compose exec metadata-db psql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  governance-api:
+    <<: *anh-chung
+    command: ["python", "-m", "governance_api"]
+    depends_on:
+      metadata-db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      <<: *moi-truong-lake         # chỉ ĐỌC kho: kiểm tra lại checksum phiên bản, lịch sử Delta, đối chiếu catalog
+      CLINICAL_GOV_DB: postgresql://${POSTGRES_USER:-gov}:${POSTGRES_PASSWORD:-gov}@metadata-db:5432/${POSTGRES_DB:-governance}
+      GOVERNANCE_SERVICE_TOKEN: ${GOVERNANCE_SERVICE_TOKEN:-doi-token-dich-vu-nay}
+    volumes:
+      - ./data:/app/data
+      - api-state:/app/state      # khóa chuỗi băm sổ audit + khóa ký token đăng nhập (không chia với pipeline)
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   spark-master:
     <<: *anh-chung
     command: ["spark-class", "org.apache.spark.deploy.master.Master",
@@ -86,12 +168,14 @@ services:
 
   pipeline:
     <<: *anh-chung
-    command: ["python", "run_demo.py", "--reset"]
+    command: ["python", "run_demo.py"]
     depends_on:
       minio:
         condition: service_healthy
+      governance-api:
+        condition: service_healthy
     environment:
-      <<: *moi-truong-lake
+      <<: [*moi-truong-lake, *goi-api]
       SPARK_MASTER: ${SPARK_MASTER:-local[*]}
       # Executor trên worker gọi ngược về driver qua địa chỉ IP của container pipeline
       SPARK_DRIVER_HOST: auto
@@ -100,14 +184,128 @@ services:
       - "4040:4040"
     profiles: ["pipeline"]
 
+  # ---------------------------------------------------------------- vận hành liên tục (profile simulator / airflow)
+  chuan-bi-staging:
+    # Một lần: tách dữ liệu landing theo bệnh viện vào data/02_staging (nguồn dữ liệu của bộ giả lập)
+    <<: *anh-chung
+    command: ["python", "-m", "simulator", "--chi-chuan-bi"]
+    environment: {}
+    volumes:
+      - ./data:/app/data
+    restart: "no"
+    profiles: ["simulator"]
+
+  cap-token-benh-vien:
+    # Một lần, phía NỀN TẢNG: cấp token cho tài khoản benh_vien_<mã> của mọi viện (ký bằng khóa của governance-api)
+    <<: *anh-chung
+    command: ["python", "-m", "governance_api.cap_token_benh_vien", "--ra", "/app/credentials/benh_vien.json"]
+    depends_on:
+      chuan-bi-staging:
+        condition: service_completed_successfully
+    environment: {}
+    volumes:
+      - ./data:/app/data:ro
+      - api-state:/app/state
+      - hospital-credentials:/app/credentials
+    restart: "no"
+    profiles: ["simulator"]
+
+  hospital-simulator:
+    <<: *anh-chung
+    command: ["python", "-m", "simulator"]
+    depends_on:
+      cap-token-benh-vien:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      governance-api:
+        condition: service_healthy
+    environment:
+      # Không có token dịch vụ, không có tài khoản quản trị kho: chỉ token của từng viện + tài khoản chỉ-ghi-raw
+      LAKE_URI: ${LAKE_URI:-s3://lakehouse}
+      S3_ENDPOINT: ${S3_ENDPOINT_IN_DOCKER:-http://minio:9000}
+      S3_ACCESS_KEY: ${HOSPITAL_S3_ACCESS_KEY:-benh-vien}
+      S3_SECRET_KEY: ${HOSPITAL_S3_SECRET_KEY:-doi-mat-khau-benh-vien}
+      GOVERNANCE_API_URL: http://governance-api:8000
+      HOSPITAL_TOKENS_FILE: /app/credentials/benh_vien.json
+      SIMULATOR_STATE_FILE: /app/state/simulator.json
+      SIMULATOR_MOI_PHUT: ${SIMULATOR_MOI_PHUT:-3}
+      SIMULATOR_SO_VIEN: ${SIMULATOR_SO_VIEN:-3}
+      SIMULATOR_TY_LE_LOI: ${SIMULATOR_TY_LE_LOI:-0.15}
+    volumes:
+      - ./data:/app/data:ro
+      - simulator-state:/app/state
+      - hospital-credentials:/app/credentials:ro
+    restart: unless-stopped
+    profiles: ["simulator"]
+
+  airflow-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:-airflow}
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    profiles: ["airflow"]
+
+  airflow:
+    # Airflow standalone (api-server + scheduler + dag-processor + triggerer, LocalExecutor) cho demo; DAG ở
+    # orchestration/airflow/clinical_data_gov_dag.py, mỗi task một bước pipeline, gọi nền tảng qua governance-api.
+    image: clinical-data-gov-airflow:latest
+    build:
+      context: .
+      dockerfile: orchestration/airflow/Dockerfile
+      args:
+        CODE_VERSION: ${CODE_VERSION:-dev}
+    command: ["standalone"]
+    user: "1000:0"              # cùng uid với các container pipeline: đọc chung khóa giả danh trong volume state
+    depends_on:
+      airflow-db:
+        condition: service_healthy
+      governance-api:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      <<: [*moi-truong-lake, *goi-api]
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-airflow}@airflow-db:5432/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+      # Demo trên máy: không cần đăng nhập giao diện Airflow (mọi người là admin). Triển khai thật: bỏ dòng này.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+      CLINICAL_GOV_SCHEDULE: ${AIRFLOW_LICH:-*/5 * * * *}
+      PATIENT_HASH_KEY_FILE: /app/state/secrets/patient_hash.key
+      PIPELINE_LOCK_FILE: /app/state/pipeline.lock
+      # mã nguồn trong ảnh chỉ đọc với uid 1000: mọi thứ pipeline ghi ra đặt trong volume state
+      OPENLINEAGE_DIR: /app/state/openlineage
+      SPARK_MASTER: ${SPARK_MASTER:-local[*]}
+      SPARK_UI: "0"
+    volumes:
+      - state:/app/state
+      - airflow-logs:/opt/airflow/logs
+    ports:
+      - "8088:8080"
+    restart: unless-stopped
+    profiles: ["airflow"]
+
   scheduler:
     <<: *anh-chung
     command: ["python", "-m", "pipeline.lich_chay", "--moi-phut", "${LICH_MOI_PHUT:-15}"]
     depends_on:
       minio:
         condition: service_healthy
+      governance-api:
+        condition: service_healthy
     environment:
-      <<: *moi-truong-lake
+      <<: [*moi-truong-lake, *goi-api]
       SPARK_MASTER: ${SPARK_MASTER:-local[*]}
       SPARK_UI: "0"
     restart: unless-stopped
@@ -117,8 +315,13 @@ services:
   dashboard:
     <<: *anh-chung
     depends_on:
-      minio:
+      governance-api:
         condition: service_healthy
+    environment:
+      # Người dùng đăng nhập qua API, mọi lời gọi mang token của người đó (không dùng token dịch vụ).
+      # Token dịch vụ + kho chỉ để trang Demo khởi động pipeline ở tiến trình con (vai trò bảng điều khiển demo
+      # của hệ sinh thái) và gây / gỡ lỗi giả lập trên tầng raw.
+      <<: [*moi-truong-lake, *goi-api]
     ports:
       - "8501:8501"
     restart: unless-stopped
@@ -126,5 +329,16 @@ services:
 volumes:
   # dữ liệu 3 tầng (raw / standardized / ai_ready) của MinIO
   minio-data:
-  # metadata.db + khóa giả danh + khóa sổ audit, dùng chung cho pipeline và dashboard
+  # metadata của nền tảng (PostgreSQL)
+  metadata-db:
+  # khóa của governance-api (sổ audit, ký token)
+  api-state:
+  # token của các tài khoản bệnh viện (nền tảng cấp, bộ giả lập chỉ đọc)
+  hospital-credentials:
+  # trạng thái bộ giả lập (đã gửi tới bệnh nhân nào, đợt nào chờ gửi lại)
+  simulator-state:
+  # Airflow: metadata riêng của Airflow, log của task
+  airflow-db:
+  airflow-logs:
+  # phía pipeline: khóa giả danh bệnh nhân, khóa chạy, sự kiện OpenLineage dự phòng
   state:

@@ -46,6 +46,7 @@ LOAI_LOI = {
     "PRIVACY_UNDECLARED_COLUMN": "Tầng AI-ready chứa cột không khai báo trong hợp đồng",
     "PROVENANCE_UNVERIFIED": "File đầu vào không khớp checksum với phiên bản nào do pipeline tạo ra",
     "PIPELINE_OUTPUT_DRIFT": "Code pipeline đổi làm đầu ra lệch so với phiên bản trước (governance/pipeline_drift.py)",
+    "RAW_BATCH_MODIFIED": "File raw đã được nhận ở lần chạy trước bị gửi lại với nội dung khác (checksum đổi)",
     "SEMANTIC_MISMATCH": "Nguồn định nghĩa một cột khác với hợp đồng (sổ đăng ký nguồn sources/*.yaml)",
     # gate3 - AI readiness (governance/readiness.py): kiểm tra mức bộ dữ liệu
     "DISTRIBUTION_INCONSISTENCY": "Phân phối của một biến trong một lô gửi lệch so với toàn hệ thống (nghi sai đơn vị đo)",

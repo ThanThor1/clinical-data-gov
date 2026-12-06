@@ -17,10 +17,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import lake
-from catalog_access import register_dataset
-from catalog_access.data_access import to_catalog_path
-from governance.contracts import catalog_metadata
-from governance.sources import source_of_hospital
+from governance_client.catalog import register_dataset
+from governance_client.hop_dong import catalog_metadata, source_of_hospital
+from governance_client.kho import to_catalog_path
 from pipeline.split_snapshots import SAVE_DIR as RAW_DIR, danh_sach_vien, split_into_timestamps
 
 # Bản sao lưu của inject_errors chỉ đúng với lần chia đợt hiện tại -> chia lại thì xóa

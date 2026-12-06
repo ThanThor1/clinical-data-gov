@@ -8,6 +8,12 @@ os.environ.pop("LAKE_URI", None)
 if os.environ.get("TEST_LAKE_URI"):
     os.environ["LAKE_URI"] = os.environ["TEST_LAKE_URI"]
 
+# DB mặc định của cả phiên test (kho cấu hình, các hàm không truyền db_path): tệp tạm, không đụng metadata.db của repo
+if not os.environ.get("CLINICAL_GOV_DB_GIU"):
+    import tempfile
+
+    os.environ["CLINICAL_GOV_DB"] = os.path.join(tempfile.mkdtemp(prefix="cdg_test_"), "mac_dinh.db")
+
 import pytest
 
 from catalog_access.init_db import init_database
@@ -52,10 +58,28 @@ def khoa_kiem_thu(tmp_path_factory):
         yield
 
 
+def tao_db_tam(thu_muc) -> str:
+    """
+    DB tạm cho một test: tệp SQLite trong `thu_muc`; đặt TEST_PG_URL (postgresql://...) thì là một schema PostgreSQL
+    riêng (chạy lại các test của nền tảng trên PostgreSQL như khi triển khai).
+    """
+    url_pg = os.environ.get("TEST_PG_URL")
+    if not url_pg:
+        return str(thu_muc / "test_metadata.db")
+    import uuid
+
+    import psycopg
+
+    schema = f"t_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(url_pg, autocommit=True) as kn:
+        kn.execute(f"CREATE SCHEMA {schema}")
+    return f"{url_pg}{'&' if '?' in url_pg else '?'}options=-csearch_path%3D{schema}"
+
+
 @pytest.fixture
 def db_path(tmp_path):
     """DB tạm, KHÔNG nạp dữ liệu mẫu (seed_sample_data=False), không đụng metadata.db thật."""
-    duong_dan = str(tmp_path / "test_metadata.db")
+    duong_dan = tao_db_tam(tmp_path)
     init_database(duong_dan, seed_sample_data=False)
     return duong_dan
 
@@ -92,6 +116,6 @@ def mt(tmp_path, db_path):
 def mt_dung_chung(tmp_path_factory):
     """Như mt nhưng dùng chung cho cả một file test (khi các test chỉ đọc, không sửa dữ liệu)."""
     goc = tmp_path_factory.mktemp("mt")
-    db = str(goc / "test_metadata.db")
+    db = tao_db_tam(goc)
     init_database(db, seed_sample_data=False)
     return tao_moi_truong_mau(goc, db)

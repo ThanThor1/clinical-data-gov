@@ -6,8 +6,8 @@ import pandas as pd
 import streamlit as st
 
 import chung
-from catalog_access.catalog import get_dataset, list_datasets
-from governance.schema_registry import get_schema_history
+from governance_client.catalog import get_dataset, list_datasets
+from governance_client.cong import get_schema_history
 
 st.title("Danh mục dữ liệu", icon=":material/menu_book:")
 st.caption("Mọi bảng qua ba tầng: Raw (bản gốc mỗi viện gửi), Standardized (đã chuẩn hóa, gộp các viện), "

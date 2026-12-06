@@ -1,9 +1,11 @@
 """
 Vận hành từ dashboard: chạy pipeline ở nền, gây / gỡ lỗi giả lập, theo dõi lần chạy đang diễn ra.
 
-Pipeline chạy trong tiến trình con (python -m pipeline.run_pipeline), không chặn giao diện: mọi trang đọc trạng thái
-từ tệp ghi cạnh metadata.db (.dashboard/), nên mở dashboard ở tab khác cũng thấy tiến độ. Khóa flock của
-run_pipeline vẫn đảm bảo không có hai lần chạy chồng nhau (kể cả lần chạy từ lịch / Airflow).
+Đây là bảng điều khiển demo phía HỆ SINH THÁI dữ liệu (kho + pipeline), không phải phía nền tảng quản trị:
+pipeline chạy trong tiến trình con (python -m pipeline.run_pipeline) như khi chạy từ lịch, tự nói chuyện với
+governance-api bằng token dịch vụ của nó; dashboard chỉ khởi động và đọc nhật ký. Trạng thái ghi ở thư mục
+DASHBOARD_STATE_DIR (mặc định .dashboard/ cạnh metadata DB cục bộ, hoặc ở gốc repo khi dùng API ở xa) để tab khác
+cũng thấy tiến độ. Khóa flock của run_pipeline đảm bảo không có hai lần chạy chồng nhau.
 """
 
 import json
@@ -14,9 +16,9 @@ import time
 from datetime import datetime
 from typing import Optional
 
-import catalog_access.init_db as init_db
 import lake
-from governance.provenance import file_checksum
+from governance_client import ket_noi
+from governance_client.kho import file_checksum
 from pipeline import inject_errors
 
 GOC_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,8 +47,19 @@ TEN_CONG = {"gate1": "gate1 · cấu trúc lô (schema, hợp đồng)", "gate2"
 # Tệp trạng thái (cạnh metadata.db đang dùng)
 # ---------------------------------------------------------------------------
 
+def _db_cuc_bo() -> Optional[str]:
+    """Đường dẫn metadata DB cục bộ khi API chạy trong tiến trình trên một tệp SQLite; còn lại None."""
+    if ket_noi.la_tu_xa():
+        return None
+    import catalog_access.init_db as init_db
+
+    return None if init_db.is_postgres() else init_db.DEFAULT_DB_PATH
+
+
 def _thu_muc() -> str:
-    duong_dan = os.path.join(os.path.dirname(os.path.abspath(init_db.DEFAULT_DB_PATH)), ".dashboard")
+    db = _db_cuc_bo()
+    duong_dan = os.environ.get("DASHBOARD_STATE_DIR") or (
+        os.path.join(os.path.dirname(os.path.abspath(db)), ".dashboard") if db else os.path.join(GOC_REPO, ".dashboard"))
     os.makedirs(duong_dan, exist_ok=True)
     return duong_dan
 
@@ -91,7 +104,11 @@ def chay_pipeline(ghi_chu: str, nguoi: str) -> bool:
     if dang_chay():
         return False
     log = _tep("pipeline.log")
-    moi_truong = {**os.environ, "PYTHONUNBUFFERED": "1", "CLINICAL_GOV_DB": init_db.DEFAULT_DB_PATH}
+    moi_truong = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    if not ket_noi.la_tu_xa():
+        import catalog_access.init_db as init_db
+
+        moi_truong["CLINICAL_GOV_DB"] = init_db.DEFAULT_DB_PATH      # API trong tiến trình con dùng cùng DB
     with open(log, "w", encoding="utf-8") as f:
         tt = subprocess.Popen([sys.executable, "-m", "pipeline.run_pipeline", "--ghi-chu", f"{ghi_chu} ({nguoi})"],
                               cwd=GOC_REPO, stdout=f, stderr=subprocess.STDOUT, env=moi_truong)

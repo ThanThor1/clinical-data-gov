@@ -4,10 +4,8 @@ import pandas as pd
 import streamlit as st
 
 import chung
-import lake
-from catalog_access.data_access import from_catalog_path, is_delta_table
-from governance.provenance import (format_trace, get_batches, get_dataset_versions, source_batches, trace_version,
-                                   verify_version)
+from governance_client.provenance import (delta_history, format_trace, get_batches, get_dataset_versions,
+                                          source_batches, trace_version, verify_version)
 
 st.title("Lịch sử tạo dữ liệu (provenance)", icon=":material/history:")
 st.caption("Mỗi lần chạy pipeline ghi lại từng lô nguồn (file, checksum SHA-256, số dòng, kết quả cổng) và từng phiên "
@@ -59,13 +57,11 @@ with tab_pb:
             if len(cay) > 80:
                 cay = cay[:80] + [f"... (còn {len(cay) - 80} dòng)"]
             st.code("\n".join(cay), language=None)
-        duong_dan = from_catalog_path(v["file_path"])
-        if is_delta_table(duong_dan):
+        lich_su_delta = delta_history(v["file_path"])
+        if lich_su_delta:
             with st.expander("Lịch sử phiên bản Delta Lake (time travel)", icon=":material/restore:"):
-                ls = pd.DataFrame(lake.delta_table(duong_dan).history())
-                if "timestamp" in ls.columns:
-                    ls["timestamp"] = pd.to_datetime(ls["timestamp"], unit="ms")
-                st.dataframe(ls[[c for c in ("version", "timestamp", "operation", "engineInfo") if c in ls.columns]].head(20),
+                ls = pd.DataFrame(lich_su_delta)
+                st.dataframe(ls[[c for c in ("version", "timestamp", "operation", "engineInfo") if c in ls.columns]],
                              hide_index=True, alt="Lịch sử phiên bản Delta",
                              column_config={"version": "Phiên bản", "timestamp": "Lúc ghi", "operation": "Thao tác",
                                             "engineInfo": "Công cụ"})

@@ -1,5 +1,11 @@
 # Governance – Cổng kiểm tra, phát hiện vi phạm, lineage (Người 2)
 
+> **Vị trí trong kiến trúc.** `governance/` (cùng `catalog_access/`) là phần lõi của NỀN TẢNG QUẢN TRỊ: chỉ chạy bên
+> trong `governance-api` (`governance_api/`), đọc / ghi metadata DB (PostgreSQL hoặc SQLite). Pipeline và dashboard
+> KHÔNG import các module này: chúng gọi API qua `governance_client/` (SDK), gửi hồ sơ / số liệu tổng hợp thay vì dữ
+> liệu bệnh nhân. Hợp đồng, sổ nguồn, phân quyền đọc từ kho cấu hình có phiên bản `config_store.py` (YAML trong repo
+> chỉ để nạp lần đầu).
+
 ## 1. Engine hoạt động thế nào
 
 Cổng kiểm tra không đọc thẳng dữ liệu mà đọc **hồ sơ dữ liệu** (`profiling.py`): số dòng, kiểu, số ô trống,
@@ -58,7 +64,10 @@ Hợp đồng chỉ bắt giá trị sai luật. Lỗi code có thể cho ra d�
 pound vẫn nằm trong [20, 400]; nhãn tử vong bị đảo vẫn là 0/1). Mỗi phiên bản bảng đầu ra lưu phiên bản code
 (git + băm nội dung mã nguồn), dấu vân tay đầu vào (theo checksum các lô raw gốc) và hồ sơ đầu ra. Trước khi ghi
 phiên bản mới, nếu code đã đổi: so hồ sơ với phiên bản trước (cột thêm / bớt / đổi kiểu, trung bình lệch > 20%,
-% trống tăng > 10 điểm, số dòng khác) → **cùng đầu vào: BREAKING, chặn**; khác đầu vào: WARNING. Không so khi
+% trống tăng > 10 điểm, số dòng khác) → **cùng đầu vào: BREAKING, chặn**. Code đổi CÙNG LÚC với lô mới (đầu vào cả
+bảng khác): bảng standardized tách các viện có đầu vào y hệt phiên bản trước (kết quả một viện chỉ phụ thuộc lô của
+viện đó), so phần đó ở bản cũ (Delta time travel) và bản mới như cùng đầu vào → lệch là do code → **vẫn chặn**; chỉ
+khi không tách được (mọi viện đều đổi, hoặc bảng AI-ready) mới so cả bảng và chỉ WARNING. Không so khi
 code không đổi, khi đã có phiên bản do chính code này tạo từ cùng đầu vào, hoặc khi phiên bản code đã được duyệt
 (`approve_code_version`, thay đổi đầu ra là cố ý).
 
@@ -93,7 +102,9 @@ ghi vào bảng standardized một lần mỗi lần chạy; báo cáo + datashe
 Cạnh lineage giữa các tầng raw → standardized → ai_ready **không còn viết tay**: Spark có gắn listener OpenLineage
 (`io.openlineage:openlineage-spark_2.13:1.55.0`, cấu hình ở `pipeline/spark_session.py`). Mỗi lệnh ghi bảng Delta sinh
 một sự kiện JSON mang facet `columnLineage` (cột đích ← các cột nguồn, kèm loại phép), ghi vào `.lineage/` cạnh
-metadata.db (file transport, không cần máy chủ OpenLineage).
+gửi tới governance-api: có `GOVERNANCE_API_URL` thì Spark gửi http thẳng tới `POST /api/v1/lineage` (như gửi
+Marquez); không có thì ghi tệp ở `.lineage/` và pipeline chuyển tiếp lên API. Nền tảng lưu sự kiện vào bảng
+`openlineage_events`, rồi dựng cạnh khi pipeline báo đã ghi xong bảng (`lineage.ingest`).
 
 ```
 standardize.py / build_ai_ready.py
@@ -116,9 +127,10 @@ standardize.py / build_ai_ready.py
 ```
 
 Cột `lineage_edges.origin`: `openlineage` (Spark tự thu) · `source_registry` (tham số gốc → raw, từ `sources/*.yaml`;
-bộ chuyển Challenge 2012 không chạy trong Spark nên vẫn sinh từ sổ nguồn) · `rename` (đổi tên đã duyệt) · `manual`
-(viết tay, chỉ còn là dự phòng và dùng trong test). Cạnh đã có chỉ bị ghi đè bởi nguồn tin cậy bằng hoặc hơn
-(`manual` < `source_registry` < `rename` < `openlineage`).
+bộ chuyển Challenge 2012 không chạy trong Spark nên vẫn sinh từ sổ nguồn) · `manual` (viết tay, chỉ còn là dự phòng
+và dùng trong test). Cạnh đã có chỉ bị ghi đè bởi nguồn tin cậy bằng hoặc hơn (`manual` < `source_registry` <
+`openlineage`). Cột bệnh viện gửi dưới tên mới đã được duyệt (vd. `weight` = `admissionweight`) KHÔNG có cạnh riêng:
+cạnh ghi theo tên hợp đồng, đổi tên nằm ở provenance của lô (`batch_ingestions.mapping`).
 
 **Thứ tự:** gate1 / gate2 chạy TRƯỚC khi ghi bảng, nên ở lần chạy đầu chưa có cạnh tự động. (a) Bảng
 `raw_<loại>_hospital_X` chưa có cạnh đi ra → tra tác động theo một bảng `raw_<loại>_hospital_*` khác (mọi viện đi qua
@@ -149,7 +161,8 @@ có danh sách rỗng.
 | `PRIVACY_SENSITIVE_COLUMN` | bảng tầng ai_ready có cột định danh (cột `sensitive: true` ở bất kỳ hợp đồng nào) | BREAKING |
 | `PRIVACY_UNDECLARED_COLUMN` | bảng tầng ai_ready có cột không khai báo trong hợp đồng | BREAKING |
 | `PROVENANCE_UNVERIFIED` | file đầu vào không khớp checksum với phiên bản nào pipeline đã ghi (`provenance.verify_input`) | BREAKING |
-| `PIPELINE_OUTPUT_DRIFT` | code pipeline (hoặc chỉ hợp đồng) đổi mà đầu ra lệch so với phiên bản trước (`pipeline_drift.check_pipeline_drift`) | code đổi: BREAKING nếu cùng đầu vào, không thì WARNING; chỉ hợp đồng đổi: WARNING |
+| `PIPELINE_OUTPUT_DRIFT` | code pipeline (hoặc chỉ hợp đồng) đổi mà đầu ra lệch so với phiên bản trước (`pipeline_drift.check_pipeline_drift`) | code đổi: BREAKING nếu cùng đầu vào hoặc phần cùng đầu vào (các viện không đổi) lệch, không thì WARNING; chỉ hợp đồng đổi: WARNING |
+| `RAW_BATCH_MODIFIED` | file raw đã được nhận ở lần chạy trước bị gửi đè với nội dung khác (`pipeline/standardize.bao_file_da_nhan_bi_sua`); lô vẫn qua gate1 / gate2 như lô mới | WARNING |
 | `SEMANTIC_MISMATCH` | nguồn định nghĩa một cột khác hợp đồng (`sources.check_source_semantics`) | WARNING |
 | `DISTRIBUTION_INCONSISTENCY` | gate3: trung vị một biến trong lô gửi lệch so với toàn hệ thống | BREAKING nếu ≥ 3 lần (nghi sai đơn vị), WARNING nếu ≥ 2 lần |
 | `LABEL_INTEGRITY` | gate3: tỷ lệ nhãn ngoài khoảng tham chiếu / nhãn mâu thuẫn / nhãn thiếu bị gán 0 | BREAKING với tỷ lệ nhãn; hai loại sau theo luật > 1% và ≥ `min_bad_rows` |
@@ -171,9 +184,11 @@ Có luật này, trên dữ liệu thật chỉ còn 6 lô vital bị chặn, đ
 
 ## 3. Người 1 gọi thế nào
 
+Từ pipeline (phía hệ sinh thái) – qua governance-api, không mở metadata DB:
+
 ```python
-from governance.gates import check_gate
-from governance.lineage import record_lineage
+from governance_client.cong import check_gate          # tính hồ sơ của lô tại chỗ, gửi hồ sơ lên API
+from governance_client.lineage import record_lineage
 
 df = pd.read_csv(".../hospital_B/<snapshot>/patient.csv")
 dat, loi = check_gate("raw_patient_hospital_B", df, "gate1")      # schema + hợp đồng
@@ -192,7 +207,8 @@ record_lineage("standardized_patients", "ai_ready_icu_mortality",
                {"weight_kg": "weight_kg"}, transformation="chọn biến đầu vào AI", kind="direct", origin="manual")
 ```
 
-Mọi hàm nhận thêm `db_path=None` (mặc định `metadata.db`). Muốn báo cáo chi tiết thì dùng
+Bên trong nền tảng (governance-api, kiểm thử) gọi thẳng `governance.gates.check_gate` / `governance.lineage`; mọi hàm
+nhận thêm `db_path=None` (mặc định `CLINICAL_GOV_DB`). Muốn báo cáo chi tiết thì dùng
 `check_gate_detailed(...)` (trả list dict: rule, column, severity, message, observed, expected) –
 mỗi lô chỉ gọi **một trong hai** hàm vì cả hai đều ghi schema/violations.
 
@@ -205,7 +221,8 @@ python -m governance.demo_governance --fake --db /tmp/x.db   # demo bằng dữ 
 python -m governance.violation_engine            # thống kê vi phạm trong metadata.db
 ```
 
-Module: `contracts.py` (đọc YAML, phiên bản cấu hình, ngưỡng biến đổi) · `schema_registry.py` (+ duyệt đổi tên cột) · `lineage.py` ·
+Module: `config_store.py` (kho cấu hình có phiên bản trong metadata DB) · `contracts.py` (hợp đồng, phiên bản cấu
+hình, ngưỡng biến đổi) · `schema_registry.py` (+ duyệt đổi tên cột) · `lineage.py` ·
 `openlineage_ingest.py` (lineage tự động từ Spark, mô tả phép biến đổi ở `lineage_descriptions.yaml`) · `provenance.py`
 (lần chạy, lô, phiên bản, checksum, phiên bản code) · `pipeline_drift.py` · `sources.py` (sổ đăng ký nguồn) ·
 `privacy.py` (giả danh HMAC, luật tầng AI-ready) · `violation_engine.py` (+ vòng đời vi phạm, chấp nhận rủi ro) ·

@@ -13,17 +13,33 @@ CAC_BANG = {"datasets", "schema_versions", "lineage_edges", "violations", "audit
 
 
 def _cac_bang(db):
-    conn = sqlite3.connect(db)
-    ten = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    conn.close()
-    return ten
+    from catalog_access import db as _db
+    from catalog_access.init_db import get_db_connection
+
+    conn = get_db_connection(db)
+    try:
+        if _db.la_ket_noi_pg(conn):
+            cau = "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"
+        else:
+            cau = "SELECT name FROM sqlite_master WHERE type = 'table'"
+        return {r[0] for r in conn.execute(cau).fetchall()}
+    finally:
+        conn.close()
 
 
 def _cac_cot(db, bang):
-    conn = sqlite3.connect(db)
-    cot = [r[1] for r in conn.execute(f"PRAGMA table_info({bang})")]
-    conn.close()
-    return cot
+    from catalog_access import db as _db
+    from catalog_access.init_db import get_db_connection
+
+    conn = get_db_connection(db)
+    try:
+        if _db.la_ket_noi_pg(conn):
+            return [r[0] for r in conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() "
+                "AND table_name = ? ORDER BY ordinal_position", (bang,)).fetchall()]
+        return [r[1] for r in conn.execute(f"PRAGMA table_info({bang})").fetchall()]
+    finally:
+        conn.close()
 
 
 def test_tao_du_cac_bang(db_path):

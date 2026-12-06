@@ -14,7 +14,6 @@ Chạy thử: python -m governance.sources
 """
 
 import copy
-import glob
 import os
 from typing import Iterable, Optional
 
@@ -30,26 +29,40 @@ _BO_NHO_DEM: dict = {}
 
 
 def load_sources(sources_dir: Optional[str] = None) -> list[dict]:
-    """Các nguồn trong sổ đăng ký (đọc lại khi file YAML đổi). Đúng một nguồn có `hospitals: default`."""
-    thu_muc = os.path.abspath(sources_dir or SOURCES_DIR)
-    cac_file = sorted(glob.glob(os.path.join(thu_muc, "*.yaml")))
-    dau_vet = tuple((f, os.stat(f).st_mtime_ns) for f in cac_file)
-    da_luu = _BO_NHO_DEM.get(thu_muc)
-    if da_luu is None or da_luu[0] != dau_vet:
-        cac_nguon = []
-        for duong_dan in cac_file:
-            with open(duong_dan, encoding="utf-8") as f:
-                nguon = yaml.safe_load(f)
-            for truong in ("name", "system", "format", "hospitals"):
-                if truong not in nguon:
-                    raise ValueError(f"Nguồn '{os.path.basename(duong_dan)}' thiếu trường '{truong}'")
-            if nguon["hospitals"] != "default":
-                nguon["hospitals"] = [str(m) for m in nguon["hospitals"]]
-            cac_nguon.append(nguon)
-        if sum(1 for n in cac_nguon if n["hospitals"] == "default") != 1:
-            raise ValueError("Sổ đăng ký nguồn phải có đúng một nguồn 'hospitals: default'")
-        _BO_NHO_DEM[thu_muc] = da_luu = (dau_vet, cac_nguon)
+    """
+    Các nguồn trong sổ đăng ký hiện hành (kho cấu hình có phiên bản, governance/config_store.py; `sources_dir` /
+    biến môi trường SOURCES_DIR -> đọc thẳng thư mục đó). Đúng một nguồn có `hospitals: default`.
+    """
+    from governance import config_store
+
+    khoa, tai_lieu = config_store.documents("sources", sources_dir)
+    da_luu = _BO_NHO_DEM.get(khoa)
+    if da_luu is None or da_luu[0] is not tai_lieu:
+        _BO_NHO_DEM[khoa] = da_luu = (tai_lieu, parse_sources(tai_lieu))
     return copy.deepcopy(da_luu[1])
+
+
+def parse_sources(tai_lieu: dict) -> list[dict]:
+    """
+    Đọc và kiểm tra cả sổ đăng ký ({tên tệp: nội dung YAML}): mỗi nguồn đủ trường, đúng một nguồn
+    `hospitals: default`. Sai -> ValueError. Trang Cấu hình dùng hàm này để kiểm tra trước khi lưu.
+    """
+    cac_nguon = []
+    for ten_tep, noi_dung in tai_lieu.items():
+        nguon = yaml.safe_load(noi_dung)
+        if not isinstance(nguon, dict):
+            raise ValueError(f"Nguồn '{ten_tep}' phải là một bảng khóa: giá trị")
+        for truong in ("name", "system", "format", "hospitals"):
+            if truong not in nguon:
+                raise ValueError(f"Nguồn '{ten_tep}' thiếu trường '{truong}'")
+        if nguon["hospitals"] != "default":
+            if not isinstance(nguon["hospitals"], list):
+                raise ValueError(f"Nguồn '{ten_tep}': hospitals phải là 'default' hoặc danh sách mã viện")
+            nguon["hospitals"] = [str(m) for m in nguon["hospitals"]]
+        cac_nguon.append(nguon)
+    if sum(1 for n in cac_nguon if n["hospitals"] == "default") != 1:
+        raise ValueError("Sổ đăng ký nguồn phải có đúng một nguồn 'hospitals: default'")
+    return cac_nguon
 
 
 def source_of_hospital(ma_vien: str, sources_dir: Optional[str] = None) -> dict:

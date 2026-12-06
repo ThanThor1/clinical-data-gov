@@ -13,8 +13,7 @@ import pytest
 
 from catalog_access import get_audit_logs, register_dataset
 from governance import openlineage_ingest as ol
-from governance.lineage import (get_affected_ai_tables, get_impact_paths, get_lineage_edges, record_lineage,
-                                record_rename_lineage)
+from governance.lineage import get_affected_ai_tables, get_impact_paths, get_lineage_edges, record_lineage
 from governance.violation_engine import get_violations, report_violation, update_affected_ai_tables
 from pipeline.spark_session import OPENLINEAGE_LISTENER
 
@@ -170,13 +169,25 @@ def test_kiem_tra_do_day_du_va_loi_thoi(db_path):
     assert all(v["severity"] == "WARNING" for v in vi_pham)
 
 
-def test_canh_openlineage_khong_bi_ha_xuong_doi_ten(db_path):
-    record_lineage("raw_patient_hospital_B", STD_P, {"admissionweight": "weight_kg"}, "tự động", db_path,
-                   origin="openlineage")
-    record_lineage("raw_patient_hospital_B", STD_P, {"weight": "weight_kg"}, "tự động", db_path, origin="openlineage")
-    record_rename_lineage("raw_patient_hospital_B", "weight", "admissionweight", "đổi tên đã duyệt #1", db_path)
-    canh = {c["source_column"]: c["origin"] for c in get_lineage_edges(db_path, STD_P)}
-    assert canh == {"admissionweight": "openlineage", "weight": "openlineage"}
+def test_cot_doi_ten_da_duyet_ghi_theo_ten_hop_dong(db_path):
+    """Viện B gửi cân nặng dưới tên 'weight', đã duyệt = admissionweight: chỉ MỘT cạnh, theo tên hợp đồng."""
+    from catalog_access.init_db import get_db_connection
+
+    conn = get_db_connection(db_path)
+    conn.execute("INSERT INTO schema_approvals (table_name, source_column, target_column, approved_by, approved_at) "
+                 "VALUES ('raw_patient_hospital_B', 'weight', 'admissionweight', 'engineer_alice', '2026-01-01')")
+    conn.commit()
+    conn.close()
+    anh_xa = ol.AnhXaDataset(db_path)
+    assert anh_xa("file", "/d/raw/hospital_B/dot_3/patient.csv", "weight") == [("raw_patient_hospital_B",
+                                                                                "admissionweight")]
+    # Đổi tên chỉ áp cho đúng bảng đã duyệt
+    assert anh_xa("file", "/d/raw/hospital_C/dot_3/patient.csv", "weight") == [("raw_patient_hospital_C", "weight")]
+    canh = [ol.Canh(*anh_xa("file", f"/d/raw/hospital_B/{dot}/patient.csv", cot)[0], "weight_kg", "direct", "x")
+            for dot, cot in (("dot_1", "admissionweight"), ("dot_3", "weight"))]
+    ol.thay_the_canh(STD_P, canh, db_path)
+    assert {(c["source_table"], c["source_column"]) for c in get_lineage_edges(db_path, STD_P)} == {
+        ("raw_patient_hospital_B", "admissionweight")}
 
 
 # ---------------------------------------------------------------------------
@@ -221,8 +232,16 @@ def test_thu_lineage_tu_tep_su_kien(su_kien, db_path, tmp_path):
     kq = ol.thu_lineage(_spark_gia(su_kien.tep), STD_P, duong_dan, cot, 0, db_path)
     assert kq["nguon"] == "openlineage" and kq["so_canh"] > 0
     assert {c["origin"] for c in get_lineage_edges(db_path, STD_P)} == {"openlineage"}
-    # Sự kiện đã dùng được lưu cạnh metadata.db; gcs không có cạnh đi vào (dữ liệu giả không có bảng APACHE)
-    assert os.path.exists(tmp_path / ".lineage" / "ngoai_lan_chay" / f"{STD_P}.json")
+    # Sự kiện đã dùng được lưu trong metadata DB (bảng openlineage_events), đánh dấu dùng cho bảng nào
+    from catalog_access.init_db import get_db_connection
+    conn = get_db_connection(db_path)
+    try:
+        dung = conn.execute("SELECT used_for, used_in_run FROM openlineage_events WHERE used_for = ?",
+                            (STD_P,)).fetchall()
+    finally:
+        conn.close()
+    assert [tuple(d) for d in dung] == [(STD_P, "ngoai_lan_chay")]
+    # gcs không có cạnh đi vào (dữ liệu giả không có bảng APACHE)
     assert [(v["error_type"], v["column"]) for v in kq["vi_pham"]] == [("LINEAGE_INCOMPLETE", "gcs")]
 
 

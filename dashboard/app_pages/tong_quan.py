@@ -5,9 +5,10 @@ import pandas as pd
 import streamlit as st
 
 import chung
-from catalog_access.audit import verify_audit_chain
-from catalog_access.catalog import list_datasets
-from governance.readiness import get_readiness_reports
+from governance_client.catalog import list_datasets
+from governance_client.cong import get_readiness_reports
+from governance_client.provenance import blocking_counts_by_run
+from governance_client.quyen import verify_audit_chain
 
 cac_lan = chung.lan_chay()
 vp = chung.vi_pham()
@@ -136,10 +137,8 @@ with tab_bieu_do:
     trai, phai = st.columns([3, 2], gap="large")
     with trai:
         st.markdown("#### Lỗi chặn ở mỗi lần chạy")
-        theo_lan = chung.doc_sql(
-            "SELECT r.run_id, r.started_at, r.note, r.status, COUNT(v.id) AS so FROM pipeline_runs r "
-            "LEFT JOIN violations v ON v.run_id = r.run_id AND v.severity IN ('BREAKING', 'CRITICAL') "
-            "WHERE r.status != 'RUNNING' GROUP BY r.run_id ORDER BY r.started_at DESC LIMIT 12")
+        theo_lan = pd.DataFrame(blocking_counts_by_run(12),
+                                columns=["run_id", "started_at", "note", "status", "so"])
         if theo_lan.empty:
             st.caption("Chưa có dữ liệu.")
         else:

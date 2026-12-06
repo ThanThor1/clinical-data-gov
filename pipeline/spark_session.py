@@ -13,9 +13,10 @@ Cấu hình bằng biến môi trường:
                               "auto" -> lấy địa chỉ IP của máy / container đang chạy driver.
                               Không đặt và chạy local -> 127.0.0.1 (không phụ thuộc mạng)
     OPENLINEAGE_ENABLED       1 (mặc định) -> gắn listener OpenLineage: mỗi lệnh ghi bảng, Spark tự sinh lineage mức cột
-                              từ kế hoạch thực thi, ghi thành tệp JSON (governance/openlineage_ingest.py đọc lại).
+                              từ kế hoạch thực thi, gửi tới governance-api (http, khi có GOVERNANCE_API_URL) hoặc
+                              ghi thành tệp JSON rồi pipeline chuyển tiếp lên API (governance_client/openlineage.py).
                               0 -> tắt: pipeline dùng danh sách lineage viết tay (governance/lineage.py) và cảnh báo.
-    OPENLINEAGE_DIR           thư mục nhận sự kiện OpenLineage, mặc định .lineage/ cạnh metadata.db
+    OPENLINEAGE_DIR           thư mục nhận sự kiện OpenLineage (chế độ file), mặc định .lineage/ ở gốc repo
 
 Lần chạy đầu tiên Spark tải jar Delta Lake từ Maven (khoảng 90 MB, lưu ở ~/.ivy2.5.2), các lần sau dùng lại.
 Cần Java 17 trở lên.
@@ -56,26 +57,38 @@ def openlineage_enabled() -> bool:
 
 
 def openlineage_dir() -> str:
-    """Thư mục gốc chứa sự kiện OpenLineage: OPENLINEAGE_DIR, mặc định .lineage/ cạnh metadata.db."""
+    """Thư mục gốc chứa tệp sự kiện OpenLineage (chế độ file): OPENLINEAGE_DIR, mặc định .lineage/ ở gốc repo."""
     if os.environ.get("OPENLINEAGE_DIR"):
         return os.path.abspath(os.environ["OPENLINEAGE_DIR"])
-    from catalog_access.init_db import DEFAULT_DB_PATH
-    return os.path.join(os.path.dirname(os.path.abspath(DEFAULT_DB_PATH)), ".lineage")
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".lineage")
 
 
 def _cau_hinh_openlineage(builder, thu_muc_nhan: str):
     """
-    Listener ghi mỗi sự kiện thành một tệp JSON trong `thu_muc_nhan` (file transport, không cần máy chủ OpenLineage).
+    Nơi listener gửi sự kiện:
+      - có GOVERNANCE_API_URL: http transport, gửi thẳng tới governance-api POST /api/v1/lineage (như gửi tới Marquez),
+        xác thực bằng token dịch vụ GOVERNANCE_SERVICE_TOKEN (che trong Spark UI nhờ spark.redaction.regex);
+      - không có: ghi mỗi sự kiện thành một dòng JSON trong `thu_muc_nhan` (file transport); pipeline đọc rồi chuyển
+        tiếp lên API (governance_client/openlineage.py).
     Tắt các facet chép kế hoạch truy vấn (spark.logicalPlan, spark_unknown, debug): chỉ cần columnLineage, và kế hoạch
-    có thể chứa hằng số (danh sách mã viện, ngưỡng) không cần lưu ra đĩa.
+    có thể chứa hằng số (danh sách mã viện, ngưỡng) không cần gửi đi.
     """
-    return (builder.config("spark.extraListeners", OPENLINEAGE_LISTENER)
-            # OpenLineage dùng reflection vào java.security để nạp lớp mở rộng; Java 17 chặn và in cảnh báo dài
-            .config("spark.driver.extraJavaOptions", "--add-opens=java.base/java.security=ALL-UNNAMED")
-            .config("spark.openlineage.transport.type", "file")
-            .config("spark.openlineage.transport.location", os.path.join(thu_muc_nhan, "su_kien"))
-            .config("spark.openlineage.transport.append", "false")
-            .config("spark.openlineage.namespace", OPENLINEAGE_NAMESPACE)
+    builder = (builder.config("spark.extraListeners", OPENLINEAGE_LISTENER)
+               # OpenLineage dùng reflection vào java.security để nạp lớp mở rộng; Java 17 chặn và in cảnh báo dài
+               .config("spark.driver.extraJavaOptions", "--add-opens=java.base/java.security=ALL-UNNAMED"))
+    url = os.environ.get("GOVERNANCE_API_URL", "").rstrip("/")
+    if url:
+        builder = (builder.config("spark.openlineage.transport.type", "http")
+                   .config("spark.openlineage.transport.url", url)
+                   .config("spark.openlineage.transport.endpoint", "/api/v1/lineage")
+                   .config("spark.openlineage.transport.auth.type", "api_key")
+                   .config("spark.openlineage.transport.auth.apiKey", os.environ.get("GOVERNANCE_SERVICE_TOKEN", ""))
+                   .config("spark.redaction.regex", "(?i)secret|password|token|access[.]key|apikey"))
+    else:
+        builder = (builder.config("spark.openlineage.transport.type", "file")
+                   .config("spark.openlineage.transport.location", os.path.join(thu_muc_nhan, "su_kien"))
+                   .config("spark.openlineage.transport.append", "false"))
+    return (builder.config("spark.openlineage.namespace", OPENLINEAGE_NAMESPACE)
             .config("spark.openlineage.columnLineage.datasetLineageEnabled", "false")
             .config("spark.openlineage.facets.spark.logicalPlan.disabled", "true")
             .config("spark.openlineage.facets.spark_unknown.disabled", "true")
@@ -159,7 +172,7 @@ def _thu_muc_nhan_moi() -> str:
     """
     Thư mục nhận sự kiện của phiên Spark sắp tạo: .lineage/_nhan/<thời điểm>_<pid>/ (nơi ghi sự kiện cố định lúc tạo
     phiên, nên mỗi phiên một thư mục). Dọn thư mục của các phiên mà tiến trình đã kết thúc: sự kiện cần giữ đã được
-    governance/openlineage_ingest.py chép sang .lineage/<run_id>/.
+    đã được chuyển lên governance-api.
     """
     import shutil
     import time

@@ -4,23 +4,27 @@ import networkx as nx
 import streamlit as st
 
 import chung
-from governance.lineage import build_graph, get_affected_ai_tables, get_impact_paths, get_table_tier
+import pandas as pd
+
+from governance_client.lineage import build_graph, get_affected_ai_tables, get_impact_paths, get_lineage_edges
 
 st.title("Nguồn gốc dữ liệu (lineage)", icon=":material/account_tree:")
 st.caption("Đường đi của dữ liệu ở mức cột: tham số gốc của nguồn → bảng raw của từng viện → standardized → "
            "biến của bảng AI-ready, kèm phép biến đổi ở mỗi bước. Cạnh giữa các tầng do Spark tự ghi lại khi chạy "
            "(OpenLineage): sửa code biến đổi thì sơ đồ đổi theo.")
 
-canh = chung.doc_sql("SELECT source_table, source_column, target_table, target_column, transformation, kind, origin "
-                     "FROM lineage_edges ORDER BY id")
+canh = pd.DataFrame(get_lineage_edges(),
+                    columns=["source_table", "source_column", "target_table", "target_column", "transformation",
+                             "kind", "origin"])
 NGUON_GOC_CANH = {"openlineage": "Spark tự ghi (OpenLineage)", "source_registry": "Sổ đăng ký nguồn",
-                  "rename": "Đổi tên đã duyệt", "manual": "Viết tay (dự phòng)"}
+                  "manual": "Viết tay (dự phòng)"}
 LOAI_CANH = {"direct": "Trực tiếp", "indirect": "Gián tiếp (lọc, nối, gom nhóm)"}
 if canh.empty:
     st.info("Chạy `python run_demo.py --reset` để ghi lineage.", title="Chưa có lineage", icon=":material/info:")
     st.stop()
 so_vien = canh["source_table"].str.extract(r"_hospital_(.+)$")[0].nunique()
 do_thi = build_graph()
+tang_catalog = chung.bang_tang()
 
 tab_bien, tab_tac_dong, tab_tong, tab_bang = st.tabs(
     [":material/search: Một biến AI-ready đến từ đâu?", ":material/warning: Cột nguồn hỏng thì ảnh hưởng gì?",
@@ -28,7 +32,7 @@ tab_bien, tab_tac_dong, tab_tong, tab_bang = st.tabs(
 
 with tab_bien:
     cot_ai = sorted(n for n, d in do_thi.nodes(data=True)
-                    if d.get("kind") == "column" and get_table_tier(d["table"]) == "ai_ready")
+                    if d.get("kind") == "column" and chung.tang_cua_bang(d["table"], tang_catalog) == "ai_ready")
     if not cot_ai:
         st.caption("Chưa có biến AI-ready nào trong lineage.")
     else:
@@ -65,7 +69,7 @@ with tab_bien:
             st.caption("Biến này không có cạnh lineage nào.")
         else:
             st.graphviz_chart(chung.so_do_dot(list(canh_gop), lambda n: n.replace(".", "\\n", 1),
-                                              lambda n: chung.tang_cua_bang(n.rsplit(".", 1)[0]), noi_bat=(dich,)),
+                                              lambda n: chung.tang_cua_bang(n.rsplit(".", 1)[0], tang_catalog), noi_bat=(dich,)),
                               alt=f"Sơ đồ nguồn gốc của {dich}")
             buoc = canh[canh.apply(lambda r: f"{r.target_table}.{r.target_column}" in tien_boi
                                    and f"{r.source_table}.{r.source_column}" in tien_boi

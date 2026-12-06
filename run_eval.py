@@ -3,7 +3,9 @@
 cho phần thực nghiệm của báo cáo. Pipeline chạy bằng Spark (SPARK_MASTER, mặc định local[*]).
 
 Chạy trong một thư mục tạm (bản sao tầng raw + metadata.db riêng + khóa tạm), KHÔNG đụng
-data/raw, data/standardized, data/ai_ready hay metadata.db thật:
+data/raw, data/standardized, data/ai_ready hay metadata.db thật. Đây là bộ đo phía NỀN TẢNG: pipeline vẫn đi qua
+governance-api, nhưng API chạy trong tiến trình trên DB tạm (để can thiệp sổ audit trên bản sao DB, bật / tắt bộ
+phát hiện lệch) - vì vậy không chạy khi đặt GOVERNANCE_API_URL:
 
     python run_eval.py                    # đầy đủ (khoảng 10-15 phút)
     python run_eval.py --nhanh            # bỏ phép đo theo số core / số viện (khoảng 4 phút)
@@ -662,6 +664,9 @@ def main(argv=None):
     parser.add_argument("--nhanh", action="store_true", help="bỏ phép đo theo số core và số bệnh viện")
     args = parser.parse_args(argv)
 
+    if os.environ.get("GOVERNANCE_API_URL"):
+        print("run_eval.py chạy governance-api trong tiến trình trên DB tạm; bỏ GOVERNANCE_API_URL rồi chạy lại.")
+        return 2
     if not danh_sach_vien(STAGING_DIR):
         tieu_de("Chưa có data/02_staging -> tách mọi bệnh viện từ data/01_landing")
         split_hospitals.main()

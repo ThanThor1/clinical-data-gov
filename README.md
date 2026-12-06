@@ -17,11 +17,52 @@ nhãn tử vong trong bệnh viện mà mô hình XGBoost + SHAP của nhóm AI 
 | Theo dõi thay đổi schema và phiên bản | `governance/schema_registry.py` – phát hiện đổi tên / xóa / đổi kiểu cột theo từng viện; kỹ sư dữ liệu **duyệt** đổi tên cột hợp lệ (`approve_rename`) thay cho việc bắt bệnh viện gửi lại; phiên bản bảng Delta + phiên bản code của từng lần chạy |
 | Audit + phân quyền | `catalog_access/access.py`, `data_access.py`, `audit.py` – RBAC được thực thi khi đọc/ghi (pandas và Spark), sổ audit có chuỗi băm HMAC; dashboard đăng nhập bằng mật khẩu băm PBKDF2 (`catalog_access/auth.py`) |
 | Dữ liệu **AI-ready** (sẵn sàng cho AI, chưa tới tầng feature) | `governance/readiness.py` – **gate3** kiểm tra MỨC BỘ DỮ LIỆU cho hai mục tiêu. **Che danh tính**: mã bệnh nhân và mã người đã giả danh (`patient_hash`, `person_hash`), không cột định danh / cột lạ, k-anonymity. **Dùng tốt cho học máy**: phân phối nhất quán giữa các lô gửi (bắt sai đơn vị đo), tỷ lệ nhãn hợp lý, nhãn mâu thuẫn / thiếu, trùng bản ghi, một người nhiều lượt nằm ICU (chia train / test theo `person_hash`). Phát hiện của dữ liệu nguồn ghi một lần vào bảng standardized. Mỗi lần chạy ghi báo cáo + **datasheet** (mục đích, nhãn, nguồn, giấy phép, thời gian thu thập, hạn chế, từ điển cột, nhãn theo nhóm) vào `readiness_reports` |
-| Phát hiện vi phạm do **pipeline hoặc schema** thay đổi | `governance/violation_engine.py` – ghi vi phạm, chỉ ra bảng AI-ready bị ảnh hưởng và lô gây lỗi, vòng đời OPEN → RESOLVED / SUPERSEDED; `governance/pipeline_drift.py` – code pipeline đổi mà đầu ra lệch (cùng đầu vào) → chặn; nguồn định nghĩa cột khác hợp đồng → cảnh báo `SEMANTIC_MISMATCH` |
+| Phát hiện vi phạm do **pipeline hoặc schema** thay đổi | `governance/violation_engine.py` – ghi vi phạm, chỉ ra bảng AI-ready bị ảnh hưởng và lô gây lỗi, vòng đời OPEN → RESOLVED / SUPERSEDED; `governance/pipeline_drift.py` – code pipeline đổi mà đầu ra lệch (cùng đầu vào, hoặc trên các viện không đổi đầu vào khi có lô mới cùng lúc) → chặn; nguồn định nghĩa cột khác hợp đồng → cảnh báo `SEMANTIC_MISMATCH` |
 
 ---
 
 ## 1. Kiến trúc
+
+### 1.0. Hai phía: hệ sinh thái dữ liệu và nền tảng quản trị
+
+```
+ HỆ SINH THÁI DỮ LIỆU                                   NỀN TẢNG QUẢN TRỊ (governance platform)
+ ┌────────────────────────────────────┐                ┌──────────────────────────────────────────────┐
+ │ bệnh viện (benh_vien_<mã>) → raw    │                │ governance-api (FastAPI, governance_api/)     │
+ │ MinIO: raw / standardized / ai_ready│   HTTP + token │   catalog · hợp đồng · sổ nguồn · schema      │
+ │ Spark pipeline + bộ lập lịch        │ ─────────────► │   cổng gate1/2/3 · lineage · provenance       │
+ │   governance_client (SDK):          │                │   vi phạm · phân quyền · sổ audit             │
+ │   tính hồ sơ / số liệu tổng hợp,    │ ◄───────────── │ metadata-db (PostgreSQL): mọi metadata + cấu  │
+ │   checksum, giả danh, ẩn cột        │  quyết định    │   hình có phiên bản (hợp đồng, nguồn, quyền)  │
+ │ Spark OpenLineage listener ─────────┼── sự kiện ───► │ dashboard (Streamlit): client của API,        │
+ └────────────────────────────────────┘                │   người dùng đăng nhập nhận token             │
+                                                        └──────────────────────────────────────────────┘
+```
+
+Ba điểm nối, tất cả qua HTTP (`POST /api/v1/<nhóm>/<thao tác>`, tài liệu tự sinh ở `/docs`):
+
+1. **Cổng kiểm tra** – pipeline tính hồ sơ chất lượng của từng lô (gate1 / gate2) và số liệu tổng hợp của bảng
+   AI-ready (gate3) bằng Spark ngay trên kho của mình, gửi lên API; nền tảng so với hợp đồng, quyết định qua / chặn,
+   ghi vi phạm. **Dữ liệu bệnh nhân không rời khỏi hệ sinh thái.**
+2. **Lineage** – listener OpenLineage của Spark gửi sự kiện thẳng tới `POST /api/v1/lineage` (http transport, như gửi
+   tới Marquez); nền tảng lưu sự kiện và dựng cạnh lineage mức cột.
+3. **Truy cập dữ liệu** – `read_table` hỏi API "người này đọc bảng này được không, cột nào phải ẩn"; API quyết định
+   và ghi sổ audit, client đọc kho rồi ẩn cột.
+4. **Tiếp nhận** – mỗi bệnh viện gửi đợt dữ liệu bằng **tài khoản riêng** `benh_vien_<mã>` (vai trò
+   `hospital_submitter`: chỉ ghi raw của chính viện mình). Client hỏi quyền ghi, ghi tệp vào
+   `raw/hospital_<mã>/<thời điểm gửi>/`, rồi báo `POST /api/v1/ingest/submit` (tệp, số dòng, checksum); nền tảng
+   kiểm lại quyền, ghi bảng `raw_submissions`, đăng ký bảng raw vào catalog và ghi audit `submit:raw` /
+   `resubmit:raw`. Ở kho MinIO viện cũng chỉ có tài khoản `benh-vien` với chính sách chỉ ghi tiền tố `raw/`.
+
+Cấu hình (hợp đồng, sổ nguồn, phân quyền) nằm trong metadata-db, **có phiên bản** (bảng `config_documents`); các tệp
+YAML trong repo chỉ dùng để nạp lần đầu (mục 6). Danh tính: pipeline dùng token dịch vụ `GOVERNANCE_SERVICE_TOKEN`;
+người dùng đăng nhập (`/api/v1/auth/login`) nhận token 8 giờ – thao tác nhân danh ai (đọc bảng, duyệt đổi tên, chấp
+nhận rủi ro) lấy tên từ token, không từ nội dung yêu cầu.
+
+Không đặt `GOVERNANCE_API_URL` thì API chạy **trong tiến trình** trên metadata DB cục bộ (SQLite `metadata.db`):
+vẫn đi qua đúng các endpoint, chỉ không qua mạng – dùng cho kiểm thử và chạy thử trên một máy.
+
+### 1.1. Luồng dữ liệu
 
 ```
 data/01_landing/                       (bản gốc, KHÔNG sửa)
@@ -37,14 +78,20 @@ data/raw/hospital_<mã>/<thời điểm gửi>/{patient,lab,vitalPeriodic,apache
    │   1 job Spark / loại dữ liệu: hồ sơ chất lượng của MỌI lô cùng lúc (groupBy theo file)
    │   – file gom theo dòng tiêu đề (Spark đọc lẫn nhiều CSV sẽ khớp cột theo vị trí)
    │   – hồ sơ lưu theo checksum: lần sau chỉ tính file mới / bị sửa (xử lý tăng dần)
+   │   file đã nhận ở lần chạy trước mà checksum đổi (viện gửi đè đợt cũ) → WARNING RAW_BATCH_MODIFIED
    │   gate1 (cấu trúc) + gate2 (giá trị) trên hồ sơ từng lô → ACCEPTED / BLOCKED / SKIPPED, ghi provenance
    │   (nơi DUY NHẤT gate1 / gate2 chạy)
+   │   chỉ dựng lại VIỆN có thay đổi (lô mới / bị sửa / bị chặn / đổi tên vừa duyệt); code hoặc hợp đồng đổi
+   │   → dựng lại toàn bộ; không viện nào đổi → giữ nguyên bảng, không đọc raw
    │   chỉ lô đã qua cổng được chuẩn hóa; giá trị ngoài khoảng hợp lý → để trống
    │   (sinh hiệu: nhiệt độ °F → °C, MAP < 20, nhịp thở < 5, ... → trống theo hợp đồng standardized_vitals)
-   │   trước khi ghi: code pipeline đổi mà đầu ra lệch (cùng đầu vào) → chặn (pipeline_drift)
-   │   sau khi ghi: lineage raw → standardized thu từ sự kiện OpenLineage của chính lệnh ghi
+   │   trước khi ghi: code pipeline đổi mà đầu ra lệch (cùng đầu vào) → chặn (pipeline_drift); có lô mới cùng
+   │   lúc thì so trên các viện không đổi đầu vào (bản cũ đọc bằng Delta time travel) → vẫn chặn được
+   │   ghi: chỉ thay phân vùng của các viện dựng lại (Delta replaceWhere)
+   │   sau khi ghi: lineage raw → standardized thu từ sự kiện OpenLineage của chính lệnh ghi (cột bệnh viện
+   │   đổi tên đã duyệt ghi theo tên hợp đồng: một cột một cạnh)
    ▼
-data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake)        ← tầng STANDARDIZED
+data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake, phân vùng theo source_hospital) ← STANDARDIZED
    │ build_ai_ready  (Apache Spark)
    │   kiểm tra nguồn gốc đầu vào (verify_input): bảng standardized phải khớp checksum một phiên bản pipeline đã ghi
    │   giả danh patient_id bằng HMAC-SHA256 (hàm có sẵn của Spark), đặc trưng xét nghiệm (groupBy)
@@ -59,13 +106,12 @@ data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake)        ←
 data/ai_ready/ai_ready_icu_mortality/                 (Delta Lake)            ← tầng AI-READY
 data/ai_ready/ai_ready_mortality_24h/                 (Delta Lake)              (đầu vào mô hình XGBoost)
 
-metadata.db (SQLite, chế độ WAL): datasets, schema_versions, schema_approvals, lineage_edges, violations,
-             audit_log, pipeline_runs, batch_ingestions, batch_profiles, dataset_versions,
-             dataset_version_inputs, code_approvals, readiness_reports
-.lineage/ (cạnh metadata.db): sự kiện OpenLineage – _nhan/<phiên Spark>/su_kien (listener ghi), <run_id>/<bảng>.json
-             (sự kiện đã dùng để ghi lineage của mỗi bảng trong lần chạy đó)
-dashboard/app.py (Streamlit, đăng nhập bằng mật khẩu): Tổng quan · Demo trực tiếp · Dữ liệu AI-ready · Sự cố & vi phạm (kèm duyệt đổi tên
-             cột) · Catalog · Truy cập dữ liệu · Lineage · Provenance · Audit
+metadata DB (PostgreSQL trong docker-compose; SQLite metadata.db khi chạy một máy) – chỉ governance-api đọc / ghi:
+             datasets, schema_versions, schema_approvals, lineage_edges, violations, audit_log, pipeline_runs,
+             batch_ingestions, batch_profiles, dataset_versions, dataset_version_inputs, code_approvals,
+             readiness_reports, config_documents (cấu hình có phiên bản), openlineage_events (sự kiện đã nhận)
+dashboard/app.py (Streamlit, client của governance-api): Tổng quan · Demo trực tiếp · Dữ liệu AI-ready · Sự cố & vi
+             phạm (kèm duyệt đổi tên cột) · Catalog · Truy cập dữ liệu · Lineage · Provenance · Audit
 Spark chạy local[*] trên một máy, hoặc trên cụm Spark standalone (1 master + 2 worker) bằng docker-compose.
 ```
 
@@ -95,14 +141,20 @@ thành ít file (khoảng 1 triệu dòng / file); Delta Lake vẫn lưu thống
 
 ```
 intelligence/     mô hình dự đoán tử vong (XGBoost + SHAP) của nhóm AI, đọc bảng ai_ready_mortality_24h
-catalog_access/   catalog, phân quyền (policies.yaml), đọc/ghi có kiểm soát (pandas + Spark), sổ audit, khóa bí mật
-governance/       hợp đồng, hồ sơ dữ liệu (pandas / Spark), schema registry, lineage, provenance, quyền riêng tư,
-                  cổng kiểm tra, vi phạm
+governance_api/   NỀN TẢNG – dịch vụ FastAPI: đăng ký thao tác, xác thực (token dịch vụ / token người dùng)
+catalog_access/   NỀN TẢNG – lớp DB (SQLite / PostgreSQL), catalog, phân quyền, sổ audit, đăng nhập
+governance/       NỀN TẢNG – kho cấu hình có phiên bản, hợp đồng, schema registry, cổng kiểm tra, lineage,
+                  provenance, quyền riêng tư, vi phạm
+governance_client/ HỆ SINH THÁI – SDK gọi governance-api: tính hồ sơ / số liệu / checksum / giả danh tại chỗ,
+                  đọc / ghi bảng có hỏi quyền, chuyển tiếp sự kiện OpenLineage
 contracts/        hợp đồng dữ liệu YAML cho từng bảng (raw / standardized / ai_ready); hợp đồng raw = schema chuẩn
 sources/          sổ đăng ký nguồn: mỗi hệ thống nguồn một file YAML (định dạng gốc, giấy phép, ánh xạ về schema chuẩn)
-pipeline/         SparkSession, tách viện, bộ chuyển nguồn, chia đợt, nạp raw, chuẩn hóa (Spark), tạo AI-ready (Spark),
-                  gây lỗi giả lập (lỗi dữ liệu và lỗi pipeline)
-dashboard/        giao diện Streamlit
+pipeline/         HỆ SINH THÁI – SparkSession, tách viện, bộ chuyển nguồn, chia đợt, nạp raw, chuẩn hóa (Spark), tạo
+                  AI-ready (Spark), gây lỗi giả lập; chỉ nói chuyện với nền tảng qua governance_client
+dashboard/        giao diện Streamlit (client của governance-api)
+simulator/        HỆ SINH THÁI – bộ giả lập bệnh viện: vài phút một lần vài viện gửi đợt mới (thỉnh thoảng kèm lỗi,
+                  rồi gửi lại bản đúng), mỗi viện một tài khoản; chỉ ghi tệp
+orchestration/    DAG Airflow (mỗi bước pipeline một task) + ảnh Airflow; script khởi tạo MinIO (bucket, tài khoản viện)
 run_demo.py       chạy toàn bộ kịch bản demo bằng một lệnh
 run_eval.py       đo số liệu đánh giá (dùng cho báo cáo)
 */tests/          kiểm thử (pytest)
@@ -255,11 +307,16 @@ Duyệt đổi tên cột (thay cho việc bắt bệnh viện gửi lại): tr�
 schema", hoặc từ code:
 
 ```python
-from governance.schema_registry import approve_rename
-approve_rename("engineer_alice", "raw_patient_hospital_123", "weight", "admissionweight", "đổi tên hợp lệ")
+from governance_client import ket_noi
+from governance_client.cong import approve_rename
+
+phien = ket_noi.dang_nhap("engineer_alice", "<mật khẩu>")     # người duyệt lấy từ token, ghi audit
+with ket_noi.voi_token(phien["token"]):
+    approve_rename("engineer_alice", "raw_patient_hospital_123", "weight", "admissionweight", "đổi tên hợp lệ")
 ```
 
-Xem nhanh từ dòng lệnh:
+Xem nhanh từ dòng lệnh (công cụ quản trị phía NỀN TẢNG, chạy nơi có metadata DB – trong Docker:
+`docker compose exec governance-api python -m ...`):
 
 ```bash
 python -m governance.violation_engine     # thống kê vi phạm
@@ -283,10 +340,10 @@ streamlit run dashboard/app.py            # http://localhost:8501
 | `researcher_bob` | `bob@2026` | Nhà nghiên cứu (chỉ tầng AI-ready) |
 | `guest_charlie` | `charlie@2026` | Khách (chỉ catalog) |
 
-Đây là mật khẩu demo, **đổi khi triển khai thật**: `python -m catalog_access.auth "<mật khẩu mới>"` rồi dán chuỗi
-băm vào mục `passwords` của `catalog_access/policies.yaml`.
+Đây là mật khẩu demo, **đổi khi triển khai thật**: đăng nhập bằng `engineer_alice`, vào trang **Cấu hình →
+Phân quyền → Người dùng**, đặt lại mật khẩu từng tài khoản.
 Dashboard nhiều trang (`st.navigation`, mã ở `dashboard/app_pages/`), mỗi trang trả lời câu hỏi của một nhóm người xem;
-menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền của tôi; chỉ kỹ sư thấy Nhật ký audit):
+menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền của tôi; chỉ kỹ sư thấy Nhật ký audit và Cấu hình):
 
 | Trang | Trả lời câu hỏi |
 |---|---|
@@ -299,10 +356,11 @@ menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền 
 | Nguồn gốc (lineage) | Một biến AI-ready đến từ đâu (sơ đồ Graphviz); một cột nguồn hỏng thì ảnh hưởng gì |
 | Lịch sử tạo dữ liệu | Bảng tạo khi nào, từ bao nhiêu lô / viện, kiểm tra checksum, time travel Delta, các lần chạy |
 | Nhật ký audit | Sổ có toàn vẹn không, ai đã làm gì |
+| Cấu hình | Sửa hợp đồng, sổ nguồn, phân quyền có phiên bản (kiểm tra, so sánh, khôi phục); quản lý tài khoản (chỉ kỹ sư dữ liệu) |
 
 Thanh bên của mọi trang báo pipeline đang chạy hay đang nghỉ (tự làm mới 3 giây một lần, kể cả lần chạy từ lịch /
 dòng lệnh); chạy xong thì trang tự tải lại số liệu. Pipeline khởi động từ trang Demo chạy trong tiến trình con
-(`python -m pipeline.run_pipeline`), trạng thái và nhật ký ghi ở `.dashboard/` cạnh `metadata.db`.
+(`python -m pipeline.run_pipeline`), trạng thái và nhật ký ghi ở `.dashboard/` (`DASHBOARD_STATE_DIR`).
 Giao diện dùng theme ở `.streamlit/config.toml` (font Be Vietnam Pro, icon Material Symbols); chạy lệnh từ gốc repo.
 Trang **Truy cập dữ liệu** đọc bảng thật qua `read_table` nên kết quả (được phép / bị từ chối / bị ẩn cột)
 và dòng audit giống hệt khi đọc từ code. Dashboard đọc bảng Delta bằng thư viện `deltalake`, không cần Java.
@@ -320,10 +378,10 @@ Chạy trên thư mục tạm và DB tạm, không đụng `data/` hay `metadata
 ### 4.5. Chạy định kỳ (vận hành)
 
 Pipeline vận hành chạy một lệnh: raw -> standardized -> AI-ready trong **một** lần chạy, và chỉ chạy khi có việc:
-file raw mới / bị sửa (checksum chưa từng thấy), code pipeline hoặc sổ nguồn đổi, **hợp đồng dữ liệu đổi** (phiên bản
+file raw mới (đường dẫn chưa từng thấy) hoặc bị sửa (checksum khác lần ghi trước của chính file đó), code pipeline hoặc sổ nguồn đổi, **hợp đồng dữ liệu đổi** (phiên bản
 cấu hình = băm nội dung `contracts/*.yaml` khác lần chạy trước; lý do ghi rõ tệp nào đổi), hoặc vừa duyệt đổi
 tên cột. Cuối mỗi lần chạy, catalog được đối chiếu với kho lưu trữ: bảng / thư mục có trong kho mà không có trong
-catalog → WARNING `UNREGISTERED_DATASET` (`governance/catalog_reconcile.py`, chạy riêng: `python -m governance.catalog_reconcile`). Có khóa (`metadata.db.lock`) nên hai lần chạy không chồng nhau.
+catalog → WARNING `UNREGISTERED_DATASET` (`governance/catalog_reconcile.py`, chạy riêng: `python -m governance.catalog_reconcile`). Có khóa (`PIPELINE_LOCK_FILE`, mặc định `.pipeline.lock`) nên hai lần chạy không chồng nhau.
 
 ```bash
 python -m pipeline.run_pipeline --chi-kiem-tra     # có việc không? mã thoát 0 = có, 99 = không
@@ -337,16 +395,32 @@ Ba cách lập lịch, chọn một:
 |---|---|
 | Bộ lập lịch có sẵn (Docker) | `docker compose --profile scheduler up -d scheduler` (đổi chu kỳ: `LICH_MOI_PHUT=5`) |
 | cron | `*/15 * * * * cd /đường/dẫn/repo && .venv/bin/python -m pipeline.run_pipeline --chi-khi-co-moi >> logs/pipeline.log 2>&1` |
-| Airflow | chép `orchestration/airflow/clinical_data_gov_dag.py` vào `dags/`, đặt `CLINICAL_GOV_REPO`, `CLINICAL_GOV_PYTHON`; DAG `clinical_data_gov_pipeline`: `kiem_tra_co_viec` (không có việc -> skipped) -> `chay_pipeline` -> `tom_tat_vi_pham`, 30 phút một lần, không chạy bù. Đã nạp thử không lỗi với Airflow 3.4 |
+| Airflow (Docker) | `docker compose --profile airflow up -d` – xem mục 5.1 |
 
 Mã thoát của `run_pipeline`: 0 thành công / một phần bị chặn / không có việc, 1 bị chặn hoàn toàn, 2 lỗi. Mỗi lần
 chạy hiện trên dashboard (Lịch sử tạo dữ liệu) với mô tả "chạy theo lịch: <lý do>".
+
+**Chạy từng bước** (dùng cho Airflow, mỗi bước một tiến trình, chung một `run_id`):
+
+```bash
+python -m pipeline.run_pipeline --chi-kiem-tra             # cảm biến: 0 có việc, 99 không có việc
+RUN_ID=$(python -m pipeline.tung_buoc bat-dau "thử" | tail -1)  # mở lần chạy (99 nếu lần chạy khác còn dở)
+python -m pipeline.tung_buoc standardize --run-id $RUN_ID  # raw -> standardized (gate1 + gate2)
+python -m pipeline.tung_buoc ai-ready    --run-id $RUN_ID  # standardized -> AI-ready (gate3)
+python -m pipeline.tung_buoc hoan-tat    --run-id $RUN_ID  # lineage, đối chiếu catalog, đóng vi phạm đã hết
+python -m pipeline.tung_buoc ket-thuc    $RUN_ID           # chốt trạng thái (bước trước lỗi -> FAILED)
+python -m pipeline.tung_buoc tom-tat                       # tóm tắt vi phạm đang mở
+```
 
 ### 4.6. Kiểm thử
 
 ```bash
 pytest                    # toàn bộ (test Spark mất vài phút)
 pytest -m "not spark"     # chỉ các test không cần Spark (vài giây)
+pytest governance_api     # API: xác thực, quyền theo loại thao tác, danh tính từ token, OpenLineage, cấu hình
+
+# Chạy lại các test của nền tảng trên PostgreSQL (mỗi test một schema riêng)
+TEST_PG_URL=postgresql://gov:gov@localhost:5432/governance pytest -m "not spark"
 ```
 
 Test dùng DB tạm, khóa tạm và dữ liệu giả, không cần dữ liệu thật (riêng `governance/tests/test_real_data.py`
@@ -354,31 +428,85 @@ tự bỏ qua nếu chưa có `data/02_staging`). Máy chưa có Java / pyspark 
 
 ---
 
-## 5. Triển khai bằng Docker (cụm Spark)
+## 5. Triển khai bằng Docker (nền tảng + cụm Spark)
+
+Hai chế độ, **không chạy cùng lúc** (cùng ghi một kho, một metadata DB):
+
+| Chế độ | Dùng khi | Dịch vụ |
+|---|---|---|
+| Vận hành liên tục (mục 5.1) | xem dữ liệu chảy: bệnh viện gửi, pipeline định kỳ, vi phạm mở rồi tự đóng | `hospital-simulator` + `airflow` (hoặc `scheduler`) |
+| Kịch bản có kiểm soát | thuyết trình từng bước lặp lại được, đo số liệu cho báo cáo | container `pipeline`: `run_demo.py`, `run_eval.py` |
 
 ```bash
+cp .env.example .env      # đặt GOVERNANCE_SERVICE_TOKEN, mật khẩu PostgreSQL / MinIO
 CODE_VERSION=$(git describe --always --dirty) docker compose build
 
-# a) Spark chạy ngay trong container pipeline (local[*])
-docker compose run --rm pipeline                         # = python run_demo.py --reset
+# Nền tảng quản trị: PostgreSQL + governance-api (http://localhost:8000/docs) + dashboard
+docker compose up -d metadata-db governance-api dashboard
+
+# a) Spark chạy ngay trong container pipeline (local[*]), gọi governance-api qua mạng
+docker compose run --rm pipeline                         # = python run_demo.py
 
 # b) Spark chạy trên cụm: 1 master + 2 worker
 docker compose --profile cluster up -d                   # giao diện master: http://localhost:8080
 docker compose run --rm -e SPARK_MASTER=spark://spark-master:7077 pipeline
 docker compose --profile cluster down
 
-docker compose run --rm pipeline python run_eval.py      # đánh giá
-docker compose up -d dashboard                           # http://localhost:8501
+docker compose run --rm -e GOVERNANCE_API_URL= pipeline python run_eval.py   # đánh giá (API trong tiến trình, DB tạm)
 ```
+
+- `metadata-db` không mở cổng ra máy: chỉ `governance-api` đọc / ghi metadata. Pipeline, bộ lập lịch, dashboard
+  chỉ biết địa chỉ API (`GOVERNANCE_API_URL=http://governance-api:8000`).
+- Khóa sổ audit và khóa ký token nằm trong volume `api-state` của API; khóa giả danh bệnh nhân nằm trong volume
+  `state` của phía pipeline (giả danh làm ngay trong Spark, nền tảng không cần khóa này).
 
 - Mọi container dùng **một ảnh** (Spark 4.2.0, Delta Lake 4.4.1, Java 17, Python 3.12) nên các node giống hệt nhau;
   jar Delta Lake được tải sẵn vào ảnh.
 - `data/` của máy được gắn vào mọi container ở cùng đường dẫn `/app/data` (thay cho HDFS / S3 khi chạy trên một
   máy); cần có `data/01_landing` như mục 3.
-- `metadata.db` và các khóa bí mật nằm trong volume `state`, không nằm trong ảnh.
 - Bộ nhớ / số core mỗi worker: `SPARK_WORKER_MEMORY` (mặc định 1g), `SPARK_WORKER_CORES` (mặc định 2).
 - Container chạy bằng người dùng thường (uid 1000).
 - Chạy trong container chậm hơn chạy thẳng trên máy, khoảng gấp đôi (đo trên cùng laptop 12 core).
+
+### 5.1. Vận hành liên tục: bệnh viện gửi dữ liệu + Airflow
+
+```bash
+docker compose up -d                                          # nền tảng + MinIO (+ minio-init) + dashboard
+docker compose --profile simulator --profile airflow up -d    # bệnh viện gửi liên tục + Airflow
+docker compose logs -f hospital-simulator                     # viện nào gửi đợt nào, đợt nào kèm lỗi
+```
+
+- **minio-init** (một lần): tạo bucket `lakehouse` và tài khoản kho `HOSPITAL_S3_ACCESS_KEY` với chính sách
+  `chi-ghi-raw` – chỉ `PutObject` vào `lakehouse/raw/*`, không đọc, không ghi tầng khác.
+- **chuan-bi-staging** (một lần): tách `data/01_landing` theo bệnh viện vào `data/02_staging` – nguồn dữ liệu của
+  bộ giả lập.
+- **cap-token-benh-vien** (một lần, phía nền tảng): ký token cho tài khoản `benh_vien_<mã>` của mọi viện bằng khóa
+  của governance-api, ghi vào volume `hospital-credentials` (bộ giả lập chỉ đọc). Chạy tay:
+  `python -m governance_api.cap_token_benh_vien --ra benh_vien.json [--vien 146 167] [--ngay 30]`.
+- **hospital-simulator**: mỗi `SIMULATOR_MOI_PHUT` phút, `SIMULATOR_SO_VIEN` viện ngẫu nhiên gửi đợt mới (5–15
+  bệnh nhân tiếp theo của viện, kèm lab / sinh hiệu) vào `raw/hospital_<mã>/<thời điểm gửi>/`. Với xác suất
+  `SIMULATOR_TY_LE_LOI` đợt bị làm hỏng bằng một lỗi của `pipeline/inject_errors.py` (đổi tên cột, đổi kiểu, xóa
+  cột, nhịp tim 500, thiếu cân nặng, glucose sai đơn vị); 1–3 nhịp sau viện **gửi lại bản đúng** vào cùng thư mục
+  (audit `resubmit:raw`). Không có token dịch vụ, không có tài khoản quản trị kho. Trạng thái (đã gửi tới bệnh nhân
+  nào, đợt nào chờ gửi lại) nằm trong volume `simulator-state`, khởi động lại vẫn chạy tiếp. Chạy trên máy:
+  `python -m simulator --chuan-bi --moi-phut 1 --so-nhip 5`.
+- **airflow** (http://localhost:8088, demo không cần đăng nhập): DAG `clinical_data_gov_pipeline`, lịch
+  `AIRFLOW_LICH` (mặc định 5 phút), không chạy bù, một lần chạy một lúc:
+
+  ```
+  kiem_tra_co_viec ─► bat_dau_lan_chay ─► raw_sang_standardized ─► standardized_sang_ai_ready ─► hoan_tat
+        │ (không có đợt mới: skipped)                                                              │
+        └──────────────────────────────────────── ket_thuc_lan_chay (luôn chạy) ─► tom_tat_vi_pham ◄┘
+  ```
+
+  Mỗi task là một lệnh `pipeline.tung_buoc` trong venv riêng của pipeline trong ảnh Airflow
+  (`orchestration/airflow/Dockerfile`), gọi nền tảng qua governance-api bằng token dịch vụ.
+- Trên dashboard: lần chạy mới hiện ở *Lịch sử*, đợt lỗi bị chặn ở cổng và mở vi phạm ở *Sự cố*; khi viện gửi lại
+  bản đúng, lần chạy sau nhận đợt đó và vi phạm tự chuyển `RESOLVED`. *Audit* ghi từng lần gửi của từng viện.
+- Không cần giao diện Airflow: thay `--profile airflow` bằng `--profile scheduler` (một lệnh `--chi-khi-co-moi`
+  định kỳ). Đừng bật cả hai.
+- Muốn quay lại kịch bản có kiểm soát: `docker compose --profile simulator --profile airflow stop`, rồi
+  `docker compose run --rm pipeline`.
 
 ---
 
@@ -394,17 +522,51 @@ docker compose up -d dashboard                           # http://localhost:8501
 | `SPARK_UI` | `1` bật giao diện Spark ở cổng 4040, `0` tắt | `1` |
 | `SPARK_DRIVER_HOST` | địa chỉ driver cho executor gọi lại khi chạy cụm (`auto` = IP máy) | – |
 | `OPENLINEAGE_ENABLED` | `1` gắn listener OpenLineage: lineage giữa các tầng thu tự động từ Spark; `0` tắt, dùng danh sách viết tay (cảnh báo `LINEAGE_FALLBACK`) | `1` |
-| `OPENLINEAGE_DIR` | thư mục nhận sự kiện OpenLineage (file transport, không cần máy chủ) | `.lineage/` cạnh metadata.db |
+| `GOVERNANCE_API_URL` | địa chỉ governance-api; không đặt → API chạy trong tiến trình trên metadata DB cục bộ | rỗng |
+| `GOVERNANCE_SERVICE_TOKEN` | token dịch vụ của pipeline / bộ lập lịch / Spark OpenLineage (đặt giống nhau ở API và bên gọi) | rỗng |
+| `GOVERNANCE_API_SECRET` / `GOVERNANCE_API_KEY_FILE` | khóa ký token đăng nhập của API / file khóa | `.secrets/api_session.key` |
+| `OPENLINEAGE_DIR` | thư mục nhận sự kiện OpenLineage khi không có API ở xa (file transport); có `GOVERNANCE_API_URL` thì Spark gửi http thẳng tới API | `.lineage/` ở gốc repo |
 | `OPENLINEAGE_CHO_GIAY` | số giây tối đa chờ sự kiện của một lệnh ghi (listener gửi bất đồng bộ); hết giờ → dùng danh sách viết tay cho bảng đó | `60` |
-| `CLINICAL_GOV_DB` | Đường dẫn metadata.db | `metadata.db` ở gốc repo |
+| `CLINICAL_GOV_DB` | metadata DB của nền tảng: đường dẫn SQLite hoặc `postgresql://...` (chỉ governance-api dùng) | `metadata.db` ở gốc repo |
 | `PATIENT_HASH_SECRET` / `PATIENT_HASH_KEY_FILE` | Khóa HMAC giả danh (≥ 16 ký tự) / file khóa | `.secrets/patient_hash.key` |
 | `AUDIT_LOG_SECRET` / `AUDIT_LOG_KEY_FILE` | Khóa HMAC sổ audit (≥ 16 ký tự) / file khóa | `.secrets/audit_log.key` |
-| `CONTRACTS_DIR` | Thư mục hợp đồng dữ liệu (test dùng bản tạm) | `contracts/` ở gốc repo |
+| `CONTRACTS_DIR` / `SOURCES_DIR` / `POLICIES_FILE` | Đọc cấu hình thẳng từ tệp thay vì kho cấu hình trong DB (test dùng bản tạm) | rỗng |
+| `PIPELINE_LOCK_FILE` | Tệp khóa để hai lần chạy pipeline không chồng nhau | `.pipeline.lock` ở gốc repo |
+| `DASHBOARD_STATE_DIR` | Trạng thái / nhật ký của lần chạy khởi động từ trang Demo | `.dashboard/` |
 | `CODE_VERSION` | Phiên bản code khi không có git (luôn kèm băm nội dung mã nguồn pipeline) | rỗng |
+| `HOSPITAL_S3_ACCESS_KEY` / `HOSPITAL_S3_SECRET_KEY` | tài khoản MinIO của bệnh viện (chỉ ghi `raw/`), minio-init tạo | `benh-vien` / `doi-mat-khau-benh-vien` |
+| `HOSPITAL_TOKENS_FILE` | tệp JSON `{mã viện: token}` của bộ giả lập; không đặt + API trong tiến trình → tự ký | rỗng |
+| `SIMULATOR_MOI_PHUT` / `SIMULATOR_SO_VIEN` / `SIMULATOR_TY_LE_LOI` | chu kỳ gửi / số viện mỗi nhịp / xác suất đợt kèm lỗi | `3` / `3` / `0.15` |
+| `SIMULATOR_STATE_FILE` | trạng thái bộ giả lập | `.simulator/trang_thai.json` |
+| `AIRFLOW_LICH` / `AIRFLOW_DB_PASSWORD` | lịch cron của DAG / mật khẩu Postgres riêng của Airflow | `*/5 * * * *` / `airflow` |
 | `PIPELINE_LOI_GIA_LAP` | Giả lập lỗi pipeline cho một lần chạy: `can_nang_pound`, `dao_nhan_tu_vong`; đổi công thức: `bmi_bo_chieu_cao` | rỗng |
 
 Chưa có file khóa thì hệ thống tự sinh khóa ngẫu nhiên 256 bit (quyền 600). Thư mục `.secrets/`
 nằm trong `.gitignore`, **không commit**.
+
+**Kho cấu hình có phiên bản.** Hợp đồng (`contracts/*.yaml`), sổ nguồn (`sources/*.yaml`) và phân quyền
+(`catalog_access/policies.yaml`) được nạp vào metadata DB ở lần khởi tạo đầu tiên; từ đó nguồn sự thật là DB, mỗi
+lần sửa là một phiên bản mới (ai sửa, lúc nào, lý do, băm nội dung), lần chạy pipeline ghi lại phiên bản cấu hình
+đã dùng. Tệp YAML trong repo chỉ là **cấu hình mặc định** cho lần khởi tạo đầu tiên.
+
+Sửa cấu hình trên **trang Cấu hình** của dashboard (chỉ vai trò `data_engineer`):
+
+- chọn loại (hợp đồng, sổ nguồn, phân quyền) và tài liệu, xem bản hiện hành kèm phiên bản, người sửa, thời điểm;
+- sửa trong ô YAML, bấm **Kiểm tra** để báo lỗi cú pháp hoặc thiếu trường trước khi lưu (cùng bước kiểm tra lúc lưu);
+- **Lưu** kèm lý do; lưu hợp đồng thì trang nhắc lần chạy pipeline sau sẽ dựng lại toàn bộ;
+- **Lịch sử và so sánh**: so hai phiên bản (dòng thêm / bớt), khôi phục một bản cũ (lưu nội dung cũ thành phiên bản
+  mới, lịch sử không mất);
+- phân quyền: thêm tài khoản, đổi vai trò, đặt lại mật khẩu, xóa tài khoản bằng form. Mật khẩu băm không bao giờ gửi
+  về trình duyệt; máy chủ tự băm và giữ nguyên mật khẩu khi lưu YAML vai trò. Không lưu được bản phân quyền làm mất
+  hết tài khoản `data_engineer` có mật khẩu.
+
+Các thao tác này là `config.*` của governance-api (`governance/config_admin.py`), ghi sổ audit kể cả khi bị từ chối.
+Dòng lệnh vẫn dùng được cho việc hàng loạt:
+
+```bash
+python -m governance.config_store nap contracts          # nạp lại contracts/*.yaml thành phiên bản mới (tệp đổi)
+python -m governance.config_store xem contracts          # phiên bản hiện hành
+```
 
 ### 6.2. Phân quyền – `catalog_access/policies.yaml`
 
@@ -414,9 +576,12 @@ nằm trong `.gitignore`, **không commit**.
 | `analyst` (Chuyên viên phân tích) | ⛔ | đọc | đọc | **bị ẩn** | ⛔ |
 | `researcher` (Nhà nghiên cứu) | ⛔ | ⛔ | đọc | bị ẩn | ⛔ |
 | `guest` (Khách) | ⛔ | ⛔ | ⛔ | – | ⛔ |
+| `hospital_submitter` (Bệnh viện gửi dữ liệu) | **chỉ ghi, chỉ của viện mình** | ⛔ | ⛔ | – | ⛔ |
 
-Thêm người dùng: thêm một dòng `ten_dang_nhap: vai_tro` vào mục `users`, và băm mật khẩu vào mục `passwords`
-(`python -m catalog_access.auth "<mật khẩu>"`) nếu người đó cần đăng nhập dashboard. Vai trò chỉ tra theo tài
+Tài khoản bệnh viện không cần liệt kê từng người: mục `user_patterns` gán `benh_vien_*` → `hospital_submitter`, và
+quy tắc `own_hospital_only` chỉ cho `benh_vien_146` ghi bảng có đuôi `_hospital_146` (không phải `_hospital_1460`).
+
+Thêm người dùng, đổi vai trò, đặt lại mật khẩu: trang **Cấu hình → Phân quyền → Người dùng**. Vai trò chỉ tra theo tài
 khoản trong `users`: gõ tên vai trò (ví dụ `data_engineer`) không được nhận quyền của vai trò đó. Người không có
 trong danh sách nhận `default_role: guest` (mặc định từ chối). Pipeline chạy bằng tài khoản `pipeline_service`
 (không có mật khẩu nên không đăng nhập dashboard được).
@@ -488,11 +653,11 @@ Thêm nguồn mới cùng định dạng: thêm một file YAML. Định dạng 
 
 ## 7. Vận hành
 
-**Đọc dữ liệu từ code** (luôn đi qua lớp kiểm soát quyền):
+**Đọc dữ liệu từ code** (luôn hỏi quyền governance-api; API quyết định cột nào bị ẩn và ghi sổ audit):
 
 ```python
-from catalog_access import read_table, AccessDenied
-from catalog_access.data_access import read_table_spark
+from governance_client.kho import read_table, read_table_spark
+from governance_client.loi import AccessDenied
 
 df = read_table("researcher_bob", "ai_ready_icu_mortality")      # pandas, được phép
 try:
@@ -513,7 +678,7 @@ Bảng `ai_ready_mortality_24h` thay cho bước 1–5 của các notebook (`pro
 (`split_data`, `train_xgboost`, `explain_shap`) giữ nguyên, chỉ đổi chỗ đọc dữ liệu:
 
 ```python
-from catalog_access import read_table
+from governance_client.kho import read_table
 from pipeline.build_ai_ready import DAC_TRUNG_24H     # 23 đặc trưng, đúng thứ tự của merge_features
 
 df = read_table("researcher_bob", "ai_ready_mortality_24h")      # có kiểm tra quyền + ghi audit
@@ -534,7 +699,17 @@ lỗi (`hospital_<mã>/<thời điểm gửi>`) và bảng AI-ready bị ảnh h
 - `PIPELINE_OUTPUT_DRIFT` (code pipeline đổi, cùng đầu vào mà đầu ra lệch) → sửa code; nếu thay đổi là **cố ý**
   thì duyệt phiên bản code: `python -m governance.pipeline_drift --duyet <phiên bản code> --nguoi <tài khoản>`.
 Lần chạy sau tự chuyển vi phạm của lô / bảng đã qua cổng sang RESOLVED. Lô bị chặn không bao giờ lên tầng trên;
-schema của lô lỗi không trở thành chuẩn cho các lô sau. Lần chạy lại chỉ phải tính hồ sơ cho file mới / file bị sửa.
+schema của lô lỗi không trở thành chuẩn cho các lô sau.
+
+**Xử lý tăng dần.** Lần chạy lại chỉ phải tính hồ sơ chất lượng (quét CSV bằng Spark) cho file mới / file bị sửa, và
+chỉ đọc lại raw, chuẩn hóa, ghi lại phân vùng của **các viện có thay đổi** (bảng standardized phân vùng theo
+`source_hospital`; kết quả của một viện chỉ phụ thuộc lô của chính viện đó). Gate1 / gate2 vẫn chạy trên mọi lô vì chỉ
+đọc hồ sơ đã lưu. Code pipeline hoặc hợp đồng đổi → kết quả của mọi viện có thể đổi → dựng lại toàn bộ. Tầng
+AI-ready luôn dựng lại cả bảng từ standardized (đọc Parquet, rẻ; gate3 cần cả bộ dữ liệu).
+
+**File đã nhận bị gửi đè** (cùng đường dẫn, checksum khác): WARNING `RAW_BATCH_MODIFIED` kèm checksum cũ / mới, rồi lô
+được kiểm tra lại qua gate1 / gate2 như lô mới (bản sửa có thể đúng). Phiên bản bảng dựng từ nội dung cũ vẫn truy
+được checksum cũ (provenance) nhưng không tái tạo lại được từ raw.
 
 **Phiên bản code** của mỗi lần chạy (`pipeline_runs.code_version`, `dataset_versions.code_version`) =
 `git describe` + băm nội dung `pipeline/*.py`, `governance/*.py`, `sources/*.yaml`: sửa một dòng là phiên bản đổi.
@@ -544,7 +719,9 @@ schema của lô lỗi không trở thành chuẩn cho các lô sau. Lần chạ
 - Nguồn gốc dữ liệu AI-ready: trang *Provenance* → *Kiểm tra lại checksum* (kiểm cả phiên bản cũ nhờ Delta
   time travel), hoặc `python -m governance.provenance`.
 
-**Sao lưu:** sao lưu cùng lúc `metadata.db` và `.secrets/` (dùng `backup_database()` vì DB ở chế độ WAL).
+**Sao lưu:** sao lưu cùng lúc metadata DB và các khóa (`.secrets/`, hoặc volume `api-state` + `state` khi chạy
+Docker). PostgreSQL: `docker compose exec metadata-db pg_dump -U gov governance > sao_luu.sql`; SQLite: dùng
+`backup_database()` vì DB ở chế độ WAL.
 Mất khóa sổ audit thì không xác minh được sổ cũ; đổi khóa giả danh thì mã `patient_hash` các lần sau sẽ khác.
 Không chạy `VACUUM` trên bảng Delta nếu còn muốn kiểm tra lại phiên bản cũ.
 

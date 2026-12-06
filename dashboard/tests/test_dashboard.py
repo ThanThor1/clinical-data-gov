@@ -48,8 +48,12 @@ def app(du_lieu, monkeypatch):
 
 def _mo_trang(at, trang, nguoi_dung="engineer_alice"):
     """Vào trang `trang` bằng phiên đã đăng nhập của `nguoi_dung` (form đăng nhập có test riêng bên dưới)."""
+    from governance_api.xac_thuc import tao_token
+
     at.session_state["nguoi_dung"] = nguoi_dung
+    at.session_state["token"] = tao_token(nguoi_dung)       # như sau khi đăng nhập qua governance-api
     at.run()
+    assert any(b.label == "Đăng xuất" for b in at.button), "phiên bị đưa về form đăng nhập (token bị từ chối?)"
     if trang != "tong_quan":
         at.switch_page(f"app_pages/{trang}.py").run()
     assert not at.exception, at.exception
@@ -128,7 +132,9 @@ def test_su_co_gom_theo_loai_va_chi_ra_lo(app):
 
 def test_provenance_kiem_tra_checksum(app):
     at = _mo_trang(app, "lich_su")
-    # Bảng AI-ready (mặc định) được tạo TRƯỚC khi viện B sửa file đợt 3 -> kiểm tra phải báo file nguồn đã đổi
+    # Phiên bản CŨ NHẤT của bảng AI-ready (mặc định) được tạo TRƯỚC khi viện B sửa file đợt 3 -> kiểm tra phải báo
+    # file nguồn đã đổi
+    at.selectbox[1].set_value(len(at.selectbox[1].options) - 1).run()
     at.button[0].click()
     at.run()
     assert "Có file không còn khớp provenance" in _tieu_de(at.error)
@@ -162,6 +168,13 @@ def test_sai_mat_khau_bi_tu_choi_va_ghi_audit(app, mt):
     assert "nguoi_dung" not in at.session_state
     dong = get_audit_logs(db_path=mt["db"])[0]
     assert (dong["ai"], dong["lam_gi"], dong["ket_qua"]) == ("researcher_bob", "login", "DENIED")
+
+
+def test_token_khong_hop_le_thi_ve_form_dang_nhap(app):
+    app.session_state["nguoi_dung"] = "engineer_alice"
+    app.session_state["token"] = "token-gia"                 # hết hạn / bị sửa: API trả 401
+    app.run()
+    assert not app.exception and "nguoi_dung" not in app.session_state and len(app.text_input) == 2
 
 
 def test_dung_mat_khau_thi_vao_duoc(app, mt):

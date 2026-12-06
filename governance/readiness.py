@@ -33,7 +33,6 @@ Hàm chính: check_readiness(ten_bang, bang_ai, dau_vao, db_path) -> (đạt?, d
 """
 
 import json
-from functools import reduce
 from typing import Optional
 
 import pandas as pd
@@ -44,13 +43,15 @@ from governance.contracts import MIN_DONG_LOI_MAC_DINH, contract_label, find_con
 from governance.privacy import check_privacy
 from governance.sources import load_sources
 from governance.violation_engine import report_violation
+# Phần tính bằng Spark chạy bên pipeline (governance_client); nền tảng chỉ đánh giá số liệu tổng hợp
+from governance_client.thong_ke_ai import (NHOM_TUOI, _dem_dau_vao, _thong_ke_bang_ai,  # noqa: F401
+                                           per_patient_values, tinh_thong_ke, tom_tat_nhat_quan)
 
 NGUONG_LECH_CHAN = 3.0          # B1: lệch >= 3 lần -> chặn
 NGUONG_LECH_CANH_BAO = 2.0      # B1: lệch >= 2 lần -> cảnh báo
 MIN_BN_LO = 10                  # B1: lô có ít nhất chừng ấy bệnh nhân có biến đó mới so
 MIN_MAU_NHAN = 200              # B2: ít dòng hơn thì tỷ lệ nhãn dao động ngẫu nhiên lớn, không đánh giá
 NGUONG_TY_LE_DONG = 1.0         # B3, B4: luật tỷ lệ giống gate2 (% số dòng)
-NHOM_TUOI = ((18, 44, "18-44"), (45, 64, "45-64"), (65, 79, "65-79"), (80, 200, "80+"))
 
 KET_QUA = {"PASS": "ĐẠT", "WARNING": "CẢNH BÁO", "BREAKING": "CHẶN", "SKIPPED": "BỎ QUA", "INFO": "THÔNG TIN"}
 
@@ -83,118 +84,43 @@ def _muc_theo_ty_le(so_loi: int, tong: int, toi_thieu: int) -> str:
     return "BREAKING" if so_loi / tong * 100 > NGUONG_TY_LE_DONG and so_loi >= toi_thieu else "WARNING"
 
 
-def _nhom_tuoi_col(cot):
-    from pyspark.sql import functions as F
-
-    ket_qua = F.lit(None).cast("string")
-    for thap, cao, nhan in reversed(NHOM_TUOI):
-        ket_qua = F.when(cot.between(thap, cao), F.lit(nhan)).otherwise(ket_qua)
-    return ket_qua
-
-
 # ---------------------------------------------------------------------------
 # B1. Phân phối nhất quán giữa các lô gửi (tầng standardized)
 # ---------------------------------------------------------------------------
-
-def per_patient_values(dau_vao: dict, consistency: dict, nhom_xet_nghiem: dict) -> pd.DataFrame:
-    """
-    (Spark) Trung vị của mỗi biến theo từng bệnh nhân, dạng dài: bang, bien, source_hospital, source_batch,
-    patient_id, gia_tri. Bảng lab: lab_name (chữ thường) gom theo `nhom_xet_nghiem` (ví dụ 'bedside glucose' ->
-    glucose). Kết quả nhỏ (số bệnh nhân x số biến) nên trả về pandas.
-    """
-    from pyspark.sql import functions as F
-
-    khoa = ["patient_id", "source_hospital", "source_batch"]
-    cac_phan = []
-    for ten_bang, cac_bien in (consistency or {}).items():
-        df = dau_vao.get(ten_bang)
-        if df is None or not set(khoa) <= set(df.columns):
-            continue
-        if ten_bang == "standardized_labs":
-            ten = F.lower(F.trim(F.col("lab_name")))
-            nhom = F.lit(None).cast("string")
-            for ten_goc, ten_nhom in nhom_xet_nghiem.items():
-                if ten_nhom in cac_bien:
-                    nhom = F.when(ten == ten_goc, F.lit(ten_nhom)).otherwise(nhom)
-            phan = df.select(*khoa, nhom.alias("bien"), F.col("lab_value").cast("double").alias("gia_tri"))
-        else:
-            co = [b for b in cac_bien if b in df.columns]
-            if not co:
-                continue
-            mang = F.array(*[F.struct(F.lit(b).alias("bien"), F.col(b).cast("double").alias("gia_tri")) for b in co])
-            phan = df.select(*khoa, F.explode(mang).alias("_x")).select(*khoa, "_x.bien", "_x.gia_tri")
-        cac_phan.append(phan.where(F.col("bien").isNotNull() & F.col("gia_tri").isNotNull())
-                        .withColumn("bang", F.lit(ten_bang)))
-    if not cac_phan:
-        return pd.DataFrame(columns=["bang", "bien", *khoa, "gia_tri"])
-    tat_ca = reduce(lambda a, b: a.unionByName(b), cac_phan)
-    return (tat_ca.groupBy("bang", "bien", *khoa).agg(F.percentile_approx("gia_tri", 0.5).alias("gia_tri"))
-            .toPandas())
-
 
 def evaluate_consistency(pp: pd.DataFrame) -> tuple[list[dict], list[dict]]:
     """
     So trung vị (theo bệnh nhân) của mỗi biến trong từng lô gửi với toàn hệ thống.
     Trả về (vấn đề, bảng chi tiết các lô lệch cho báo cáo).
     """
+    return evaluate_consistency_stats(tom_tat_nhat_quan(pp))
+
+
+def evaluate_consistency_stats(tom_tat: dict) -> tuple[list[dict], list[dict]]:
+    """Như evaluate_consistency nhưng từ số liệu tổng hợp (governance_client.thong_ke_ai.tom_tat_nhat_quan)."""
     van_de, chi_tiet = [], []
-    if pp.empty:
-        return van_de, chi_tiet
-    if "bang" not in pp:
-        pp = pp.assign(bang=None)
-    toan_bo = pp.groupby("bien")["gia_tri"].median()
-    lo = (pp.groupby(["bang", "bien", "source_batch"], dropna=False)["gia_tri"]
-          .agg(trung_vi="median", so_bn="size").reset_index())
-    for r in lo.itertuples(index=False):
-        lech = _ti_le_lech(r.trung_vi, toan_bo[r.bien]) if r.so_bn >= MIN_BN_LO else None
+    toan_bo = tom_tat.get("toan_bo") or {}
+    for r in tom_tat.get("lo") or []:
+        tham_chieu = toan_bo.get(r["bien"])
+        lech = _ti_le_lech(r["trung_vi"], tham_chieu) if r["so_bn"] >= MIN_BN_LO else None
         if lech is None or lech < NGUONG_LECH_CANH_BAO:
             continue
         muc = "BREAKING" if lech >= NGUONG_LECH_CHAN else "WARNING"
-        chi_tiet.append({"pham_vi": "lô", "doi_tuong": r.source_batch, "bien": r.bien, "trung_vi": round(r.trung_vi, 3),
-                         "tham_chieu": round(float(toan_bo[r.bien]), 3), "lech_lan": round(lech, 2),
-                         "so_benh_nhan": int(r.so_bn), "muc": muc})
+        chi_tiet.append({"pham_vi": "lô", "doi_tuong": r["source_batch"], "bien": r["bien"],
+                         "trung_vi": round(r["trung_vi"], 3), "tham_chieu": round(float(tham_chieu), 3),
+                         "lech_lan": round(lech, 2), "so_benh_nhan": int(r["so_bn"]), "muc": muc})
         ly_do = "nghi sai đơn vị đo / mã hóa khác" if muc == "BREAKING" else "quần thể hoặc cách đo khác, cần xem lại"
         van_de.append(_van_de(
             "DISTRIBUTION_INCONSISTENCY", muc,
-            f"Lô {r.source_batch}: trung vị '{r.bien}' theo bệnh nhân = {r.trung_vi:g}, toàn hệ thống = "
-            f"{toan_bo[r.bien]:g} (lệch {lech:.1f} lần, {r.so_bn} bệnh nhân) - {ly_do}",
-            key=f"{r.bien}@{r.source_batch}", bang=r.bang if isinstance(r.bang, str) else None))
+            f"Lô {r['source_batch']}: trung vị '{r['bien']}' theo bệnh nhân = {r['trung_vi']:g}, toàn hệ thống = "
+            f"{tham_chieu:g} (lệch {lech:.1f} lần, {r['so_bn']} bệnh nhân) - {ly_do}",
+            key=f"{r['bien']}@{r['source_batch']}", bang=r["bang"] if isinstance(r["bang"], str) else None))
     return van_de, chi_tiet
 
 
 # ---------------------------------------------------------------------------
 # B3, B4, B6. Nhãn và một người nhiều lượt (tầng standardized)
 # ---------------------------------------------------------------------------
-
-def _dem_dau_vao(dau_vao: dict, cau_hinh: dict) -> dict:
-    """(Spark) Số đếm trên standardized_patients: nhãn thiếu, nhãn mâu thuẫn, người nhiều lượt nằm ICU."""
-    from pyspark.sql import functions as F
-
-    bn = dau_vao.get("standardized_patients")
-    if bn is None:
-        return {}
-    cot = set(bn.columns)
-    nhan_goc = cau_hinh.get("label_source_column")
-    phep_dem = [F.count(F.lit(1)).alias("tong")]
-    if nhan_goc in cot:
-        phep_dem.append(F.sum(F.when(~F.col(nhan_goc).isin("Alive", "Expired") | F.col(nhan_goc).isNull(), 1)
-                              .otherwise(0)).alias("nhan_thieu"))
-    if {"unitdischargestatus", "hospitaldischargestatus"} <= cot:
-        phep_dem.append(F.sum(F.when((F.col("unitdischargestatus") == "Expired")
-                                     & (F.col("hospitaldischargestatus") == "Alive"), 1).otherwise(0))
-                        .alias("nhan_mau_thuan"))
-    dem = bn.agg(*phep_dem).first().asDict()
-
-    if "person_id" in cot:
-        co_ma = bn.where(F.col("person_id").isNotNull() & (F.trim(F.col("person_id")) != ""))
-        r = (co_ma.groupBy("person_id").count()
-             .agg(F.sum(F.col("count")).alias("co_ma_nguoi"),
-                  F.sum(F.when(F.col("count") > 1, 1).otherwise(0)).alias("nguoi_nhieu_luot"),
-                  F.sum(F.when(F.col("count") > 1, F.col("count")).otherwise(0)).alias("luot_cua_nguoi_nhieu_luot"),
-                  F.max("count").alias("nhieu_luot_nhat")).first())
-        dem.update(r.asDict())
-    return {k: (int(v) if v is not None else 0) for k, v in dem.items()}
-
 
 def evaluate_inputs(dem: dict, cau_hinh: dict, toi_thieu: int) -> tuple[list[dict], list[tuple]]:
     """Từ các số đếm của _dem_dau_vao: (vấn đề, mục kiểm tra cho báo cáo)."""
@@ -239,88 +165,6 @@ def evaluate_inputs(dem: dict, cau_hinh: dict, toi_thieu: int) -> tuple[list[dic
 # ---------------------------------------------------------------------------
 # A1, B2, B5 + datasheet. Trên chính bảng AI-ready
 # ---------------------------------------------------------------------------
-
-def _nhan_theo_nguon(bang_ai, nhan: str) -> pd.DataFrame:
-    """(Spark) Số dòng và số nhãn dương theo hệ thống nguồn (bảng không có source_system -> một nhóm '(toàn bảng)')."""
-    from pyspark.sql import functions as F
-
-    nguon = F.col("source_system") if "source_system" in bang_ai.columns else F.lit("(toàn bảng)")
-    kq = (bang_ai.groupBy(nguon.alias("nguon"))
-          .agg(F.count(F.lit(1)).alias("so_dong"), F.sum(F.col(nhan)).alias("so_duong")).toPandas())
-    kq["so_duong"] = kq["so_duong"].fillna(0).astype(int)
-    return kq
-
-
-def _so_dong_trung(bang_ai) -> int:
-    """(Spark) Số dòng có patient_hash lặp."""
-    from pyspark.sql import functions as F
-
-    if "patient_hash" not in bang_ai.columns:
-        return 0
-    return int(bang_ai.agg(F.count(F.lit(1)) - F.countDistinct("patient_hash")).first()[0] or 0)
-
-
-def _so_dong_hiem(bang_ai, cac_cot: list[str], k: int) -> tuple[int, int]:
-    """(Spark) (số dòng thuộc tổ hợp `cac_cot` xuất hiện dưới k lần, số tổ hợp)."""
-    from pyspark.sql import functions as F
-
-    r = (bang_ai.groupBy(*cac_cot).count()
-         .agg(F.sum(F.when(F.col("count") < k, F.col("count")).otherwise(0)), F.count(F.lit(1))).first())
-    return int(r[0] or 0), int(r[1])
-
-
-def _k_anonymity(bang_ai, cau_hinh: dict) -> Optional[dict]:
-    """(Spark) k-anonymity trên các cột gần định danh; thêm số dòng hiếm nếu gộp tuổi theo nhóm 5 năm."""
-    from pyspark.sql import functions as F
-
-    qi = [c for c in cau_hinh.get("quasi_identifiers", []) if c in bang_ai.columns]
-    if not qi:
-        return None
-    k = int(cau_hinh.get("k_min", 5))
-    hiem, so_nhom = _so_dong_hiem(bang_ai, qi, k)
-    kq = {"cot": qi, "k": k, "dong_hiem": hiem, "so_nhom": so_nhom}
-    if "age" in qi:
-        gop_tuoi = bang_ai.withColumn("age", (F.floor(F.col("age") / 5) * 5).cast("int"))
-        kq["dong_hiem_khi_gop_tuoi_5_nam"] = _so_dong_hiem(gop_tuoi, qi, k)[0]
-    return kq
-
-
-def _cac_chieu_nhom_con(cot: list[str]) -> list[tuple]:
-    """Các chiều chia nhóm con có trong bảng: [(tên chiều, biểu thức Spark)] - nguồn, giới, nhóm tuổi."""
-    from pyspark.sql import functions as F
-
-    chieu = [("Nguồn", F.col("source_system"))] if "source_system" in cot else []
-    if "male_sex" in cot:
-        chieu.append(("Giới", F.when(F.col("male_sex") == 1, "Nam").when(F.col("male_sex") == 0, "Nữ")
-                      .otherwise("Không rõ")))
-    elif "gender" in cot:
-        chieu.append(("Giới", F.when(F.col("gender") == "M", "Nam").when(F.col("gender") == "F", "Nữ")
-                      .otherwise("Không rõ")))
-    if "age" in cot:
-        chieu.append(("Nhóm tuổi", F.coalesce(_nhom_tuoi_col(F.col("age")), F.lit("Không rõ"))))
-    return chieu
-
-
-def _nhom_con(bang_ai, nhan: str) -> list[dict]:
-    """(Spark) Số dòng và nhãn dương theo từng nhóm con (nguồn, giới, nhóm tuổi) - cho datasheet."""
-    from pyspark.sql import functions as F
-
-    kq = []
-    for ten_chieu, bieu_thuc in _cac_chieu_nhom_con(bang_ai.columns):
-        for r in (bang_ai.groupBy(bieu_thuc.alias("nhom"))
-                  .agg(F.count(F.lit(1)).alias("so_dong"), F.sum(F.col(nhan)).alias("so_duong"))
-                  .orderBy("nhom").collect()):
-            kq.append({"chieu": ten_chieu, "nhom": r["nhom"], "so_dong": int(r["so_dong"]),
-                       "so_duong": int(r["so_duong"] or 0)})
-    return kq
-
-
-def _thong_ke_bang_ai(bang_ai, cau_hinh: dict) -> dict:
-    """(Spark) Mọi số liệu cần cho kiểm tra trên chính bảng AI-ready."""
-    nhan = cau_hinh["label"]
-    return {"theo_nguon": _nhan_theo_nguon(bang_ai, nhan), "trung": _so_dong_trung(bang_ai),
-            "k_anon": _k_anonymity(bang_ai, cau_hinh), "nhom_con": _nhom_con(bang_ai, nhan)}
-
 
 def _danh_gia_ty_le_nhan(theo_nguon: pd.DataFrame, cau_hinh: dict) -> tuple[list[dict], list[tuple]]:
     """B2. Tỷ lệ nhãn dương toàn bảng và theo nguồn so với khoảng tham chiếu (>= MIN_MAU_NHAN dòng mới xét)."""
@@ -491,28 +335,38 @@ def check_readiness(ten_bang: str, bang_ai, dau_vao: dict, db_path: Optional[str
     """
     gate3 cho bảng AI-ready `ten_bang` (DataFrame Spark `bang_ai`, chưa ghi) với các bảng standardized đã đọc
     `dau_vao` = {"standardized_patients": df, "standardized_vitals": df | None, "standardized_labs": df | None}.
-    nhom_xet_nghiem: tên xét nghiệm (chữ thường) -> nhóm, để so phân phối bảng lab.
-    Trả về (đạt?, danh sách lỗi / cảnh báo dạng chuỗi, báo cáo). Hợp đồng chưa có mục readiness -> đạt, báo cáo rỗng.
+    Tính số liệu tại chỗ (governance_client.thong_ke_ai) rồi đánh giá bằng check_readiness_stats. Pipeline đi qua API
+    thì tự tính số liệu và chỉ gửi số liệu lên.
+    """
+    thong_ke = tinh_thong_ke(bang_ai, dau_vao, find_contract(ten_bang), nhom_xet_nghiem)
+    return check_readiness_stats(ten_bang, thong_ke, db_path, ghi_nhan)
+
+
+def check_readiness_stats(ten_bang: str, thong_ke: dict, db_path: Optional[str] = None,
+                          ghi_nhan: bool = True) -> tuple[bool, list[str], dict]:
+    """
+    gate3 từ số liệu tổng hợp (governance_client.thong_ke_ai.tinh_thong_ke). Trả về (đạt?, danh sách lỗi / cảnh báo
+    dạng chuỗi, báo cáo). Hợp đồng chưa có mục readiness -> chỉ kiểm tra cột định danh, báo cáo rỗng.
     ghi_nhan=True: ghi violations, audit, và báo cáo vào readiness_reports.
     """
     hop_dong = find_contract(ten_bang)
-    vd_rieng_tu, muc_rieng_tu = evaluate_privacy(ten_bang, bang_ai.columns, hop_dong)       # A0
+    vd_rieng_tu, muc_rieng_tu = evaluate_privacy(ten_bang, thong_ke["cac_cot"], hop_dong)       # A0
     cau_hinh = (hop_dong or {}).get("readiness")
-    if not cau_hinh:
+    if not cau_hinh or "tk" not in thong_ke:
         if ghi_nhan and vd_rieng_tu:
             _ghi_vi_pham(ten_bang, vd_rieng_tu, db_path)
             log_event("governance_gate", "gate3", ten_bang, "BLOCKED", db_path=db_path)
         return not vd_rieng_tu, [f"[{v['severity']}] {v['error_type']}: {v['message']}" for v in vd_rieng_tu], {}
 
-    pp = per_patient_values(dau_vao, cau_hinh.get("consistency"), nhom_xet_nghiem or {})
-    vd_nhat_quan, chi_tiet_nhat_quan = evaluate_consistency(pp)                            # B1
-    vd_dau_vao, muc_dau_vao = evaluate_inputs(_dem_dau_vao(dau_vao, cau_hinh), cau_hinh,    # B3, B4, B6
+    vd_nhat_quan, chi_tiet_nhat_quan = evaluate_consistency_stats(thong_ke["nhat_quan"])          # B1
+    vd_dau_vao, muc_dau_vao = evaluate_inputs(thong_ke["dem"], cau_hinh,                              # B3, B4, B6
                                               hop_dong.get("min_bad_rows", MIN_DONG_LOI_MAC_DINH))
-    tk = _thong_ke_bang_ai(bang_ai, cau_hinh)
-    vd_bang, muc_bang = evaluate_table(tk, cau_hinh)                                       # B2, B5, A1
+    tk = {**thong_ke["tk"], "theo_nguon": pd.DataFrame(thong_ke["tk"]["theo_nguon"],
+                                                       columns=["nguon", "so_dong", "so_duong"])}
+    vd_bang, muc_bang = evaluate_table(tk, cau_hinh)                                                 # B2, B5, A1
 
     van_de = vd_rieng_tu + vd_nhat_quan + vd_dau_vao + vd_bang
-    muc = muc_rieng_tu + [_muc_nhat_quan(chi_tiet_nhat_quan, pp["bien"].nunique() if not pp.empty else 0)] \
+    muc = muc_rieng_tu + [_muc_nhat_quan(chi_tiet_nhat_quan, thong_ke["nhat_quan"].get("so_bien", 0))] \
         + muc_dau_vao + muc_bang
     bao_cao = _lap_bao_cao(ten_bang, hop_dong, cau_hinh, van_de, muc, chi_tiet_nhat_quan, tk)
 

@@ -7,6 +7,7 @@ import shutil
 
 from governance import contracts as hd
 from governance import provenance as pv
+from governance_client import hop_dong as hd_khach
 from pipeline import build_ai_ready, standardize
 from pipeline.run_pipeline import ly_do_can_chay
 
@@ -44,6 +45,7 @@ def test_sua_nguong_trong_hop_dong_thi_dau_ra_va_phien_ban_doi(spark, tmp_path, 
     noi_dung = tep.read_text(encoding="utf-8")
     tep.write_text(noi_dung.replace("min_age: 18", "min_age: 40").replace("min_icu_los_min: 240", "min_icu_los_min: 60")
                    .replace("bmi_weight_kg_max: 300", "bmi_weight_kg_max: 75"), encoding="utf-8")
+    hd_khach.lam_moi()              # pipeline giữ hợp đồng trong bộ nhớ vài giây; lần chạy mới thì tải lại
 
     sau = build_ai_ready.build_mortality_24h(_bang_benh_nhan(spark)).toPandas()
     assert sorted(sau["age"]) == [45, 70, 85]               # tuổi >= 40, nằm ICU >= 60 phút
@@ -67,5 +69,6 @@ def test_nguong_do_f_doc_tu_hop_dong(spark, tmp_path, monkeypatch):
     tep = thu_muc / "standardized_vitals.yaml"
     tep.write_text(tep.read_text(encoding="utf-8").replace("temperature_fahrenheit_above: 45",
                                                            "temperature_fahrenheit_above: 39"), encoding="utf-8")
+    hd_khach.lam_moi()
     # 40 > 39 -> coi là °F: (40 - 32) * 5 / 9 = 4.4 °C, ngoài khoảng làm sạch [30, 45] -> trống
     assert standardize.chuan_hoa_sinh_hieu(v, hop_dong_raw).first()["temperature"] is None

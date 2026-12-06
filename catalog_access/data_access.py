@@ -18,7 +18,7 @@ thư viện deltalake nên dashboard không cần Java / Spark.
 
 import os
 import sys
-from typing import List, Optional
+from typing import Iterable, List, Optional
 import pandas as pd
 
 # Thêm thư mục gốc dự án vào sys.path nếu cần
@@ -28,51 +28,15 @@ if parent_dir not in sys.path:
     sys.path.insert(0, parent_dir)
 
 import lake
+from governance_client.kho import _chuoi_sql  # noqa: E402
 from catalog_access.access import AccessDenied, get_hidden_columns, require_access
 from catalog_access.audit import log_event
 from catalog_access.catalog import get_dataset
 
+from governance_client.kho import (_doc_pandas, from_catalog_path, is_delta_table,  # noqa: E402,F401
+                                   partition_columns, to_catalog_path)
+
 ROOT = parent_dir
-
-
-def to_catalog_path(path: str) -> str:
-    """Đường dẫn lưu trong catalog: s3://... giữ nguyên; file local tương đối với gốc repo nếu nằm trong repo, không thì tuyệt đối."""
-    if lake.is_remote(path):
-        return lake.normalize(path)
-    tuyet_doi = os.path.abspath(path)
-    if os.path.commonpath([tuyet_doi, ROOT]) == ROOT:
-        return os.path.relpath(tuyet_doi, ROOT)
-    return tuyet_doi
-
-
-def from_catalog_path(path: str) -> str:
-    """Ngược lại của to_catalog_path."""
-    if lake.is_remote(path):
-        return lake.normalize(path)
-    return path if os.path.isabs(path) else os.path.join(ROOT, path)
-
-
-def is_delta_table(path: str) -> bool:
-    """Thư mục có _delta_log -> bảng Delta Lake."""
-    return lake.isdir(lake.join(path, "_delta_log"))
-
-
-def _doc_pandas(duong_dan: str) -> pd.DataFrame:
-    if is_delta_table(duong_dan):
-        return lake.delta_table(duong_dan).to_pandas()
-    if lake.isdir(duong_dan) or duong_dan.endswith(".parquet"):
-        return pd.read_parquet(duong_dan, storage_options=_tuy_chon_pandas(duong_dan))
-    with lake.open(duong_dan, "rb") as f:
-        return pd.read_csv(f)
-
-
-def _tuy_chon_pandas(duong_dan: str):
-    """storage_options cho pandas khi đọc s3://; đường dẫn local không cần."""
-    if not lake.is_remote(duong_dan):
-        return None
-    khoa, bi_mat = lake.s3_credentials()
-    return {"key": khoa, "secret": bi_mat, "client_kwargs": {"endpoint_url": lake.s3_endpoint()},
-            "config_kwargs": {"s3": {"addressing_style": "path"}}}
 
 
 def _cot_phai_an(nguoi_dung: str, bang: str, cac_cot, db_path: Optional[str],
@@ -184,12 +148,17 @@ def write_table_spark(
     path: Optional[str] = None,
     db_path: Optional[str] = None,
     policy_path: Optional[str] = None,
-    so_file: Optional[int] = None
+    so_file: Optional[int] = None,
+    phan_vung: Optional[str] = None,
+    chi_thay: Optional[Iterable[str]] = None
 ) -> str:
     """
     Ghi DataFrame Spark thành một phiên bản mới của bảng Delta Lake (ghi đè, giao dịch ACID:
     lỗi giữa chừng thì phiên bản cũ vẫn nguyên vẹn). Không có quyền ghi -> AccessDenied.
-    so_file: gom còn bấy nhiêu file Parquet (tránh sinh nhiều file nhỏ). Trả về đường dẫn bảng.
+    so_file  : gom còn bấy nhiêu file Parquet (tránh sinh nhiều file nhỏ). Trả về đường dẫn bảng.
+    phan_vung: phân vùng bảng theo cột này (mỗi giá trị một file Parquet).
+    chi_thay : chỉ thay các phân vùng có giá trị này (Delta replaceWhere), giữ nguyên phần còn lại; `sdf` chỉ được
+               chứa dòng thuộc các phân vùng đó. Schema phải trùng bảng đang có (không đổi schema khi thay một phần).
     """
     require_access(nguoi_dung, bang, "write", policy_path, db_path)
     if path is None:
@@ -197,13 +166,23 @@ def write_table_spark(
         if not thong_tin or not thong_tin.get("file_path") or "*" in thong_tin["file_path"]:
             raise ValueError(f"Phải truyền path cụ thể khi ghi bảng '{bang}'")
         path = from_catalog_path(thong_tin["file_path"])
-    du_lieu = sdf.coalesce(so_file) if so_file else sdf
-    (du_lieu.write.format("delta").mode("overwrite")
-     # Schema đã được gate1 đối chiếu với hợp đồng; hợp đồng đổi phiên bản thì bảng đổi schema theo
-     .option("overwriteSchema", "true")
-     .save(lake.spark_uri(path)))
+    if chi_thay is not None and not phan_vung:
+        raise ValueError("chi_thay cần phan_vung")
+    if phan_vung:
+        bo_ghi = sdf.repartition(phan_vung).write.format("delta").mode("overwrite").partitionBy(phan_vung)
+    else:
+        bo_ghi = (sdf.coalesce(so_file) if so_file else sdf).write.format("delta").mode("overwrite")
+    if chi_thay is None:
+        # Schema đã được gate1 đối chiếu với hợp đồng; hợp đồng đổi phiên bản thì bảng đổi schema theo
+        bo_ghi = bo_ghi.option("overwriteSchema", "true")
+    else:
+        gia_tri = sorted(set(chi_thay))
+        if not gia_tri:
+            raise ValueError("chi_thay rỗng: không có phân vùng nào để thay")
+        bo_ghi = bo_ghi.option("replaceWhere", f"{phan_vung} IN ({', '.join(_chuoi_sql(v) for v in gia_tri)})")
+    bo_ghi.save(lake.spark_uri(path))
     return path
 
 
-__all__ = ["AccessDenied", "read_table", "write_table", "read_table_spark", "write_table_spark",
+__all__ = ["AccessDenied", "read_table", "write_table", "read_table_spark", "write_table_spark", "partition_columns",
            "resolve_files", "is_delta_table", "to_catalog_path", "from_catalog_path"]

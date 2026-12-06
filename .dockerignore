@@ -17,3 +17,6 @@ data/
 
 # Sự kiện OpenLineage (lineage tự động từ Spark) cạnh metadata.db, xem governance/openlineage_ingest.py
 .lineage/
+.env
+.simulator/
+.pipeline.lock

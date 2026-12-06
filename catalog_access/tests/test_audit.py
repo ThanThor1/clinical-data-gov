@@ -1,16 +1,16 @@
 """Kiểm thử sổ audit: 3 cách gọi log_event, ngữ cảnh run_id, chuỗi băm chống sửa."""
 
-import sqlite3
 import threading
 
 import pytest
 
 from catalog_access import audit_context, get_audit_context, get_audit_logs, log_event, verify_audit_chain
 from catalog_access.audit import HASH_GOC, compute_row_hash
+from catalog_access.init_db import get_db_connection
 
 
 def _sua(db, cau_lenh, tham_so=()):
-    conn = sqlite3.connect(db)
+    conn = get_db_connection(db)
     conn.execute(cau_lenh, tham_so)
     conn.commit()
     conn.close()
@@ -73,7 +73,7 @@ def test_chuoi_bam_toan_ven(db_path):
     kq = verify_audit_chain(db_path)
     assert kq["ok"] and kq["so_dong"] == 5 and len(kq["hash_cuoi"]) == 64 and kq["dong_loi"] is None
 
-    conn = sqlite3.connect(db_path)
+    conn = get_db_connection(db_path)
     dong = conn.execute("SELECT id, prev_hash, row_hash FROM audit_log ORDER BY id").fetchall()
     conn.close()
     assert dong[0][1] == HASH_GOC
@@ -118,7 +118,7 @@ def test_phat_hien_xoa_dong_cuoi_va_dau_vet_khong_mat_khi_ghi_tiep(db_path):
 
 def test_phat_hien_dong_gia_khi_khong_co_khoa(db_path):
     _ghi(db_path, 3)
-    conn = sqlite3.connect(db_path)
+    conn = get_db_connection(db_path)
     _, cuoi = conn.execute("SELECT id, row_hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
     gia = ("2026-10-29 03:00:00", "researcher_bob", "read:raw", "raw_patient_hospital_A", "ALLOWED", "")
     conn.execute("INSERT INTO audit_log (id, thoi_gian, ai, lam_gi, bang_nao, ket_qua, run_id, prev_hash, row_hash) "

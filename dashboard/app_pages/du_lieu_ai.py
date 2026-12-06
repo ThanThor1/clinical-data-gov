@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import chung
-from governance.readiness import get_readiness_reports
+from governance_client.cong import get_readiness_reports
 
 st.title("Dữ liệu AI-ready", icon=":material/verified:")
 st.caption("Tầng AI-ready đảm bảo hai điều: **danh tính được che** (mã bệnh nhân và mã người đã giả danh, không cột "

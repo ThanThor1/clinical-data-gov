@@ -10,7 +10,9 @@ Nhiệm vụ:
   mà không mất dữ liệu.
 - Cung cấp hàm init_database() cho toàn bộ dự án.
 
-Đường dẫn DB mặc định là metadata.db ở gốc repo, đổi được bằng biến môi trường CLINICAL_GOV_DB.
+DB mặc định: biến môi trường CLINICAL_GOV_DB - URL PostgreSQL (postgresql://..., khi chạy bằng docker-compose:
+dịch vụ metadata-db) hoặc đường dẫn tệp SQLite; không đặt -> tệp metadata.db ở gốc repo (chạy thử, test).
+Chỉ governance-api (và test) mở DB này; pipeline và dashboard đi qua API (governance_client).
 """
 
 import os
@@ -18,10 +20,15 @@ import sqlite3
 from datetime import datetime
 from typing import Optional
 
-DEFAULT_DB_PATH = os.path.abspath(
-    os.environ.get("CLINICAL_GOV_DB")
-    or os.path.join(os.path.dirname(__file__), "..", "metadata.db")
-)
+from catalog_access import db as _db
+
+
+def _dich_mac_dinh() -> str:
+    dich = os.environ.get("CLINICAL_GOV_DB") or os.path.join(os.path.dirname(__file__), "..", "metadata.db")
+    return dich if _db.la_postgres(dich) else os.path.abspath(dich)
+
+
+DEFAULT_DB_PATH = _dich_mac_dinh()
 
 # Cấu trúc bảng audit_log (dùng cả khi tạo mới lẫn khi nâng cấp DB cũ).
 # prev_hash / row_hash tạo thành chuỗi băm: sửa hay xóa một dòng là verify_audit_chain() phát hiện.
@@ -45,25 +52,23 @@ def now_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def get_db_connection(db_path: Optional[str] = None) -> sqlite3.Connection:
-    """Tạo kết nối tới SQLite metadata.db."""
-    path = db_path or DEFAULT_DB_PATH
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    # timeout: dashboard và pipeline có thể cùng ghi một lúc -> chờ khóa thay vì báo lỗi ngay
-    conn = sqlite3.connect(path, timeout=30)
-    conn.row_factory = sqlite3.Row
-    # WAL: người đọc (dashboard) không chặn người ghi (pipeline); synchronous=NORMAL: mỗi lần commit
-    # không phải ép ghi đĩa ngay -> pipeline ghi hàng nghìn dòng audit / provenance mỗi lần chạy vẫn nhanh
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
-    return conn
+def get_db_connection(db_path: Optional[str] = None):
+    """Kết nối tới metadata-db (PostgreSQL hoặc SQLite, xem catalog_access/db.py)."""
+    return _db.ket_noi(db_path or DEFAULT_DB_PATH)
+
+
+def is_postgres(db_path: Optional[str] = None) -> bool:
+    return _db.la_postgres(db_path or DEFAULT_DB_PATH)
 
 
 def backup_database(dich: str, db_path: Optional[str] = None) -> str:
     """
-    Sao chép metadata.db sang file `dich` bằng API backup của SQLite (an toàn cả khi đang ghi,
+    Sao chép metadata.db (SQLite) sang file `dich` bằng API backup của SQLite (an toàn cả khi đang ghi,
     gồm cả phần còn nằm trong file -wal). Không dùng shutil.copy cho DB ở chế độ WAL.
+    PostgreSQL: sao lưu bằng pg_dump của dịch vụ metadata-db, hàm này không áp dụng.
     """
+    if is_postgres(db_path):
+        raise RuntimeError("backup_database chỉ dùng cho SQLite; PostgreSQL sao lưu bằng pg_dump")
     nguon = get_db_connection(db_path)
     dich_conn = sqlite3.connect(dich)
     nguon.backup(dich_conn)
@@ -72,12 +77,11 @@ def backup_database(dich: str, db_path: Optional[str] = None) -> str:
     return dich
 
 
-def _cac_cot(cursor: sqlite3.Cursor, bang: str) -> set:
-    cursor.execute(f"PRAGMA table_info({bang});")
-    return {row["name"] for row in cursor.fetchall()}
+def _cac_cot(cursor, bang: str) -> set:
+    return _db.cac_cot(getattr(cursor, "_ket_noi", None) or cursor.connection, bang)
 
 
-def _them_cot_neu_thieu(cursor: sqlite3.Cursor, bang: str, cac_cot_moi: list[tuple[str, str]]) -> None:
+def _them_cot_neu_thieu(cursor, bang: str, cac_cot_moi: list[tuple[str, str]]) -> None:
     """Thêm cột vào bảng đã có (DB tạo từ phiên bản cũ của dự án)."""
     hien_co = _cac_cot(cursor, bang)
     for cot, kieu in cac_cot_moi:
@@ -85,7 +89,7 @@ def _them_cot_neu_thieu(cursor: sqlite3.Cursor, bang: str, cac_cot_moi: list[tup
             cursor.execute(f"ALTER TABLE {bang} ADD COLUMN {cot} {kieu};")
 
 
-def _nang_cap_audit_log(conn: sqlite3.Connection) -> None:
+def _nang_cap_audit_log(conn) -> None:
     """
     audit_log của phiên bản cũ lưu trùng 2 bộ cột (ai/actor, lam_gi/action, ...) và chưa có chuỗi băm.
     Chuyển sang cấu trúc mới, giữ nguyên id và nội dung, tính chuỗi băm cho toàn bộ các dòng cũ.
@@ -167,7 +171,7 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
         version INTEGER NOT NULL,
         columns_json TEXT NOT NULL,
         change_type TEXT NOT NULL,
-        is_breaking BOOLEAN DEFAULT 0,
+        is_breaking INTEGER DEFAULT 0,
         recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(table_name, version)
     );
@@ -191,14 +195,15 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
     # kind  : 'direct' (giá trị cột đích tính từ cột nguồn) | 'indirect' (cột nguồn chỉ dùng để lọc / nối / gom nhóm /
     #         rẽ nhánh); tra tác động dùng cả hai loại.
     # origin: cạnh từ đâu ra - 'openlineage' (Spark tự thu từ kế hoạch thực thi, governance/openlineage_ingest.py),
-    #         'source_registry' (sources/*.yaml), 'rename' (đổi tên cột đã duyệt), 'manual' (danh sách viết tay).
+    #         'source_registry' (sources/*.yaml), 'manual' (danh sách viết tay).
     cot_cu = _cac_cot(cursor, "lineage_edges")
     _them_cot_neu_thieu(cursor, "lineage_edges", [("kind", "TEXT NOT NULL DEFAULT 'direct'"),
                                                   ("origin", "TEXT NOT NULL DEFAULT 'manual'")])
     if "origin" not in cot_cu:
         # DB cũ: suy nguồn gốc của cạnh đã ghi từ tên bảng / mô tả (cạnh tham số gốc bắt đầu từ bảng nguon_*)
         cursor.execute("UPDATE lineage_edges SET origin = 'source_registry' WHERE source_table LIKE 'nguon\\_%' ESCAPE '\\'")
-        cursor.execute("UPDATE lineage_edges SET origin = 'rename' WHERE transformation LIKE 'đổi tên đã duyệt%'")
+    # DB cũ: cạnh riêng cho tên cột mới đã duyệt đổi tên (bản đồ có 2 cạnh cho một cột). Giờ cạnh ghi theo tên hợp đồng
+    cursor.execute("DELETE FROM lineage_edges WHERE origin = 'rename' OR transformation LIKE 'đổi tên đã duyệt%'")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_lineage_dich ON lineage_edges (target_table, target_column)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_lineage_nguon ON lineage_edges (source_table, source_column)")
 
@@ -331,6 +336,11 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
     # theo dõi phiên bản như code. '' = bản ghi cũ, chưa biết.
     for bang in ("batch_ingestions", "dataset_versions", "pipeline_runs"):
         _them_cot_neu_thieu(cursor, bang, [("config_version", "TEXT DEFAULT ''")])
+    # Thứ tự mở lần chạy (sắp xếp các lần chạy mở trong cùng một giây; PostgreSQL không có rowid như SQLite)
+    if "thu_tu" not in _cac_cot(cursor, "pipeline_runs"):
+        _them_cot_neu_thieu(cursor, "pipeline_runs", [("thu_tu", "INTEGER")])
+        if not is_postgres(path):
+            cursor.execute("UPDATE pipeline_runs SET thu_tu = rowid WHERE thu_tu IS NULL")
     # Nội dung từng phiên bản cấu hình ({tệp: băm}) để biết tệp hợp đồng nào đổi giữa hai lần chạy
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS config_versions (
@@ -386,7 +396,42 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_violation_run ON violations(run_id);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_violation_status ON violations(status);")
 
+    # 7. Kho cấu hình có phiên bản: hợp đồng, sổ nguồn, phân quyền (governance/config_store.py)
+    from governance import config_store
+    config_store.create_table(conn)
+    # 8. Sự kiện OpenLineage nhận qua API (POST /api/v1/lineage), governance/openlineage_ingest.py
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS openlineage_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_type TEXT NOT NULL,
+        event_time TEXT DEFAULT '',
+        job_name TEXT DEFAULT '',
+        ol_run_id TEXT DEFAULT '',
+        outputs TEXT DEFAULT '',
+        payload TEXT NOT NULL,
+        received_at TEXT NOT NULL,
+        used_for TEXT DEFAULT '',
+        used_in_run TEXT DEFAULT ''
+    );
+    """)
+    # 9. Các đợt bệnh viện tự gửi lên tầng raw (governance/tiep_nhan.py): mỗi tệp một dòng, gửi lại = dòng mới
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS raw_submissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        hospital TEXT NOT NULL,
+        batch TEXT NOT NULL,
+        table_name TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        row_count INTEGER NOT NULL,
+        checksum TEXT NOT NULL,
+        submitted_by TEXT NOT NULL,
+        resubmission INTEGER NOT NULL DEFAULT 0,
+        submitted_at TEXT NOT NULL
+    );
+    """)
+
     conn.commit()
+    config_store.seed_from_files(path)
 
     if seed_sample_data:
         _seed_default_data_if_empty(cursor, conn)
@@ -395,7 +440,7 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
     return path
 
 
-def _seed_default_data_if_empty(cursor: sqlite3.Cursor, conn: sqlite3.Connection):
+def _seed_default_data_if_empty(cursor, conn):
     """Nạp dữ liệu mẫu ban đầu để hệ thống và dashboard có thể hoạt động và kiểm thử ngay."""
     from catalog_access.audit import _chen_dong_audit
 

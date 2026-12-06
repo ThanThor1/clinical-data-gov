@@ -6,6 +6,7 @@
 #   can_read/can_write : được đọc / ghi dữ liệu ở các tầng trên
 #   can_view_sensitive : được xem cột nhạy cảm (sensitive: true trong hợp đồng); false -> cột bị ẩn khi đọc
 #   can_view_audit     : được xem sổ audit_log trên dashboard
+#   own_hospital_only  : chỉ được động vào bảng của CHÍNH viện mình (bảng *_hospital_<mã>, tài khoản benh_vien_<mã>)
 # Người dùng không có trong danh sách users -> default_role (mặc định từ chối mọi tầng dữ liệu).
 
 roles:
@@ -59,6 +60,19 @@ roles:
     can_view_audit: false
     description: "Chỉ được tra cứu metadata catalog, không được đọc dữ liệu chi tiết của các tầng"
 
+  # 5. Bệnh viện gửi dữ liệu: mỗi viện một tài khoản benh_vien_<mã> (xem user_patterns), chỉ được GHI tầng raw
+  #    của chính viện mình; không đọc được gì. Mỗi lần gửi được nền tảng kiểm quyền và ghi sổ audit.
+  hospital_submitter:
+    display_name: "Bệnh viện gửi dữ liệu"
+    allowed_tiers:
+      - raw
+    can_read: false
+    can_write: true
+    can_view_sensitive: false
+    can_view_audit: false
+    own_hospital_only: true
+    description: "Chỉ ghi các đợt dữ liệu raw của chính viện mình (raw/hospital_<mã>/<thời điểm gửi>/)"
+
 # Danh sách người dùng được gán vai trò mẫu (Users Mapping)
 users:
   engineer_alice: data_engineer
@@ -77,6 +91,11 @@ users:
   guest_charlie: guest
   guest_1: guest
   khach: guest
+
+# Tài khoản theo mẫu tên (khớp sau mục users): mỗi bệnh viện một tài khoản, không cần liệt kê 186 viện.
+# Token của tài khoản bệnh viện do nền tảng cấp: python -m governance_api.cap_token_benh_vien
+user_patterns:
+  "benh_vien_*": hospital_submitter
 
 default_role: guest
 

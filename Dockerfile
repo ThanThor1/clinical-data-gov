@@ -1,4 +1,4 @@
-# Ảnh dùng chung cho pipeline (driver Spark), Spark master / worker và dashboard.
+# Ảnh dùng chung cho governance-api, dashboard, pipeline (driver Spark), Spark master / worker.
 # Dùng MỘT ảnh cho cả cụm để phiên bản Spark, Delta Lake, Python giống hệt nhau trên mọi node.
 # Dữ liệu (data/) KHÔNG nằm trong ảnh mà được gắn vào lúc chạy (xem docker-compose.yml).
 FROM python:3.12.13-slim-bookworm
@@ -10,13 +10,17 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends openjdk-17-jre-headless procps \
     && rm -rf /var/lib/apt/lists/*
 
-# metadata.db, các khóa bí mật và sự kiện OpenLineage (.lineage/) nằm trong /app/state (volume riêng, không nằm trong ảnh)
+# Khóa bí mật, khóa chạy và sự kiện OpenLineage dự phòng nằm trong /app/state (volume riêng, không nằm trong ảnh).
+# CLINICAL_GOV_DB mặc định là SQLite trong /app/state; docker-compose đặt PostgreSQL (metadata-db) cho governance-api.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     CODE_VERSION=${CODE_VERSION} \
     CLINICAL_GOV_DB=/app/state/metadata.db \
     PATIENT_HASH_KEY_FILE=/app/state/secrets/patient_hash.key \
     AUDIT_LOG_KEY_FILE=/app/state/secrets/audit_log.key \
+    GOVERNANCE_API_KEY_FILE=/app/state/secrets/api_session.key \
+    OPENLINEAGE_DIR=/app/state/.lineage \
+    PIPELINE_LOCK_FILE=/app/state/pipeline.lock \
     SPARK_HOME=/usr/local/lib/python3.12/site-packages/pyspark \
     PATH=/usr/local/lib/python3.12/site-packages/pyspark/bin:$PATH
 
@@ -29,7 +33,7 @@ COPY . .
 
 # Chạy bằng người dùng thường, không chạy bằng root
 RUN useradd --create-home --uid 1000 app \
-    && mkdir -p /app/state /app/data \
+    && mkdir -p /app/state /app/data /app/credentials \
     && chown -R app:app /app
 USER app
 
@@ -40,8 +44,8 @@ RUN SPARK_UI=0 LAKE_URI=s3://lakehouse OPENLINEAGE_ENABLED=1 OPENLINEAGE_DIR=/tm
     python -c "from pipeline.spark_session import get_spark; get_spark('tai-jar').stop()" \
     && ls ~/.ivy2.5.2/jars | grep -q openlineage-spark && rm -rf /tmp/ol-tai-jar
 
-# 8501 dashboard | 4040 giao diện Spark của driver | 7077, 8080 Spark master | 8081 Spark worker
-EXPOSE 8501 4040 7077 8080 8081
+# 8000 governance-api | 8501 dashboard | 4040 giao diện Spark của driver | 7077, 8080 Spark master | 8081 Spark worker
+EXPOSE 8000 8501 4040 7077 8080 8081
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"
 

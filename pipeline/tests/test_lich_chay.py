@@ -94,9 +94,16 @@ def test_dag_airflow_bo_qua_khi_khong_co_viec(monkeypatch):
     dag = mod.dag
     assert dag.dag_id == "clinical_data_gov_pipeline"
     assert dag.kw["catchup"] is False and dag.kw["max_active_runs"] == 1
-    kiem_tra, chay, tom_tat = dag.tasks
-    assert [t.task_id for t in dag.tasks] == ["kiem_tra_co_viec", "chay_pipeline", "tom_tat_vi_pham"]
-    assert kiem_tra.sau == [chay] and chay.sau == [tom_tat]
+    ten = [t.task_id for t in dag.tasks]
+    assert ten == ["kiem_tra_co_viec", "bat_dau_lan_chay", "raw_sang_standardized", "standardized_sang_ai_ready",
+                   "hoan_tat", "ket_thuc_lan_chay", "tom_tat_vi_pham"]
+    for truoc, sau in zip(dag.tasks, dag.tasks[1:]):                  # chuỗi tuần tự, mỗi bước một task
+        assert truoc.sau == [sau]
+    task = dict(zip(ten, dag.tasks))
     # Mã thoát "không có việc" của DAG phải trùng với run_pipeline, nếu không task sẽ failed thay vì skipped
-    assert kiem_tra.kw["skip_on_exit_code"] == run_pipeline.MA_KHONG_CO_VIEC
-    assert "--chi-kiem-tra" in kiem_tra.bash_command and "pipeline.run_pipeline" in chay.bash_command
+    assert task["kiem_tra_co_viec"].kw["skip_on_exit_code"] == run_pipeline.MA_KHONG_CO_VIEC
+    assert "--chi-kiem-tra" in task["kiem_tra_co_viec"].bash_command
+    # Bước nào lỗi thì lần chạy vẫn được chốt (FAILED) chứ không treo RUNNING
+    assert task["ket_thuc_lan_chay"].kw["trigger_rule"] == "all_done"
+    for t in ("raw_sang_standardized", "standardized_sang_ai_ready", "hoan_tat"):
+        assert "pipeline.tung_buoc" in task[t].bash_command and "bat_dau_lan_chay" in task[t].bash_command

@@ -4,9 +4,10 @@ import pandas as pd
 import streamlit as st
 
 import chung
-from catalog_access.access import AccessDenied, load_policies
-from catalog_access.catalog import get_dataset, list_datasets
-from catalog_access.data_access import read_table
+from governance_client.catalog import get_dataset, list_datasets
+from governance_client.loi import AccessDenied
+from governance_client.quyen import load_policies
+from governance_client.kho import read_table
 
 st.title("Quyền của tôi", icon=":material/lock_person:")
 vt = chung.vai_tro()
