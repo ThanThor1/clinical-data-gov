@@ -20,12 +20,11 @@ for r in get_readiness_reports(limit=50):
 
 st.title("Tổng quan", icon=":material/dashboard:")
 if not cac_lan:
-    st.info("Chạy `python run_demo.py --reset` để nạp dữ liệu và chạy pipeline lần đầu.",
-            title="Chưa có lần chạy pipeline nào", icon=":material/info:")
-    st.stop()
-lan_cuoi = cac_lan[0]
-st.caption(f"Theo lần chạy pipeline gần nhất · {lan_cuoi['started_at']} · "
-           f"{chung.TRANG_THAI_LAN_CHAY.get(lan_cuoi['status'], lan_cuoi['status'])}")
+    st.caption("Chưa có lần chạy pipeline nào · đang hiển thị dữ liệu hiện có trong kho")
+else:
+    lan_cuoi = cac_lan[0]
+    st.caption(f"Theo lần chạy pipeline gần nhất · {lan_cuoi['started_at']} · "
+               f"{chung.TRANG_THAI_LAN_CHAY.get(lan_cuoi['status'], lan_cuoi['status'])}")
 
 # ---------------------------------------------------------------------------
 # Kết luận một câu
@@ -42,6 +41,11 @@ elif not chan_mo.empty:
     st.warning(f"{len(chan_mo)} sự cố đang chặn dữ liệu: các lô / bảng lỗi không được đưa lên tầng trên. "
                "Dữ liệu AI-ready hiện tại vẫn an toàn để dùng.",
                title="Đã chặn dữ liệu hỏng, cần xử lý", icon=":material/shield:")
+elif not cac_lan:
+    huong_dan = ("Chưa có dữ liệu trong kho. Chạy `python reset_raw.py` (hoặc `python run_demo.py --reset`) rồi chạy pipeline."
+                 if datasets.empty
+                 else "Dữ liệu tầng Raw đã sẵn sàng. Vào **Demo trực tiếp** để bấm **Chạy pipeline** lần đầu.")
+    st.info(huong_dan, title="Chưa có lần chạy pipeline nào", icon=":material/info:")
 else:
     st.success("Mọi lô dữ liệu và bảng AI-ready đều qua kiểm định. Không có sự cố nào đang mở.",
                title="Hệ thống ổn định", icon=":material/verified_user:")
@@ -172,8 +176,11 @@ with tab_bieu_do:
 
 with tab_chay:
     st.markdown("#### Lần chạy gần đây")
-    runs = pd.DataFrame(cac_lan[:8])
-    runs["status"] = runs["status"].map(lambda s: chung.TRANG_THAI_LAN_CHAY.get(s, s))
-    st.dataframe(runs[["started_at", "status", "note", "run_id"]], hide_index=True, alt="Các lần chạy pipeline gần đây",
-                 column_config={"started_at": "Bắt đầu", "status": "Kết quả", "note": st.column_config.TextColumn(
-                     "Mô tả", width="large"), "run_id": "Mã lần chạy"})
+    if not cac_lan:
+        st.caption("Chưa có lần chạy nào.")
+    else:
+        runs = pd.DataFrame(cac_lan[:8])
+        runs["status"] = runs["status"].map(lambda s: chung.TRANG_THAI_LAN_CHAY.get(s, s))
+        st.dataframe(runs[["started_at", "status", "note", "run_id"]], hide_index=True, alt="Các lần chạy pipeline gần đây",
+                     column_config={"started_at": "Bắt đầu", "status": "Kết quả", "note": st.column_config.TextColumn(
+                         "Mô tả", width="large"), "run_id": "Mã lần chạy"})
