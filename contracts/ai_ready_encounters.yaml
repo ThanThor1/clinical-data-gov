@@ -1,0 +1,154 @@
+# Hợp đồng dữ liệu: bảng AI-READY TỔNG QUÁT (task-agnostic gold table) - mỗi lượt nằm ICU một dòng.
+# Ý nghĩa các trường: xem contracts/raw_patient.yaml
+# tier: ai_ready -> gate1 áp luật quyền riêng tư: không cột định danh, không cột ngoài hợp đồng.
+# Tầng quản trị CHỈ giả danh hóa, kiểm định (gate3) và ghi datasheet; KHÔNG gom đặc trưng, KHÔNG lọc cửa sổ thời gian,
+# KHÔNG định nghĩa nhãn cho bài toán nào. Người dùng AI tự làm các việc đó.
+# Thay cho contracts/ai_ready_mortality_24h.yaml (v1.x, 23 đặc trưng 24 giờ đầu).
+
+name: ai_ready_encounters
+description: Thông tin hành chính / nhân khẩu từng lượt nằm ICU, đã giả danh hóa, không lọc cohort
+applies_to:
+  - ai_ready_encounters
+owner: Nhóm nghiên cứu AI
+version: "2.0"
+tier: ai_ready
+
+feature_rules:
+  bmi_weight_kg_min: 20       # cân nặng ngoài khoảng này -> không tính BMI
+  bmi_weight_kg_max: 300
+
+columns:
+  patient_hash:
+    type: string
+    required: true
+    nullable: false
+    max_null_pct: 0
+    pattern: "^[0-9a-f]{64}$"
+    sensitive: false
+    description: Mã giả danh của lượt nằm ICU (HMAC-SHA256, không dò ngược được nếu không có khóa)
+
+  # Mã giả danh của NGƯỜI: một người có thể nằm ICU nhiều lượt -> chia train / test theo person_hash (gate3: MULTIPLE_STAYS).
+  person_hash:
+    type: string
+    required: true
+    nullable: true
+    pattern: "^[0-9a-f]{64}$"
+    sensitive: false
+    description: Mã giả danh của người bệnh (HMAC-SHA256 của mã người); trống nếu nguồn không ghi mã người
+
+  source_system:
+    type: string
+    required: true
+    nullable: false
+    max_null_pct: 0
+    sensitive: false
+    description: Hệ thống nguồn (sources/*.yaml) - để đánh giá theo từng nguồn
+
+  age:
+    type: int
+    required: true
+    nullable: true
+    max_null_pct: 10
+    min: 0
+    max: 120
+    sensitive: false
+    description: Tuổi (người trên 89 tuổi gộp thành 90)
+
+  gender:
+    type: category
+    required: true
+    nullable: true
+    max_null_pct: 10
+    allowed_values: [M, F, U]
+    sensitive: false
+    description: Giới tính (M / F / U)
+
+  weight_kg:
+    type: float
+    required: true
+    nullable: true
+    max_null_pct: 40
+    min: 20
+    max: 400
+    sensitive: false
+    description: Cân nặng lúc nhập ICU (kg)
+
+  height_cm:
+    type: float
+    required: true
+    nullable: true
+    max_null_pct: 40
+    min: 100
+    max: 250
+    sensitive: false
+    description: Chiều cao lúc nhập ICU (cm)
+
+  bmi:
+    type: float
+    required: true
+    nullable: true
+    min: 10
+    max: 80
+    sensitive: false
+    description: Cân nặng (kg, trong feature_rules.bmi_weight_kg_*) / chiều cao (m)^2; ngoài [min, max] -> trống
+
+  gcs:
+    type: int
+    required: true
+    nullable: true
+    min: 3
+    max: 15
+    sensitive: false
+    description: Điểm hôn mê Glasgow (3-15). Định nghĩa khác nhau giữa nguồn, xem readiness.limitations
+
+  icu_los_min:
+    type: int
+    required: true
+    nullable: true
+    min: 0
+    sensitive: false
+    description: Thời gian nằm ICU (phút); trống nếu nguồn không ghi (Challenge 2012 chỉ gồm các lượt nằm từ 48 giờ)
+
+  unitdischargestatus:
+    type: category
+    required: true
+    nullable: true
+    allowed_values: [Alive, Expired]
+    sensitive: false
+    description: Tình trạng lúc ra ICU (Alive / Expired); ở Challenge 2012 là tử vong trong BỆNH VIỆN (SEMANTIC_MISMATCH)
+
+  hospitaldischargestatus:
+    type: category
+    required: true
+    nullable: true
+    allowed_values: [Alive, Expired]
+    sensitive: false
+    description: Tình trạng lúc ra viện (Alive / Expired); trống = không có nhãn, KHÔNG gán 0
+
+# ---------------------------------------------------------------------------------------------------------------
+# gate3 - AI READINESS (governance/readiness.py). Bảng sự kiện: xem grain bên dưới.
+# ---------------------------------------------------------------------------------------------------------------
+readiness:
+  grain: encounter                   # mỗi dòng một lượt nằm ICU: chạy đủ A0, A1, B1 - B6
+  intended_use: >-
+    Bảng hành chính tổng quát của các lượt nằm ICU người lớn và trẻ em, để ghép với ai_ready_vitals / ai_ready_labs
+    theo patient_hash. Dùng cho nghiên cứu; không dùng để ra quyết định điều trị cho từng bệnh nhân.
+  label: hospitaldischargestatus     # nhãn tham chiếu để kiểm tra chất lượng, KHÔNG phải nhãn của một bài toán cụ thể
+  label_positive_value: Expired
+  label_definition: hospitaldischargestatus = Expired là tử vong trong bệnh viện; trống nếu nguồn không ghi
+  label_source_column: hospitaldischargestatus
+  label_missing: kept                # lượt không có trạng thái vẫn giữ trong bảng (không gán 0, không loại)
+  label_pct: [3, 30]                 # tỷ lệ Expired (%) hợp lý; ngoài khoảng -> BREAKING (nghi đảo / ánh xạ nhãn sai)
+  label_pct_by_source:
+    eicu_demo: [4, 15]
+    challenge2012: [8, 20]
+  quasi_identifiers: [age, gender, source_system]
+  k_min: 5
+  consistency:
+    standardized_patients: [age, weight_kg, height_cm, gcs]
+  limitations:
+    - Hai nguồn có định nghĩa khác nhau cho gcs (eICU từ APACHE, Challenge 2012 là GCS thấp nhất 24 giờ đầu) và cho
+      unitdischargestatus (eICU lúc ra ICU, Challenge 2012 là tử vong trong bệnh viện)
+    - Challenge 2012 không có mã người (person_hash trống), nên không kiểm tra được một người nhiều lượt nằm ICU
+      cho nguồn này
+    - Không lọc cohort (tuổi, thời gian nằm, nhãn thiếu): người dùng tự lọc theo bài toán của mình

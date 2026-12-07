@@ -16,7 +16,11 @@ from governance.violation_engine import get_violations
 from pipeline import build_ai_ready, inject_errors, run_pipeline, standardize
 
 AI = "ai_ready_icu_mortality"
-AI_24H = build_ai_ready.AI_24H
+AI_ENC, AI_VIT, AI_LAB = build_ai_ready.AI_ENC, build_ai_ready.AI_VIT, build_ai_ready.AI_LAB
+COT_ENC = ["patient_hash", "person_hash", "source_system", "age", "gender", "weight_kg", "height_cm", "bmi", "gcs",
+           "icu_los_min", "unitdischargestatus", "hospitaldischargestatus"]
+COT_VIT = ["patient_hash", "observation_offset", *build_ai_ready.COT_SINH_HIEU]
+COT_LAB = ["patient_hash", "lab_offset", "lab_name", "lab_value"]
 
 
 def _chay(mt, spark):
@@ -155,7 +159,7 @@ def test_doi_ten_cot_vien_B_bi_chan_dung_lo(mt, spark):
     assert len(ai_df) == 95 - so_bn_dot_3
     run_id = kq["run_id"]
     v = get_violations(mt["db"], severity="BREAKING", run_id=run_id)
-    assert [(x["error_type"], x["affected_ai_table"]) for x in v] == [("SCHEMA_COLUMN_RENAMED", f"{AI},{AI_24H}")]
+    assert [(x["error_type"], x["affected_ai_table"]) for x in v] == [("SCHEMA_COLUMN_RENAMED", f"{AI_ENC},{AI}")]
     assert v[0]["batch"].startswith("hospital_B/") and v[0]["batch"].endswith("20-00-00")
     lo_b = {(b["table_name"], b["status"]) for b in pv.get_batches(run_id, mt["db"])
             if b["batch"] == v[0]["batch"]}
@@ -381,50 +385,61 @@ def test_nguon_khong_dong_nhat_len_toi_ai_ready(mt, spark, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Bảng ai_ready_mortality_24h (mô hình XGBoost của nhóm AI, intelligence/ml_mortality)
+# Ba bảng gold tổng quát: ai_ready_encounters / ai_ready_vitals / ai_ready_labs (không đặc trưng hóa, không lọc cohort)
 # ---------------------------------------------------------------------------
 
-def test_dac_trung_24h_cohort_cua_so_va_lam_sach(spark):
+def test_bang_gold_giu_nguyen_chuoi_thoi_gian_va_khong_loc_cohort(spark):
     from governance.privacy import pseudonymize_id
 
-    cot_bn = ["patient_id", "age", "gender", "weight_kg", "height_cm", "icu_los_min", "hospitaldischargestatus",
-              "gcs", "source_hospital"]
+    cot_bn = ["patient_id", "age", "gender", "weight_kg", "height_cm", "icu_los_min", "unitdischargestatus",
+              "hospitaldischargestatus", "gcs", "source_hospital"]
     bn = spark.createDataFrame([
-        (1, 70, "M", 80.0, 200.0, 300, "Alive", 14, "A"),
-        (2, 17, "F", 60.0, 160.0, 500, "Alive", 15, "A"),        # dưới 18 tuổi -> loại
-        (3, 50, "F", 60.0, 160.0, 100, "Expired", 15, "A"),      # nằm ICU < 240 phút -> loại
-        (4, 60, "M", 70.0, 170.0, 900, None, 15, "A"),           # thiếu nhãn bệnh viện -> loại
-        (5, 40, "F", 350.0, 170.0, None, "Expired", None, "c2012"),  # nguồn không ghi thời gian nằm ICU -> giữ
+        (1, 70, "M", 80.0, 200.0, 300, "Alive", "Alive", 14, "A"),
+        (2, 17, "F", 60.0, 160.0, 500, "Alive", "Alive", 15, "A"),        # dưới 18 tuổi: VẪN giữ (người dùng tự lọc)
+        (3, 50, "F", 60.0, 160.0, 100, "Expired", "Expired", 15, "A"),    # nằm ICU < 240 phút: vẫn giữ
+        (4, 60, "M", 70.0, 170.0, 900, "Alive", None, 15, "A"),           # thiếu nhãn bệnh viện: vẫn giữ, nhãn trống
+        (5, 40, "F", 350.0, 170.0, None, "Expired", "Expired", None, "c2012"),
     ], cot_bn)
     sh = spark.createDataFrame([
-        (1, -10, 200.0, 70.0, 99.0, 18.0, 37.0),                 # trước lúc nhập ICU -> ngoài cửa sổ
+        (1, -10, 200.0, 70.0, 99.0, 18.0, 37.0),                 # ngoài cửa sổ 24 giờ: vẫn giữ nguyên dòng
         (1, 0, 80.0, 60.0, 95.0, 20.0, 37.0),
         (1, 1440, 100.0, 90.0, 97.0, 30.0, 38.0),
-        (1, 1500, 300.0, 200.0, 50.0, 60.0, 40.0),               # sau 24 giờ -> ngoài cửa sổ
+        (1, 1500, 300.0, 200.0, 50.0, 60.0, 40.0),
+        (99, 5, 80.0, 60.0, 95.0, 20.0, 37.0),                   # bệnh nhân không có trong patients -> bị loại
     ], ["patient_id", "observation_offset", "heartrate", "systemicmean", "sao2", "respiration", "temperature"])
     xn = spark.createDataFrame([
         (1, "Hgb", 10.0, 10), (1, "bedside glucose", 100.0, 20), (1, "Glucose", 200.0, 30),
-        (1, "WBC x 1000", 150.0, 40),                            # bạch cầu > 100 -> trống
-        (1, "creatinine", 2.0, 2000),                            # ngoài 24 giờ -> không tính
-        (1, "BUN", None, 50),                                    # giá trị trống -> bỏ
+        (1, "WBC x 1000", 150.0, 40), (1, "creatinine", 2.0, 2000), (1, "BUN", None, 50),
+        (99, "Glucose", 90.0, 5),                                # mồ côi -> bị loại
     ], "patient_id long, lab_name string, lab_value double, lab_offset int")
 
-    ai = {r["patient_hash"]: r.asDict() for r in build_ai_ready.build_mortality_24h(bn, sh, xn).collect()}
-    assert build_ai_ready.build_mortality_24h(bn, sh, xn).columns == build_ai_ready.COT_AI_24H
-    assert set(ai) == {pseudonymize_id(1), pseudonymize_id(5)}
-    r = ai[pseudonymize_id(1)]
-    assert (r["source_system"], r["age"], r["male_sex"], r["gcs"], r["mortality"]) == ("eicu_demo", 70, 1, 14, 0)
-    assert r["bmi"] == 20.0                                       # 80 / 2^2
-    assert (r["heartrate_mean"], r["heartrate_min"], r["heartrate_max"]) == (90.0, 80.0, 100.0)
-    assert (r["systemicmean_max"], r["sao2_min"], r["respiration_max"], r["temperature_mean"]) == (90.0, 95.0, 30.0,
-                                                                                                   37.5)
-    assert (r["glucose_mean"], r["glucose_max"], r["hemoglobin_mean"]) == (150.0, 200.0, 10.0)
-    assert r["wbc_mean"] is None and r["creatinine_max"] is None and r["bun_mean"] is None
-    r = ai[pseudonymize_id(5)]
-    # cân nặng 350 kg ngoài [20, 300] -> bmi trống; không có sinh hiệu / xét nghiệm -> trống
-    assert (r["source_system"], r["male_sex"], r["bmi"], r["gcs"], r["mortality"]) == ("challenge2012", 0, None,
-                                                                                       None, 1)
-    assert r["heartrate_mean"] is None and r["glucose_mean"] is None
+    bang_enc = build_ai_ready.build_encounters(bn)
+    assert bang_enc.columns == COT_ENC
+    enc = {r["patient_hash"]: r.asDict() for r in bang_enc.collect()}
+    assert set(enc) == {pseudonymize_id(i) for i in range(1, 6)}          # không lọc cohort
+    r = enc[pseudonymize_id(1)]
+    assert (r["source_system"], r["age"], r["gender"], r["gcs"], r["hospitaldischargestatus"]) == (
+        "eicu_demo", 70, "M", 14, "Alive")
+    assert r["bmi"] == 20.0 and r["person_hash"] is None                  # 80 / 2^2; nguồn không có mã người
+    assert enc[pseudonymize_id(2)]["age"] == 17 and enc[pseudonymize_id(3)]["icu_los_min"] == 100
+    assert enc[pseudonymize_id(4)]["hospitaldischargestatus"] is None
+    r = enc[pseudonymize_id(5)]
+    assert (r["source_system"], r["bmi"], r["gcs"], r["icu_los_min"]) == ("challenge2012", None, None, None)  # 350 kg
+
+    bang_vit = build_ai_ready.build_vitals(sh, bn)
+    assert bang_vit.columns == COT_VIT
+    vit = bang_vit.collect()
+    assert len(vit) == 4 and {r["patient_hash"] for r in vit} == {pseudonymize_id(1)}
+    assert sorted(r["observation_offset"] for r in vit) == [-10, 0, 1440, 1500]
+    assert {r["heartrate"] for r in vit} == {200.0, 80.0, 100.0, 300.0}   # không làm sạch / gom ở tầng này
+
+    bang_lab = build_ai_ready.build_labs(xn, bn)
+    assert bang_lab.columns == COT_LAB
+    lab = bang_lab.collect()
+    assert len(lab) == 6 and {r["patient_hash"] for r in lab} == {pseudonymize_id(1)}
+    assert {r["lab_name"] for r in lab} == {"Hgb", "bedside glucose", "Glucose", "WBC x 1000", "creatinine", "BUN"}
+    assert sorted(r["lab_offset"] for r in lab) == [10, 20, 30, 40, 50, 2000]
+    assert any(r["lab_name"] == "BUN" and r["lab_value"] is None for r in lab)       # giá trị trống giữ nguyên
 
 
 def test_gcs_tu_bang_apache(spark):
@@ -472,14 +487,16 @@ def _them_apache(mt, vien="A"):
     ingest_raw.register_raw_tables(mt["db"], mt["raw"])
 
 
-def test_bang_24h_qua_3_tang_va_dung_cohort(mt, spark):
+def test_bang_gold_qua_3_tang_va_cohort_loc_tu_encounters(mt, spark):
+    from deltalake import DeltaTable
+
     from governance.lineage import get_impact_paths
 
     _them_apache(mt, "A")
     kq = standardize.main(mt["db"], mt["raw"], mt["std"], spark)
-    bang_24h = {}
-    build_ai_ready.main(mt["db"], mt["std"], mt["ai"], spark, ket_qua_24h=bang_24h)
-    ai = bang_24h["df"]
+    gold = {}
+    build_ai_ready.main(mt["db"], mt["std"], mt["ai"], spark, ket_qua_gold=gold)
+    enc = gold["encounters"]
 
     # Lô APACHE là không bắt buộc: chỉ viện A gửi, các viện khác vẫn qua cổng đủ
     assert kq["bi_chan"] == [] and kq["trang_thai_lo"]["apache:ACCEPTED"] == 3
@@ -487,30 +504,46 @@ def test_bang_24h_qua_3_tang_va_dung_cohort(mt, spark):
     assert get_dataset("raw_apache_hospital_B", mt["db"]) is None
     assert kq["phien_ban"].keys() == {"standardized_patients", "standardized_labs", "standardized_vitals"}
 
-    # Cohort: mỗi viện loại 1 người tuổi trống + 2 lượt nằm ICU < 4 giờ + 1 người thiếu nhãn bệnh viện
-    assert list(ai.columns) == build_ai_ready.COT_AI_24H and len(ai) == 95 - 3 * 4
-    assert ai["patient_hash"].str.fullmatch(r"[0-9a-f]{64}").all() and (ai["age"] >= 18).all()
-    assert int(ai["mortality"].sum()) == 6 and set(ai["source_system"]) == {"eicu_demo"}
-    # Chỉ viện A có GCS (36 người trong cohort); mỗi đợt có 1 người eyes = -1 -> GCS trống (2 người còn trong cohort)
-    assert ai["gcs"].notna().sum() == 36 - 2
-    assert ai["bmi"].between(10, 80).sum() > 0 and ai["heartrate_mean"].notna().sum() > 0
-    assert ai["respiration_mean"].notna().sum() > 0 and ai["glucose_mean"].notna().sum() > 0
+    # encounters: mọi lượt nằm ICU, KHÔNG lọc cohort; patient_hash duy nhất, đã giả danh
+    assert list(enc.columns) == COT_ENC and len(enc) == 95
+    assert enc["patient_hash"].str.fullmatch(r"[0-9a-f]{64}").all() and enc["patient_hash"].is_unique
+    assert set(enc["source_system"]) == {"eicu_demo"}
 
-    # Catalog, Delta Lake, provenance: truy ngược về đủ các lô nguồn (cả lô APACHE)
-    ds = get_dataset(AI_24H, mt["db"])
-    assert ds["tier"] == "ai_ready" and ds["row_count"] == len(ai) and ds["contract"] == f"{AI_24H} v1.1"
-    assert os.path.isdir(os.path.join(mt["ai"], AI_24H, "_delta_log"))
-    phien_ban = pv.get_latest_version(AI_24H, mt["db"])
+    # Người dùng AI tự lọc cohort của mô hình tử vong 24h: phải ra đúng số liệu của bảng 24h cũ
+    coh = enc[(enc["age"] >= 18) & (enc["icu_los_min"].isna() | (enc["icu_los_min"] >= 240))
+              & enc["hospitaldischargestatus"].isin(["Alive", "Expired"])]
+    assert len(coh) == 95 - 3 * 4 and (coh["age"] >= 18).all()
+    assert int((coh["hospitaldischargestatus"] == "Expired").sum()) == 6
+    # Chỉ viện A có GCS (36 người trong cohort); mỗi đợt có 1 người eyes = -1 -> GCS trống (2 người còn trong cohort)
+    assert coh["gcs"].notna().sum() == 36 - 2 and coh["bmi"].between(10, 80).sum() > 0
+
+    # vitals / labs: chuỗi thời gian nguyên vẹn, mọi patient_hash đều thuộc encounters
+    cot_mong_doi = {AI_VIT: COT_VIT, AI_LAB: COT_LAB}
+    for ten, so_dong in ((AI_VIT, gold["vitals"]), (AI_LAB, gold["labs"])):
+        df = DeltaTable(os.path.join(mt["ai"], ten)).to_pandas()
+        assert list(df.columns) == cot_mong_doi[ten] and len(df) == so_dong > 0
+        assert set(df["patient_hash"]) <= set(enc["patient_hash"])
+    vit = DeltaTable(os.path.join(mt["ai"], AI_VIT)).to_pandas()
+    assert vit["respiration"].notna().sum() > 0 and vit["observation_offset"].notna().all()
+
+    # Catalog, Delta Lake, provenance: truy ngược về đủ các lô nguồn (cả lô APACHE ở encounters)
+    for ten, so_dong in ((AI_ENC, len(enc)), (AI_VIT, gold["vitals"]), (AI_LAB, gold["labs"])):
+        ds = get_dataset(ten, mt["db"])
+        assert ds["tier"] == "ai_ready" and ds["row_count"] == so_dong and ds["contract"] == f"{ten} v2.0"
+        assert os.path.isdir(os.path.join(mt["ai"], ten, "_delta_log"))
+        phien_ban = pv.get_latest_version(ten, mt["db"])
+        assert pv.source_batches(phien_ban["id"], mt["db"]) and pv.verify_version(phien_ban["id"], mt["db"])["ok"]
+    phien_ban = pv.get_latest_version(AI_ENC, mt["db"])
     lo = pv.source_batches(phien_ban["id"], mt["db"])
     assert {b["table_name"] for b in lo if "apache" in b["table_name"]} == {"raw_apache_hospital_A"}
-    assert pv.verify_version(phien_ban["id"], mt["db"])["ok"]
     assert get_impact_paths("raw_apache_hospital_A", "eyes", mt["db"]) == [
-        "raw_apache_hospital_A.eyes -> standardized_patients.gcs -> ai_ready_mortality_24h.gcs"]
+        "raw_apache_hospital_A.eyes -> standardized_patients.gcs -> ai_ready_encounters.gcs"]
 
-    # Nhà nghiên cứu đọc được (đã giả danh), khách bị từ chối
-    assert len(read_table("researcher_bob", AI_24H, db_path=mt["db"])) == len(ai)
+    # Nhà nghiên cứu đọc được cả ba bảng (đã giả danh), khách bị từ chối
+    for ten in (AI_ENC, AI_VIT, AI_LAB):
+        assert len(read_table("researcher_bob", ten, db_path=mt["db"])) == get_dataset(ten, mt["db"])["row_count"]
     with pytest.raises(AccessDenied):
-        read_table("guest_charlie", AI_24H, db_path=mt["db"])
+        read_table("guest_charlie", AI_ENC, db_path=mt["db"])
 
 
 # ---------------------------------------------------------------------------
@@ -532,9 +565,9 @@ def test_glucose_sai_don_vi_qua_gate12_nhung_bi_gate3_chan(mt, spark, monkeypatc
     breaking = get_violations(mt["db"], severity="BREAKING", since_id=moc)
     glucose = [v for v in breaking if v["error_type"] == "DISTRIBUTION_INCONSISTENCY" and lo in v["details"]
                and "'glucose'" in v["details"]]
-    # Một vi phạm, ghi vào bảng nguồn (standardized_labs), chỉ ra cả hai bảng AI bị ảnh hưởng: chỉ gate3 bắt được
+    # Một vi phạm, ghi vào bảng nguồn (standardized_labs), chỉ ra các bảng AI bị ảnh hưởng (icu_mortality, labs): chỉ gate3 bắt được
     assert [v["affected_table"] for v in glucose] == ["standardized_labs"]
-    assert {AI, AI_24H} <= set(glucose[0]["affected_ai_table"].split(","))
+    assert {AI, AI_LAB} <= set(glucose[0]["affected_ai_table"].split(","))
     assert ai_loi is None
     pd.testing.assert_frame_equal(_ai_tren_dia(mt), sach)          # tầng AI-ready giữ phiên bản sạch
 

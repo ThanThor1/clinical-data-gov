@@ -21,6 +21,10 @@ gate3 kiểm tra cả bộ dữ liệu cho hai mục tiêu của tầng AI-ready
      B4. Nhãn thiếu nhưng bị gán 0 (label_missing: zero).                   } > 1% số dòng và >= min_bad_rows dòng
      B5. Bản ghi trùng (patient_hash lặp) -> BREAKING.
      B6. Một NGƯỜI nhiều lượt nằm ICU -> WARNING: khi chia train / test phải tách theo person_hash.
+  Bảng sự kiện (hợp đồng readiness.grain: event, như ai_ready_vitals / ai_ready_labs): mỗi dòng là một lần đo nên không có
+  nhãn, patient_hash lặp là đúng và k-anonymity không áp dụng -> chỉ chạy A0 (quyền riêng tư) và B1 (phân phối nhất quán
+  giữa các lô, tính trên tầng standardized theo trung vị từng bệnh nhân) rồi lập datasheet. B2 / B3 / B4 / B5 / A1 / B6
+  chạy ở bảng ai_ready_encounters (grain: encounter, mặc định).
   Datasheet (chỉ mô tả, không đạt / trượt): mục đích, định nghĩa nhãn, nguồn, giấy phép, thời gian thu thập, hạn chế,
   từ điển cột, số dòng và nhãn dương theo nguồn / giới / nhóm tuổi.
 
@@ -145,7 +149,9 @@ def evaluate_inputs(dem: dict, cau_hinh: dict, toi_thieu: int) -> tuple[list[dic
                 van_de.append(_van_de("LABEL_INTEGRITY", ket_qua, mo_ta + " (coi như còn sống)", key="nhan_thieu"))
         else:
             ket_qua = "INFO" if so else "PASS"
-            mo_ta = f"{so}/{tong} lượt không có {cau_hinh.get('label_source_column')} - đã loại khỏi bảng"
+            da_giu = cau_hinh.get("label_missing") == "kept"
+            mo_ta = (f"{so}/{tong} lượt không có {cau_hinh.get('label_source_column')} - "
+                     + ("vẫn giữ trong bảng, nhãn để trống (không gán 0)" if da_giu else "đã loại khỏi bảng"))
         muc.append(("Nhãn", "Nhãn thiếu", ket_qua, mo_ta))
 
     if "co_ma_nguoi" in dem:                                                     # B6
@@ -236,7 +242,8 @@ def evaluate_table(tk: dict, cau_hinh: dict) -> tuple[list[dict], list[tuple]]:
 
 def _datasheet(ten_bang: str, hop_dong: dict, cau_hinh: dict, tk: dict) -> dict:
     """Datasheet (Gebru et al.) rút gọn: mục đích, nhãn, nguồn, giấy phép, thời gian thu thập, hạn chế, từ điển cột."""
-    theo_nguon = {r.nguon: (int(r.so_dong), int(r.so_duong)) for r in tk["theo_nguon"].itertuples(index=False)}
+    theo_nguon = ({r.nguon: (int(r.so_dong), int(r.so_duong)) for r in tk["theo_nguon"].itertuples(index=False)}
+                  if tk else {})                       # bảng sự kiện không có thống kê theo nguồn / nhãn
     nguon = []
     for n in load_sources():
         so = theo_nguon.get(n["name"])
@@ -252,6 +259,7 @@ def _datasheet(ten_bang: str, hop_dong: dict, cau_hinh: dict, tk: dict) -> dict:
         tu_dien.append({"cot": cot, "kieu": luat["type"], "khoang": khoang, "mo_ta": luat["description"]})
     return {
         "muc_dich": " ".join(str(cau_hinh.get("intended_use", hop_dong.get("description", ""))).split()),
+        "grain": cau_hinh.get("grain", "encounter"),     # encounter: mỗi dòng một lượt nằm ICU; event: mỗi dòng một lần đo
         "nhan": cau_hinh.get("label"),
         "dinh_nghia_nhan": cau_hinh.get("label_definition", ""),
         "chu_so_huu": hop_dong.get("owner", ""),
@@ -322,6 +330,41 @@ def _lap_bao_cao(ten_bang: str, hop_dong: dict, cau_hinh: dict, van_de: list[dic
     }
 
 
+def _lap_bao_cao_su_kien(ten_bang: str, hop_dong: dict, cau_hinh: dict, van_de: list[dict], muc: list[tuple],
+                         chi_tiet_nhat_quan: list[dict], so_dong: Optional[int]) -> dict:
+    """Báo cáo gate3 của bảng sự kiện: cùng khuôn với _lap_bao_cao, không có phần nhãn / nguồn / k-anonymity."""
+    return {
+        "bang": ten_bang,
+        "thoi_gian": now_str(),
+        "run_id": get_audit_context()["run_id"],
+        "dat": not any(v["severity"] == "BREAKING" for v in van_de),
+        "so_dong": int(so_dong or 0),
+        "so_chan": sum(v["severity"] == "BREAKING" for v in van_de),
+        "so_canh_bao": sum(v["severity"] == "WARNING" for v in van_de),
+        "kiem_tra": [{"nhom": n, "ten": t, "ket_qua": k, "chi_tiet": c} for n, t, k, c in muc],
+        "nhat_quan": chi_tiet_nhat_quan,
+        "theo_nguon": [],
+        "nhom_con": {},
+        "k_anon": None,
+        "datasheet": _datasheet(ten_bang, hop_dong, cau_hinh, None),
+    }
+
+
+def _gate3_su_kien(ten_bang: str, hop_dong: dict, cau_hinh: dict, thong_ke: dict, vd_rieng_tu: list[dict],
+                   muc_rieng_tu: list[tuple], db_path: Optional[str], ghi_nhan: bool) -> tuple[bool, list[str], dict]:
+    """gate3 cho bảng sự kiện (grain: event): A0 + B1 + datasheet."""
+    vd_nhat_quan, chi_tiet_nhat_quan = evaluate_consistency_stats(thong_ke.get("nhat_quan") or {})
+    van_de = vd_rieng_tu + vd_nhat_quan
+    muc = muc_rieng_tu + [_muc_nhat_quan(chi_tiet_nhat_quan, (thong_ke.get("nhat_quan") or {}).get("so_bien", 0))]
+    bao_cao = _lap_bao_cao_su_kien(ten_bang, hop_dong, cau_hinh, van_de, muc, chi_tiet_nhat_quan,
+                                   thong_ke.get("so_dong"))
+    if ghi_nhan:
+        _ghi_vi_pham(ten_bang, van_de, db_path)
+        log_event("governance_gate", "gate3", ten_bang, "SUCCESS" if bao_cao["dat"] else "BLOCKED", db_path=db_path)
+        save_report(ten_bang, bao_cao, db_path)
+    return bao_cao["dat"], [f"[{v['severity']}] {v['error_type']}: {v['message']}" for v in van_de], bao_cao
+
+
 def _ghi_vi_pham(ten_bang: str, van_de: list[dict], db_path: Optional[str]) -> None:
     """Phát hiện của bảng AI-ready ghi vào bảng đó; phát hiện của tầng standardized ghi vào bảng standardized, một lần."""
     for v in van_de:
@@ -352,6 +395,8 @@ def check_readiness_stats(ten_bang: str, thong_ke: dict, db_path: Optional[str] 
     hop_dong = find_contract(ten_bang)
     vd_rieng_tu, muc_rieng_tu = evaluate_privacy(ten_bang, thong_ke["cac_cot"], hop_dong)       # A0
     cau_hinh = (hop_dong or {}).get("readiness")
+    if cau_hinh and cau_hinh.get("grain") == "event":                                          # vitals / labs
+        return _gate3_su_kien(ten_bang, hop_dong, cau_hinh, thong_ke, vd_rieng_tu, muc_rieng_tu, db_path, ghi_nhan)
     if not cau_hinh or "tk" not in thong_ke:
         if ghi_nhan and vd_rieng_tu:
             _ghi_vi_pham(ten_bang, vd_rieng_tu, db_path)

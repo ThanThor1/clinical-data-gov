@@ -129,13 +129,14 @@ def buoc_standardize(spark, db_path: Optional[str] = None, raw_dir: Optional[str
 
 def buoc_ai_ready(spark, db_path: Optional[str] = None, std_dir: Optional[str] = None,
                   ai_dir: Optional[str] = None) -> dict:
-    """Bước 2: standardized -> AI-ready (kiểm tra nguồn gốc đầu vào, gate3). Trả về {"ai_icu", "ai_24h"}."""
+    """Bước 2: standardized -> AI-ready (kiểm tra nguồn gốc đầu vào, gate3). Trả về {"ai_icu", "ai_gold"}: ai_gold = {"encounters": DataFrame pandas,
+    "vitals": số dòng, "labs": số dòng}, mỗi giá trị None nếu bảng đó bị chặn / thiếu đầu vào."""
     from pipeline import build_ai_ready, standardize
 
-    ket_qua_24h = {}
+    ket_qua_gold = {}
     ai_icu = build_ai_ready.main(db_path, std_dir or standardize.STD_DIR, ai_dir or build_ai_ready.AI_DIR, spark,
-                                 ket_qua_24h=ket_qua_24h)
-    return {"ai_icu": ai_icu, "ai_24h": ket_qua_24h.get("df")}
+                                 ket_qua_gold=ket_qua_gold)
+    return {"ai_icu": ai_icu, "ai_gold": ket_qua_gold}
 
 
 def buoc_hoan_tat(run_id: str, db_path: Optional[str] = None, raw_dir: Optional[str] = None,
@@ -154,7 +155,7 @@ def chay_mot_lan(spark, db_path: Optional[str] = None, raw_dir: Optional[str] = 
                  ai_dir: Optional[str] = None, ghi_chu: str = "chạy theo yêu cầu") -> dict:
     """
     Các bước của MỘT lần chạy pipeline, theo đúng thứ tự (xem đầu file). Không khóa, không xét "có việc không":
-    việc đó của chay(). Trả về dict: run_id, standardize (kết quả bước 1), ai_icu, ai_24h (DataFrame pandas hoặc None).
+    việc đó của chay(). Trả về dict: run_id, standardize (kết quả bước 1), ai_icu (DataFrame pandas hoặc None), ai_gold (xem buoc_ai_ready).
     """
     with provenance.pipeline_run(ACTOR, ghi_chu, db_path) as run_id:
         kq_std = buoc_standardize(spark, db_path, raw_dir, std_dir)
@@ -194,10 +195,14 @@ def chay(db_path: Optional[str] = None, raw_dir: Optional[str] = None, std_dir: 
     trang_thai = next(r["status"] for r in provenance.get_runs(limit=20, db_path=db_path) if r["run_id"] == run_id)
     tom_tat = {"run_id": run_id, "trang_thai": trang_thai, "ly_do": ly_do,
                "lo_bi_chan": kq_std["bi_chan"], "trang_thai_lo": kq_std["trang_thai_lo"],
-               "ai_ready_icu_mortality": None if kq["ai_icu"] is None else len(kq["ai_icu"]),
-               "ai_ready_mortality_24h": None if kq["ai_24h"] is None else len(kq["ai_24h"])}
-    print(f"Xong {run_id}: {trang_thai} | lô {kq_std['trang_thai_lo']} | AI-ready: "
-          f"icu {tom_tat['ai_ready_icu_mortality']}, 24h {tom_tat['ai_ready_mortality_24h']} dòng")
+               "ai_ready_icu_mortality": None if kq["ai_icu"] is None else len(kq["ai_icu"])}
+    gold = kq.get("ai_gold") or {}
+    for khoa in ("encounters", "vitals", "labs"):
+        v = gold.get(khoa)
+        tom_tat[f"ai_ready_{khoa}"] = None if v is None else (len(v) if hasattr(v, "columns") else int(v))
+    print(f"Xong {run_id}: {trang_thai} | lô {kq_std['trang_thai_lo']} | AI-ready (số dòng): "
+          f"icu {tom_tat['ai_ready_icu_mortality']}, encounters {tom_tat['ai_ready_encounters']}, "
+          f"vitals {tom_tat['ai_ready_vitals']}, labs {tom_tat['ai_ready_labs']}")
     return tom_tat
 
 

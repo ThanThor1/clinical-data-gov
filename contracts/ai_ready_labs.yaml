@@ -1,0 +1,59 @@
+# Hợp đồng dữ liệu: bảng AI-READY TỔNG QUÁT (task-agnostic gold table) - mỗi kết quả xét nghiệm một dòng.
+# Ý nghĩa các trường: xem contracts/raw_patient.yaml
+# tier: ai_ready -> gate1 áp luật quyền riêng tư: không cột định danh, không cột ngoài hợp đồng.
+# Tầng quản trị CHỈ giả danh hóa, kiểm định (gate3) và ghi datasheet; KHÔNG gom đặc trưng, KHÔNG lọc cửa sổ thời gian,
+# KHÔNG định nghĩa nhãn cho bài toán nào. Người dùng AI tự làm các việc đó.
+# Thay cho contracts/ai_ready_mortality_24h.yaml (v1.x, 23 đặc trưng 24 giờ đầu).
+
+name: ai_ready_labs
+description: Chuỗi thời gian xét nghiệm theo patient_hash, giữ nguyên tên xét nghiệm gốc và mốc thời gian
+applies_to:
+  - ai_ready_labs
+owner: Nhóm nghiên cứu AI
+version: "2.0"
+tier: ai_ready
+
+columns:
+  patient_hash:
+    type: string
+    required: true
+    nullable: false
+    max_null_pct: 0
+    pattern: "^[0-9a-f]{64}$"
+    sensitive: false
+    description: Mã giả danh của lượt nằm ICU (khóa nối với ai_ready_encounters.patient_hash)
+
+  lab_offset:
+    type: int
+    required: true
+    nullable: false
+    max_null_pct: 0
+    sensitive: false
+    description: Số phút kể từ lúc vào ICU tới lúc có kết quả
+
+  lab_name:
+    type: string
+    required: true
+    nullable: false
+    max_null_pct: 0
+    sensitive: false
+    description: Tên xét nghiệm theo tên chuẩn của eICU (chưa gom nhóm; ví dụ 'WBC x 1000', 'bedside glucose')
+
+  lab_value:
+    type: float
+    required: true
+    nullable: true
+    min: 0
+    sensitive: false
+    description: Kết quả xét nghiệm, đơn vị như eICU (mg/dL, mmol/L, x1000/µL ...); đơn vị đi theo lab_name
+
+readiness:
+  grain: event
+  intended_use: >-
+    Chuỗi thời gian xét nghiệm để người dùng AI tự gom nhóm tên xét nghiệm, tự lọc cửa sổ và tự gom đặc trưng.
+    Chỉ dùng cho nghiên cứu.
+  consistency:
+    standardized_labs: [creatinine, bun, lactate, wbc, hemoglobin, platelets, bilirubin, glucose]
+  limitations:
+    - lab_name chưa được gom nhóm (cùng một xét nghiệm có thể có nhiều tên, ví dụ glucose / bedside glucose)
+    - Giá trị thiếu để trống, không điền

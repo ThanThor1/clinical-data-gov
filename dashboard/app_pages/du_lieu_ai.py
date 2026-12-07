@@ -6,11 +6,11 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-import chung
+from dashboard import chung
 from governance_client.cong import get_readiness_reports
 
 st.title("Dữ liệu AI-ready", icon=":material/verified:")
-st.caption("Tầng AI-ready đảm bảo hai điều: **danh tính được che** (mã bệnh nhân và mã người đã giả danh, không cột "
+st.caption("Tầng AI-ready gồm các bảng tổng quát (encounters, vitals, labs) đảm bảo hai điều: **danh tính được che** (mã bệnh nhân và mã người đã giả danh, không cột "
            "định danh, kiểm tra nguy cơ nhận ra người qua tuổi + giới) và **dữ liệu dùng tốt cho học máy** (nhãn đáng "
            "tin, không lô nào sai đơn vị, không trùng bản ghi, biết người nằm nhiều lượt để chia train / test). "
            "gate3 kiểm tra trên cả bộ dữ liệu, không chỉ từng dòng.")
@@ -33,6 +33,8 @@ with c2:
                                               + (" (mới nhất)" if i == 0 else ""))
 bc = cua_bang[chon]["report"]
 ds = bc["datasheet"]
+la_su_kien = ds.get("grain") == "event"            # vitals / labs: mỗi dòng một lần đo, không nhãn
+co_nhan = bool(ds.get("nhan")) and not la_su_kien
 kiem_tra = pd.DataFrame(bc["kiem_tra"])
 theo_nguon = pd.DataFrame(bc["theo_nguon"])
 
@@ -49,9 +51,14 @@ else:
 so_dat = int((kiem_tra["ket_qua"] == "PASS").sum())
 duong = int(theo_nguon["so_duong"].sum()) if len(theo_nguon) else 0
 m1, m2, m3, m4 = st.columns(4)
-m1.metric("Số dòng", f"{bc['so_dong']:,}", border=True, height="stretch", help="Mỗi dòng là một lượt nằm ICU")
-m2.metric("Nhãn dương", f"{duong / bc['so_dong'] * 100:.1f}%" if bc["so_dong"] else "–", border=True,
-          height="stretch", help=f"Tỷ lệ {ds['nhan']} = 1. {ds['dinh_nghia_nhan']}")
+m1.metric("Số dòng", f"{bc['so_dong']:,}", border=True, height="stretch",
+          help="Mỗi dòng là một lần đo / một kết quả xét nghiệm" if la_su_kien else "Mỗi dòng là một lượt nằm ICU")
+if co_nhan:
+    m2.metric("Nhãn dương", f"{duong / bc['so_dong'] * 100:.1f}%" if bc["so_dong"] else "–", border=True,
+              height="stretch", help=f"Tỷ lệ {ds['nhan']} = 1. {ds['dinh_nghia_nhan']}")
+else:
+    m2.metric("Nhãn", "Không có", border=True, height="stretch",
+              help="Bảng tổng quát: người dùng AI tự định nghĩa nhãn cho bài toán của mình")
 m3.metric("Kiểm tra đạt", f"{so_dat} / {len(kiem_tra)}", border=True, height="stretch")
 m4.metric("Lỗi chặn", bc["so_chan"], border=True, height="stretch")
 
@@ -104,6 +111,8 @@ with tab_nq:
                                     "so_benh_nhan": "Số bệnh nhân", "muc": "Mức"})
 
 with tab_nhan:
+    if la_su_kien:
+        st.caption("Bảng chuỗi thời gian không có nhãn và không chia nhóm con; xem bảng ai_ready_encounters.")
     nc = pd.DataFrame(bc["nhom_con"])
     trai, phai = st.columns([3, 2], gap="large")
     with trai:
@@ -133,7 +142,10 @@ with tab_nhan:
 
 with tab_ds:
     st.markdown(f"**Mục đích sử dụng.** {ds['muc_dich']}")
-    st.markdown(f"**Nhãn.** `{ds['nhan']}`: {ds['dinh_nghia_nhan']}")
+    if co_nhan:
+        st.markdown(f"**Nhãn tham chiếu.** `{ds['nhan']}`: {ds['dinh_nghia_nhan']}")
+    else:
+        st.markdown("**Nhãn.** Bảng tổng quát, không có nhãn: người dùng AI tự định nghĩa nhãn và cửa sổ thời gian.")
     st.markdown(f"**Chủ sở hữu.** {ds['chu_so_huu']} · **Hợp đồng dữ liệu.** `{ds['hop_dong']}`")
     st.markdown("**Nguồn dữ liệu**")
     st.dataframe(pd.DataFrame(ds["nguon"]), hide_index=True, alt="Nguồn dữ liệu của bảng",
