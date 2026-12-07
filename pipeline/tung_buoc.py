@@ -30,6 +30,13 @@ MA_BO_QUA = 99
 DANG_DO_TOI_DA = timedelta(hours=2)        # lần chạy RUNNING cũ hơn coi như đã chết, không chặn lần mới
 
 
+def _so_dong(v) -> str:
+    """Mô tả kết quả một bảng AI-ready: None = bị chặn / thiếu đầu vào, DataFrame pandas hoặc số dòng."""
+    if v is None:
+        return "bị chặn"
+    return f"{len(v) if hasattr(v, 'columns') else int(v)} dòng"
+
+
 def _lan_chay(run_id: str):
     return next((r for r in provenance.get_runs(limit=200) if r["run_id"] == run_id), None)
 
@@ -65,8 +72,9 @@ def _chay_buoc(ten: str, run_id: str) -> int:
                     print(f"Lô theo kết quả cổng: {kq['trang_thai_lo']} | bị chặn: {len(kq['bi_chan'])}")
                 else:
                     kq = run_pipeline.buoc_ai_ready(spark)
-                    print("AI-ready: " + ", ".join(f"{k} {'bị chặn' if v is None else f'{len(v)} dòng'}"
-                                                   for k, v in kq.items()))
+                    bang = {"ai_ready_icu_mortality": kq["ai_icu"],
+                            **{f"ai_ready_{k}": v for k, v in (kq.get("ai_gold") or {}).items()}}
+                    print("AI-ready: " + ", ".join(f"{k} {_so_dong(v)}" for k, v in bang.items()))
     except BaseException as loi:
         print(f"Bước {ten} lỗi: {type(loi).__name__}: {loi}", file=sys.stderr)
         try:

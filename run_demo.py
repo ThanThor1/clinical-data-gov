@@ -26,14 +26,14 @@ Kịch bản:
   7. Pipeline đổi code (giả lập: chuẩn hóa cân nặng sang pound): dữ liệu vẫn đúng hợp đồng nên cổng không bắt
      được, bộ phát hiện lệch đầu ra chặn (PIPELINE_OUTPUT_DRIFT) -> tầng AI-ready không bị nhiễm bẩn;
      sửa code (tắt lỗi) chạy lại -> vi phạm RESOLVED.
-  8. Dữ liệu cho mô hình của nhóm AI (XGBoost, intelligence/ml_mortality): bảng ai_ready_mortality_24h có đúng
-     23 đặc trưng 24 giờ đầu + nhãn tử vong trong bệnh viện; phần eICU tái tạo ĐÚNG cohort của notebook
-     (2.326 bệnh nhân, 191 ca tử vong); nhà nghiên cứu đọc qua lớp phân quyền; truy được lô nguồn; GCS truy
-     được về bảng APACHE (eICU) và tham số GCS gốc (Challenge 2012).
+  8. Ba bảng gold tổng quát (task-agnostic): ai_ready_encounters / ai_ready_vitals / ai_ready_labs giữ nguyên
+     chuỗi thời gian, không đặc trưng hóa. Người dùng AI tự lọc cohort từ encounters: phần eICU tái tạo ĐÚNG cohort
+     của notebook nhóm AI (2.326 bệnh nhân, 191 ca tử vong); nhà nghiên cứu đọc qua lớp phân quyền; truy được lô
+     nguồn; GCS truy được về bảng APACHE (eICU) và tham số GCS gốc (Challenge 2012).
   9. gate3 - AI readiness (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU trước khi lên AI-ready (phân phối
      nhất quán giữa các lô, nhãn, một người nhiều lượt, k-anonymity) + datasheet. Viện hạng 1 gửi glucose
      theo mmol/L ở đợt 3 (inject_errors --loi glucose_mmol): giá trị vẫn hợp lệ từng dòng nên gate1 / gate2 cho
-     qua, gate3 chặn cả hai bảng AI-ready (DISTRIBUTION_INCONSISTENCY) và chỉ đúng lô; viện gửi lại -> RESOLVED.
+     qua, gate3 chặn các bảng AI-ready có glucose (icu_mortality, labs; DISTRIBUTION_INCONSISTENCY) và chỉ đúng lô; viện gửi lại -> RESOLVED.
 """
 
 import argparse
@@ -62,6 +62,7 @@ from pipeline import (build_ai_ready, ingest_raw, inject_errors, run_pipeline, s
 from pipeline.spark_session import get_spark  # noqa: E402
 
 AI = "ai_ready_icu_mortality"
+AI_ENC, AI_VIT, AI_LAB = build_ai_ready.AI_ENC, build_ai_ready.AI_VIT, build_ai_ready.AI_LAB
 ACTOR = "pipeline_service"
 
 
@@ -170,39 +171,55 @@ COHORT_NOTEBOOK_EICU = {"so_benh_nhan": 2326, "so_tu_vong": 191}
 
 
 def kich_ban_du_lieu_mo_hinh():
-    """Kịch bản 8. Trả về True nếu mọi kỳ vọng đều đúng."""
-    ai = build_ai_ready.AI_24H
-    try:
-        df = read_table("researcher_bob", ai)
-    except (AccessDenied, FileNotFoundError, ValueError) as loi:
-        print(f"  ❌ Không đọc được {ai}: {loi}")
-        return False
-    dat = list(df.columns) == build_ai_ready.COT_AI_24H and len(build_ai_ready.DAC_TRUNG_24H) == 23
-    print(f"  researcher_bob đọc {ai}: {len(df)} dòng, {len(build_ai_ready.DAC_TRUNG_24H)} đặc trưng + nhãn "
-          f"'mortality' (+ patient_hash, source_system không đưa vào mô hình)")
-    for nguon, phan in df.groupby("source_system"):
-        print(f"    {nguon:<14} {len(phan):>5} bệnh nhân, tử vong trong bệnh viện {int(phan['mortality'].sum()):>4} "
-              f"({phan['mortality'].mean() * 100:.2f}%)")
-    eicu = df[df["source_system"] == "eicu_demo"]
-    khop = {"so_benh_nhan": len(eicu), "so_tu_vong": int(eicu["mortality"].sum())}
-    dat &= khop == COHORT_NOTEBOOK_EICU
-    print(f"  Phần eICU so với notebook của nhóm AI: {khop} | notebook {COHORT_NOTEBOOK_EICU} "
-          f"{'✅ khớp' if khop == COHORT_NOTEBOOK_EICU else '❌ lệch'}")
-    thieu = (df[build_ai_ready.DAC_TRUNG_24H].isna().mean() * 100).round(1)
-    print("  % ô trống (giữ nguyên, XGBoost tự xử lý): "
-          + ", ".join(f"{c} {thieu[c]:g}%" for c in build_ai_ready.DAC_TRUNG_24H if thieu[c] > 0))
+    """Kịch bản 8: ba bảng gold tổng quát. Trả về True nếu mọi kỳ vọng đều đúng."""
+    bang = {}
+    for ten in (AI_ENC, AI_VIT, AI_LAB):
+        try:
+            bang[ten] = read_table("researcher_bob", ten)
+        except (AccessDenied, FileNotFoundError, ValueError) as loi:
+            print(f"  ❌ Không đọc được {ten}: {loi}")
+            return False
+    enc, vit, lab = bang[AI_ENC], bang[AI_VIT], bang[AI_LAB]
+    for ten, df in bang.items():
+        print(f"  researcher_bob đọc {ten}: {len(df)} dòng, {len(df.columns)} cột")
 
-    phien_ban = provenance.get_latest_version(ai)
-    lo = provenance.source_batches(phien_ban["id"]) if phien_ban else []
-    print(f"  Provenance: phiên bản Delta {phien_ban['table_version'] if phien_ban else '-'}, truy về {len(lo)} lô nguồn"
-          f" (trong đó {sum('apache' in b['table_name'] for b in lo)} lô APACHE)")
-    dat &= bool(lo)
-    duong_di = [p for p in get_impact_paths("nguon_challenge2012", "GCS") if p.endswith(f"{ai}.gcs")]
-    duong_di += [p for p in get_impact_paths(f"raw_apache_hospital_{eicu_vien_dau()}", "eyes") if p.endswith(f"{ai}.gcs")]
+    # Bảng chuỗi thời gian KHÔNG chứa đặc trưng gom sẵn; encounters không chứa nhãn của một bài toán riêng
+    dat = set(vit.columns) == {"patient_hash", "observation_offset", *build_ai_ready.COT_SINH_HIEU}
+    dat &= set(lab.columns) == {"patient_hash", "lab_offset", "lab_name", "lab_value"}
+    dat &= {"patient_hash", "person_hash", "source_system", "hospitaldischargestatus"} <= set(enc.columns)
+    dat &= not enc["patient_hash"].duplicated().any()
+    dat &= set(vit["patient_hash"]) <= set(enc["patient_hash"]) and set(lab["patient_hash"]) <= set(enc["patient_hash"])
+    print(f"  Cột đúng hợp đồng, patient_hash duy nhất ở encounters, vitals / labs không dòng mồ côi: "
+          f"{'✅' if dat else '❌'}")
+
+    # Người dùng AI tự lọc cohort của notebook (tuổi >= 18, nằm ICU >= 4 giờ hoặc nguồn không ghi, có nhãn)
+    for nguon, phan in enc.groupby("source_system"):
+        print(f"    {nguon:<14} {len(phan):>5} lượt nằm ICU")
+    eicu = enc[(enc["source_system"] == "eicu_demo") & (enc["age"] >= 18)
+               & (enc["icu_los_min"].isna() | (enc["icu_los_min"] >= 240))
+               & enc["hospitaldischargestatus"].isin(["Alive", "Expired"])]
+    khop = {"so_benh_nhan": len(eicu), "so_tu_vong": int((eicu["hospitaldischargestatus"] == "Expired").sum())}
+    dat &= khop == COHORT_NOTEBOOK_EICU
+    print(f"  Cohort eICU lọc từ encounters so với notebook của nhóm AI: {khop} | notebook {COHORT_NOTEBOOK_EICU} "
+          f"{'✅ khớp' if khop == COHORT_NOTEBOOK_EICU else '❌ lệch'}")
+    vit24 = vit[vit["observation_offset"].between(0, 24 * 60) & vit["patient_hash"].isin(eicu["patient_hash"])]
+    print(f"  Cửa sổ 24 giờ đầu do người dùng AI tự lọc: {vit24['patient_hash'].nunique()}/{len(eicu)} bệnh nhân "
+          f"cohort có sinh hiệu ({len(vit24)} lần đo)")
+
+    for ten in (AI_ENC, AI_VIT, AI_LAB):
+        phien_ban = provenance.get_latest_version(ten)
+        lo = provenance.source_batches(phien_ban["id"]) if phien_ban else []
+        print(f"  Provenance {ten}: phiên bản Delta {phien_ban['table_version'] if phien_ban else '-'}, "
+              f"truy về {len(lo)} lô nguồn" + (f" (trong đó {sum('apache' in b['table_name'] for b in lo)} lô APACHE)"
+                                              if ten == AI_ENC else ""))
+        dat &= bool(lo)
+    duong_di = [p for p in get_impact_paths("nguon_challenge2012", "GCS") if p.endswith(f"{AI_ENC}.gcs")]
+    duong_di += [p for p in get_impact_paths(f"raw_apache_hospital_{eicu_vien_dau()}", "eyes")
+                 if p.endswith(f"{AI_ENC}.gcs")]
     for p in duong_di:
         print(f"  Lineage GCS: {p}")
     canh_bao = [v for v in get_violations() if v["error_type"] == "SEMANTIC_MISMATCH"
-                and ai in v["affected_ai_table"].split(",")]
+                and AI_ENC in v["affected_ai_table"].split(",")]
     for v in canh_bao[:1]:
         print(f"  ⚠️  {v['error_type']} {v['affected_table']}: {v['details'][:120]}")
     return dat
@@ -333,7 +350,7 @@ def kich_ban_audit():
 
 def kich_ban_ai_readiness(spark, lo_kem_co_san):
     """Kịch bản 9. Trả về True nếu mọi kỳ vọng đều đúng."""
-    cac_bang = (AI, build_ai_ready.AI_24H)
+    cac_bang = (AI, AI_ENC, AI_VIT, AI_LAB)
     print("  a) Báo cáo gate3 của lần chạy sạch gần nhất (dashboard: trang Dữ liệu AI-ready):")
     sach = True
     for bang in cac_bang:
@@ -375,7 +392,7 @@ def kich_ban_ai_readiness(spark, lo_kem_co_san):
     da_dong = all(v["status"] == "RESOLVED" for v in get_violations() if v["id"] in {x["id"] for x in lech})
     print(f"     -> {'✅' if da_dong and ai_df_sua is not None else '❌'} AI-ready được tạo lại, vi phạm gate3 "
           f"{'đã RESOLVED' if da_dong else 'vẫn mở'} ({run_sua})")
-    return (sach and qua_gate12 and ai_df is None and build_ai_ready.AI_24H in bang_bi_chan and abs(sau - truoc) < 1e-9
+    return (sach and qua_gate12 and ai_df is None and AI_LAB in bang_bi_chan and AI_ENC not in bang_bi_chan and abs(sau - truoc) < 1e-9
             and da_dong and ai_df_sua is not None)
 
 
@@ -526,8 +543,8 @@ def main(argv=None):
                     "sửa code thì vi phạm RESOLVED", kich_ban_loi_pipeline(spark)))
 
     # -----------------------------------------------------------------------
-    tieu_de("KỊCH BẢN 8: Dữ liệu AI-ready cho mô hình XGBoost của nhóm AI (23 đặc trưng 24 giờ đầu)")
-    ket_qua.append(("Kịch bản 8: bảng 23 đặc trưng cho mô hình, phần eICU khớp đúng cohort của notebook "
+    tieu_de("KỊCH BẢN 8: Ba bảng AI-ready tổng quát (encounters / vitals / labs), người dùng AI tự lọc cohort")
+    ket_qua.append(("Kịch bản 8: ba bảng gold tổng quát, cohort eICU lọc từ encounters khớp notebook "
                     "(2.326 bệnh nhân, 191 ca tử vong), truy được nguồn gốc", kich_ban_du_lieu_mo_hinh()))
 
     # -----------------------------------------------------------------------

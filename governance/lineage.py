@@ -38,8 +38,6 @@ KIND = ("direct", "indirect")
 
 # Bảng raw của một viện: raw_<loại>_hospital_<mã>
 # Mô tả có số viết dạng mẫu {hd:<bảng>:<đường.dẫn>}, điền từ hợp đồng khi ghi (governance/contracts.fill_contract_values)
-_CUA_SO_24H = ("{hd:ai_ready_mortality_24h:cohort.window_start_min} <= %s"
-               " <= {hd:ai_ready_mortality_24h:cohort.window_end_min}")
 _MAU_BANG_RAW = re.compile(r"^(raw_[A-Za-z0-9]+_hospital_)(.+)$")
 
 
@@ -140,14 +138,14 @@ def record_sample_lineage(db_path: Optional[str] = None, cac_vien: Optional[Iter
         ghi("standardized_labs", ai, {"lab_name": cot_ai}, "lọc theo loại xét nghiệm", "indirect")
         ghi("standardized_labs", ai, {"patient_id": cot_ai}, "ghép theo bệnh nhân", "indirect")
 
-    record_mortality_24h_lineage(db_path, cac_vien, bang_dich)
+    record_gold_lineage(db_path, cac_vien, bang_dich)
 
 
-def record_mortality_24h_lineage(db_path: Optional[str] = None, cac_vien: Optional[Iterable[str]] = None,
+def record_gold_lineage(db_path: Optional[str] = None, cac_vien: Optional[Iterable[str]] = None,
                                  bang_dich: Optional[Iterable[str]] = None) -> None:
     """
-    Lineage VIẾT TAY của bảng ai_ready_mortality_24h (mô hình XGBoost của nhóm AI, 23 đặc trưng 24 giờ đầu):
-    raw (patient, vital, lab, apache) -> standardized (patients, vitals, labs) -> ai_ready_mortality_24h.
+    Lineage VIẾT TAY của ba bảng gold tổng quát: raw (patient, vital, lab, apache) -> standardized (patients, vitals,
+    labs) -> ai_ready_encounters / ai_ready_vitals / ai_ready_labs (không còn cạnh gom đặc trưng 24 giờ).
     Phương án dự phòng như record_sample_lineage (origin='manual').
     """
     ghi = _ghi_tay(set(bang_dich) if bang_dich is not None else None, db_path)
@@ -177,40 +175,35 @@ def record_mortality_24h_lineage(db_path: Optional[str] = None, cac_vien: Option
 
         ghi(f"raw_lab_hospital_{vien}", "standardized_labs", {"labresultoffset": "lab_offset"}, "đổi tên, ép số nguyên")
 
-    ai = "ai_ready_mortality_24h"
-    p = "standardized_patients"
-    ghi(p, ai, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256 (khóa bí mật)")
-    ghi(p, ai, {"person_id": "person_hash"}, "giả danh hóa HMAC-SHA256 mã người (khóa bí mật)")
-    ghi(p, ai, {"source_hospital": "source_system"}, "tra hệ thống nguồn trong sources/*.yaml")
-    ghi(p, ai, {"age": "age"}, "cohort: tuổi >= {hd:ai_ready_mortality_24h:cohort.min_age}")
-    ghi(p, ai, {"icu_los_min": "mortality"},
-        "cohort: nằm ICU >= {hd:ai_ready_mortality_24h:cohort.min_icu_los_min} phút (trống: nguồn không ghi)", "indirect")
-    ghi(p, ai, {"gender": "male_sex"}, "M -> 1, F -> 0, còn lại -> trống")
-    ghi(p, ai, {"weight_kg": "bmi", "height_cm": "bmi"},
-        "cân nặng [{hd:ai_ready_mortality_24h:feature_rules.bmi_weight_kg_min}, "
-        "{hd:ai_ready_mortality_24h:feature_rules.bmi_weight_kg_max}] kg / (chiều cao m)^2; "
-        "ngoài [{hd:ai_ready_mortality_24h:bmi.min}, {hd:ai_ready_mortality_24h:bmi.max}] -> trống")
-    ghi(p, ai, {"gcs": "gcs"}, "direct")
-    ghi(p, ai, {"hospitaldischargestatus": "mortality"}, "Expired -> 1, Alive -> 0")
+    # ----- ai_ready_encounters <- standardized_patients (mỗi lượt một dòng, không lọc cohort) -----
+    enc, p = "ai_ready_encounters", "standardized_patients"
+    ghi(p, enc, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256 (khóa bí mật)")
+    ghi(p, enc, {"person_id": "person_hash"}, "giả danh hóa HMAC-SHA256 mã người (khóa bí mật)")
+    ghi(p, enc, {"source_hospital": "source_system"}, "tra hệ thống nguồn trong sources/*.yaml")
+    ghi(p, enc, {"age": "age", "gender": "gender", "weight_kg": "weight_kg", "height_cm": "height_cm", "gcs": "gcs",
+                 "icu_los_min": "icu_los_min", "unitdischargestatus": "unitdischargestatus",
+                 "hospitaldischargestatus": "hospitaldischargestatus"}, "direct")
+    ghi(p, enc, {"weight_kg": "bmi", "height_cm": "bmi"},
+        "cân nặng [{hd:ai_ready_encounters:feature_rules.bmi_weight_kg_min}, "
+        "{hd:ai_ready_encounters:feature_rules.bmi_weight_kg_max}] kg / (chiều cao m)^2; "
+        "ngoài [{hd:ai_ready_encounters:columns.bmi.min}, {hd:ai_ready_encounters:columns.bmi.max}] -> trống")
 
-    for cot_std, cac_cot_ai in (("heartrate", ("heartrate_mean", "heartrate_min", "heartrate_max")),
-                                ("systemicmean", ("systemicmean_max",)), ("sao2", ("sao2_mean", "sao2_min")),
-                                ("respiration", ("respiration_mean", "respiration_max")),
-                                ("temperature", ("temperature_mean",))):
-        for cot_ai in cac_cot_ai:
-            ghi("standardized_vitals", ai, {cot_std: cot_ai},
-                f"{cot_ai.rsplit('_', 1)[1]} theo bệnh nhân, " + _CUA_SO_24H % "observation_offset")
+    # ----- ai_ready_vitals <- standardized_vitals (mỗi lần đo một dòng; standardized_patients chỉ để lọc mồ côi) -----
+    vit, v = "ai_ready_vitals", "standardized_vitals"
+    ghi(v, vit, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256 (khóa bí mật)")
+    ghi(v, vit, {"observation_offset": "observation_offset"}, "direct")
+    ghi(v, vit, {c: c for c in ("heartrate", "systemicmean", "sao2", "respiration", "temperature")}, "direct")
+    ghi(p, vit, {"patient_id": "patient_hash"}, "chỉ giữ dòng của bệnh nhân có trong standardized_patients", "indirect")
 
-    for cot_ai in COT_XET_NGHIEM_24H:
-        ten, ham = cot_ai.rsplit("_", 1)
-        ghi("standardized_labs", ai, {"lab_value": cot_ai},
-            f"{ham} theo bệnh nhân, lab_name ~ {ten}, " + _CUA_SO_24H % "lab_offset")
-        ghi("standardized_labs", ai, {"lab_name": cot_ai}, "chuẩn hóa tên xét nghiệm rồi lọc", "indirect")
+    # ----- ai_ready_labs <- standardized_labs -----
+    lab, l = "ai_ready_labs", "standardized_labs"
+    ghi(l, lab, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256 (khóa bí mật)")
+    ghi(l, lab, {"lab_offset": "lab_offset", "lab_name": "lab_name", "lab_value": "lab_value"}, "direct")
+    ghi(p, lab, {"patient_id": "patient_hash"}, "chỉ giữ dòng của bệnh nhân có trong standardized_patients", "indirect")
 
 
-# Đặc trưng xét nghiệm của ai_ready_mortality_24h (pipeline/build_ai_ready.py dùng cùng danh sách)
-COT_XET_NGHIEM_24H = ("creatinine_max", "bun_mean", "lactate_mean", "lactate_max", "wbc_mean", "hemoglobin_mean",
-                      "platelets_mean", "bilirubin_mean", "glucose_mean", "glucose_max")
+# Tên cũ, giữ để lời gọi / test cũ không vỡ (hàm nay ghi lineage của ba bảng gold)
+record_mortality_24h_lineage = record_gold_lineage
 
 
 # ---------------------------------------------------------------------------

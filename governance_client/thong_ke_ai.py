@@ -107,13 +107,27 @@ def _dem_dau_vao(dau_vao: dict, cau_hinh: dict) -> dict:
     return {k: (int(v) if v is not None else 0) for k, v in dem.items()}
 
 
-def _nhan_theo_nguon(bang_ai, nhan: str) -> pd.DataFrame:
+def _cot_nhan(cau_hinh: dict):
+    """
+    (Spark) Cột nhãn dương 0/1 dùng cho B2 và nhóm con. Nhãn số (icu_mortality, mortality): chính cột đó. Nhãn chuỗi
+    (ai_ready_encounters.hospitaldischargestatus): khai báo readiness.label_positive_value, dòng bằng giá trị đó = 1,
+    còn lại = 0 (dòng thiếu nhãn tính 0 ở đây; số dòng thiếu nhãn báo riêng ở B4).
+    """
+    from pyspark.sql import functions as F
+
+    duong = cau_hinh.get("label_positive_value")
+    if duong is None:
+        return F.col(cau_hinh["label"])
+    return F.when(F.col(cau_hinh["label"]) == F.lit(duong), 1).otherwise(0)
+
+
+def _nhan_theo_nguon(bang_ai, nhan) -> pd.DataFrame:
     """(Spark) Số dòng và số nhãn dương theo hệ thống nguồn (bảng không có source_system -> một nhóm '(toàn bảng)')."""
     from pyspark.sql import functions as F
 
     nguon = F.col("source_system") if "source_system" in bang_ai.columns else F.lit("(toàn bảng)")
     kq = (bang_ai.groupBy(nguon.alias("nguon"))
-          .agg(F.count(F.lit(1)).alias("so_dong"), F.sum(F.col(nhan)).alias("so_duong")).toPandas())
+          .agg(F.count(F.lit(1)).alias("so_dong"), F.sum(nhan).alias("so_duong")).toPandas())
     kq["so_duong"] = kq["so_duong"].fillna(0).astype(int)
     return kq
 
@@ -168,14 +182,14 @@ def _cac_chieu_nhom_con(cot: list[str]) -> list[tuple]:
     return chieu
 
 
-def _nhom_con(bang_ai, nhan: str) -> list[dict]:
+def _nhom_con(bang_ai, nhan) -> list[dict]:
     """(Spark) Số dòng và nhãn dương theo từng nhóm con (nguồn, giới, nhóm tuổi) - cho datasheet."""
     from pyspark.sql import functions as F
 
     kq = []
     for ten_chieu, bieu_thuc in _cac_chieu_nhom_con(bang_ai.columns):
         for r in (bang_ai.groupBy(bieu_thuc.alias("nhom"))
-                  .agg(F.count(F.lit(1)).alias("so_dong"), F.sum(F.col(nhan)).alias("so_duong"))
+                  .agg(F.count(F.lit(1)).alias("so_dong"), F.sum(nhan).alias("so_duong"))
                   .orderBy("nhom").collect()):
             kq.append({"chieu": ten_chieu, "nhom": r["nhom"], "so_dong": int(r["so_dong"]),
                        "so_duong": int(r["so_duong"] or 0)})
@@ -184,7 +198,7 @@ def _nhom_con(bang_ai, nhan: str) -> list[dict]:
 
 def _thong_ke_bang_ai(bang_ai, cau_hinh: dict) -> dict:
     """(Spark) Mọi số liệu cần cho kiểm tra trên chính bảng AI-ready."""
-    nhan = cau_hinh["label"]
+    nhan = _cot_nhan(cau_hinh)
     return {"theo_nguon": _nhan_theo_nguon(bang_ai, nhan), "trung": _so_dong_trung(bang_ai),
             "k_anon": _k_anonymity(bang_ai, cau_hinh), "nhom_con": _nhom_con(bang_ai, nhan)}
 
@@ -199,6 +213,11 @@ def tinh_thong_ke(bang_ai, dau_vao: dict, hop_dong: Optional[dict], nhom_xet_ngh
     if not cau_hinh:
         return ket_qua
     pp = per_patient_values(dau_vao, cau_hinh.get("consistency"), nhom_xet_nghiem or {})
+    if cau_hinh.get("grain") == "event":
+        # Bảng sự kiện (vitals / labs): không nhãn, patient_hash lặp là đúng, không k-anonymity -> chỉ B1 + số dòng.
+        # governance/readiness.py (_gate3_su_kien) không đọc "tk" / "dem" của loại bảng này.
+        ket_qua.update({"nhat_quan": tom_tat_nhat_quan(pp), "so_dong": bang_ai.count()})
+        return ket_qua
     tk = _thong_ke_bang_ai(bang_ai, cau_hinh)
     ket_qua.update({
         "nhat_quan": tom_tat_nhat_quan(pp),

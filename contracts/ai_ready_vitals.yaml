@@ -1,0 +1,86 @@
+# Hợp đồng dữ liệu: bảng AI-READY TỔNG QUÁT (task-agnostic gold table) - mỗi lần đo sinh hiệu một dòng.
+# Ý nghĩa các trường: xem contracts/raw_patient.yaml
+# tier: ai_ready -> gate1 áp luật quyền riêng tư: không cột định danh, không cột ngoài hợp đồng.
+# Tầng quản trị CHỈ giả danh hóa, kiểm định (gate3) và ghi datasheet; KHÔNG gom đặc trưng, KHÔNG lọc cửa sổ thời gian,
+# KHÔNG định nghĩa nhãn cho bài toán nào. Người dùng AI tự làm các việc đó.
+# Thay cho contracts/ai_ready_mortality_24h.yaml (v1.x, 23 đặc trưng 24 giờ đầu).
+
+name: ai_ready_vitals
+description: Chuỗi thời gian sinh hiệu theo patient_hash, giữ nguyên mốc thời gian đo
+applies_to:
+  - ai_ready_vitals
+owner: Nhóm nghiên cứu AI
+version: "2.0"
+tier: ai_ready
+
+columns:
+  patient_hash:
+    type: string
+    required: true
+    nullable: false
+    max_null_pct: 0
+    pattern: "^[0-9a-f]{64}$"
+    sensitive: false
+    description: Mã giả danh của lượt nằm ICU (khóa nối với ai_ready_encounters.patient_hash)
+
+  observation_offset:
+    type: int
+    required: true
+    nullable: false
+    max_null_pct: 0
+    sensitive: false
+    description: Số phút kể từ lúc vào ICU tới lần đo
+
+  heartrate:
+    type: float
+    required: true
+    nullable: true
+    min: 20
+    max: 300
+    sensitive: false
+    description: Nhịp tim (lần/phút)
+
+  systemicmean:
+    type: float
+    required: true
+    nullable: true
+    min: 20
+    sensitive: false
+    description: Huyết áp động mạch trung bình (mmHg)
+
+  sao2:
+    type: float
+    required: true
+    nullable: true
+    min: 1
+    max: 100
+    sensitive: false
+    description: Độ bão hòa oxy (%); eICU là SpO2 đo qua da, Challenge 2012 là SaO2 khí máu
+
+  respiration:
+    type: float
+    required: true
+    nullable: true
+    min: 5
+    sensitive: false
+    description: Nhịp thở (lần/phút)
+
+  temperature:
+    type: float
+    required: true
+    nullable: true
+    min: 30
+    max: 45
+    sensitive: false
+    description: Nhiệt độ (°C)
+
+readiness:
+  grain: event                       # mỗi dòng một lần đo: bỏ B2 / B5 / A1 (không có nhãn, patient_hash lặp là đúng)
+  intended_use: >-
+    Chuỗi thời gian sinh hiệu để người dùng AI tự lọc cửa sổ thời gian và tự gom đặc trưng. Chỉ dùng cho nghiên cứu.
+  consistency:
+    standardized_vitals: [heartrate, systemicmean, sao2, respiration, temperature]
+  limitations:
+    - sao2 có hai định nghĩa (eICU SpO2 đo qua da, Challenge 2012 SaO2 khí máu)
+    - Tần suất đo khác nhau giữa nguồn (eICU định kỳ, Challenge 2012 theo y lệnh): số dòng không so được giữa nguồn
+    - Giá trị thiếu để trống, không điền

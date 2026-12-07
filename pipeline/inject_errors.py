@@ -69,7 +69,7 @@ LOI_PIPELINE = {
 # (governance/pipeline_drift.py) khó bắt; lineage tự động (OpenLineage) phải thấy cạnh đổi -> LINEAGE_CHANGED.
 # Tách riêng khỏi LOI_PIPELINE vì run_eval.py E7 đo bộ phát hiện lệch trên LOI_PIPELINE; E8 dùng danh sách này.
 DOI_CONG_THUC = {
-    "bmi_bo_chieu_cao": ("ai_ready_mortality_24h",
+    "bmi_bo_chieu_cao": ("ai_ready_encounters",
                          "build_ai_ready tính BMI không dùng chiều cao (cân nặng / 1,70^2): cạnh height_cm -> bmi biến mất"),
 }
 
