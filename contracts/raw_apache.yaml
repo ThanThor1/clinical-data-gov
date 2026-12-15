@@ -1,7 +1,7 @@
 # Hợp đồng dữ liệu: bảng biến sinh lý APACHE THÔ của từng bệnh viện (eICU apacheApsVar.csv)
 # Ý nghĩa các trường: xem contracts/raw_patient.yaml
 # Bảng này KHÔNG bắt buộc phải gửi (đợt không có file apacheApsVar.csv vẫn được nhận, GCS để trống);
-# dùng để tính điểm hôn mê Glasgow (GCS) cho bảng ai_ready_mortality_24h.
+# dùng để tính điểm hôn mê Glasgow (GCS) cho cột gcs của ai_ready_encounters.
 # eICU ghi -1 khi không đánh giá được thành phần GCS -> -1 nằm trong khoảng hợp lệ, bị để trống khi chuẩn hóa.
 
 name: raw_apache

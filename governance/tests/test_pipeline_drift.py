@@ -142,8 +142,8 @@ def test_khong_co_quyen_ghi_thi_khong_duoc_duyet(db_path, code_moi):
 def test_phien_ban_code_doi_khi_bat_loi_gia_lap(monkeypatch):
     goc = pv.get_code_version()
     assert "+src." in goc and "+loi." not in goc
-    monkeypatch.setenv("PIPELINE_LOI_GIA_LAP", "dao_nhan_tu_vong")
-    assert pv.get_code_version() == goc + "+loi.dao_nhan_tu_vong"
+    monkeypatch.setenv("PIPELINE_LOI_GIA_LAP", "dao_nhan_ra_vien")
+    assert pv.get_code_version() == goc + "+loi.dao_nhan_ra_vien"
 
 
 def test_so_voi_phien_ban_cung_dau_vao_trong_lich_su(tmp_path, db_path, lo, phien_ban_truoc, code_moi, monkeypatch):

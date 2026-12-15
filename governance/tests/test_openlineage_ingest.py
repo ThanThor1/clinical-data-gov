@@ -1,8 +1,10 @@
 """
 Kiểm thử thu lineage tự động từ sự kiện OpenLineage (governance/openlineage_ingest.py) - KHÔNG cần Spark:
-sự kiện mẫu trong fixtures/openlineage_su_kien_mau.jsonl lấy từ một lần chạy thật của pipeline trên dữ liệu giả
-(OpenLineage 1.55.0, Spark 4.2), đường dẫn gốc thay bằng __GOC__, bỏ bớt viện C và đợt 3 cho gọn. Sự kiện cuối
-(standardized_labs) được sửa để input đặt tên theo THƯ MỤC đợt gửi thay vì từng file.
+sự kiện mẫu trong fixtures/openlineage_su_kien_mau.jsonl lấy từ lần chạy thật của pipeline trên dữ liệu giả
+(OpenLineage 1.55.0, Spark 4.2), đường dẫn gốc thay bằng __GOC__:
+  - standardized_patients (START + COMPLETE): bỏ bớt viện C và đợt 3 cho gọn;
+  - ai_ready_encounters (START + COMPLETE): ghi lại ngày 12/12/2026 sau khi bỏ bảng ai_ready_mortality_24h;
+  - standardized_labs (COMPLETE): sửa để input đặt tên theo THƯ MỤC đợt gửi thay vì từng file.
 """
 
 import json
@@ -19,7 +21,7 @@ from pipeline.spark_session import OPENLINEAGE_LISTENER
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "openlineage_su_kien_mau.jsonl")
 STD_P = "standardized_patients"
-AI_24H = "ai_ready_mortality_24h"
+ENC = "ai_ready_encounters"
 
 
 @pytest.fixture
@@ -74,15 +76,19 @@ def test_phan_tich_standardized_patients_thanh_canh(su_kien, db_path):
     assert gioi.mo_ta == "tự động (OpenLineage): INDIRECT/CONDITIONAL"
 
 
-def test_phan_tich_bang_ai_ready_24h(su_kien, db_path):
-    duong_dan = f"{su_kien.goc}/ai/{AI_24H}"
-    canh, _ = ol.canh_tu_su_kien(ol.su_kien_cua_bang(su_kien.ds, duong_dan), duong_dan, AI_24H,
-                                 ol.AnhXaDataset(db_path))
+def test_phan_tich_bang_ai_ready_encounters(su_kien, db_path):
+    duong_dan = f"{su_kien.goc}/ai/{ENC}"
+    canh, khong_ro = ol.canh_tu_su_kien(ol.su_kien_cua_bang(su_kien.ds, duong_dan), duong_dan, ENC,
+                                        ol.AnhXaDataset(db_path))
     khoa = _khoa(canh)
+    assert not khong_ro
     assert {(STD_P, "weight_kg", "bmi", "direct"), (STD_P, "height_cm", "bmi", "direct")} <= khoa
-    assert (STD_P, "age", "bmi", "indirect") in khoa                     # cohort: lọc tuổi >= 18
-    assert ("standardized_labs", "lab_value", "glucose_max", "direct") in khoa
-    assert ("standardized_vitals", "observation_offset", "heartrate_mean", "indirect") in khoa
+    assert (STD_P, "source_hospital", "source_system", "indirect") in khoa    # tra sources/*.yaml theo mã viện
+    # Bảng gold tổng quát: chỉ lấy từ standardized_patients, không lọc cohort (không có cạnh gián tiếp tuổi -> bmi),
+    # không gom đặc trưng sinh hiệu / xét nghiệm
+    assert {c.nguon for c in canh} == {STD_P}
+    assert (STD_P, "age", "bmi", "indirect") not in khoa
+    assert {c.kind for c in canh if c.cot_dich not in ("source_system",)} == {"direct"}
     bam = next(c for c in canh if c.khoa == (STD_P, "patient_id", "patient_hash", "direct"))
     assert "HMAC" in bam.mo_ta
 
@@ -117,7 +123,7 @@ def test_anh_xa_duong_dan_ve_bang(db_path):
     assert anh_xa("s3a://lakehouse", "raw/hospital_B/dot/patient.csv", "age") == [("raw_patient_hospital_B", "age")]
     # Bảng Delta: theo datasets.file_path của catalog (s3a:// và s3:// là một), không có thì theo tên thư mục
     assert anh_xa("s3://lakehouse", "standardized/bang_vitals_ten_khac", "sao2") == [("standardized_vitals", "sao2")]
-    assert anh_xa("file", "/x/ai_ready/ai_ready_icu_mortality", "age") == [("ai_ready_icu_mortality", "age")]
+    assert anh_xa("file", "/x/ai_ready/ai_ready_encounters", "age") == [("ai_ready_encounters", "age")]
     assert anh_xa("file", "/tmp/bang_la", "a") == []
 
 
@@ -130,25 +136,25 @@ def _canh(*cap, kind="direct"):
 
 
 def test_thay_the_canh_khi_cong_thuc_doi(db_path):
-    record_lineage(STD_P, AI_24H, {"age": "bmi"}, "viết tay cũ", db_path)                         # origin manual
-    record_lineage("nguon_x", AI_24H, {"p": "bmi"}, "sổ nguồn", db_path, origin="source_registry")
+    record_lineage(STD_P, ENC, {"age": "bmi"}, "viết tay cũ", db_path)                         # origin manual
+    record_lineage("nguon_x", ENC, {"p": "bmi"}, "sổ nguồn", db_path, origin="source_registry")
     ban_dau = _canh((STD_P, "weight_kg", "bmi"), (STD_P, "height_cm", "bmi"))
 
-    lan_1 = ol.thay_the_canh(AI_24H, ban_dau, db_path)
-    assert lan_1["lan_dau"] and ol.bao_thay_doi(AI_24H, lan_1, db_path) is None   # lần đầu: chỉ ghi audit
-    canh = {(c["source_table"], c["source_column"], c["origin"]) for c in get_lineage_edges(db_path, AI_24H)}
+    lan_1 = ol.thay_the_canh(ENC, ban_dau, db_path)
+    assert lan_1["lan_dau"] and ol.bao_thay_doi(ENC, lan_1, db_path) is None   # lần đầu: chỉ ghi audit
+    canh = {(c["source_table"], c["source_column"], c["origin"]) for c in get_lineage_edges(db_path, ENC)}
     assert canh == {(STD_P, "weight_kg", "openlineage"), (STD_P, "height_cm", "openlineage"),
                     ("nguon_x", "p", "source_registry")}               # cạnh viết tay bị thay, sổ nguồn giữ nguyên
 
-    lan_2 = ol.thay_the_canh(AI_24H, ban_dau, db_path)
+    lan_2 = ol.thay_the_canh(ENC, ban_dau, db_path)
     assert (lan_2["them"], lan_2["bot"], lan_2["lan_dau"]) == ([], [], False)
 
-    lan_3 = ol.thay_the_canh(AI_24H, _canh((STD_P, "weight_kg", "bmi")), db_path)    # BMI bỏ chiều cao
+    lan_3 = ol.thay_the_canh(ENC, _canh((STD_P, "weight_kg", "bmi")), db_path)    # BMI bỏ chiều cao
     assert lan_3["bot"] == [(STD_P, "height_cm", "bmi", "direct")] and not lan_3["them"]
-    vp = ol.bao_thay_doi(AI_24H, lan_3, db_path)
+    vp = ol.bao_thay_doi(ENC, lan_3, db_path)
     assert (vp["error_type"], vp["severity"]) == ("LINEAGE_CHANGED", "INFO")
     assert "bớt 1 cạnh: standardized_patients.height_cm -> bmi (direct)" in vp["details"]
-    assert {c["source_column"] for c in get_lineage_edges(db_path, AI_24H, origin="openlineage")} == {"weight_kg"}
+    assert {c["source_column"] for c in get_lineage_edges(db_path, ENC, origin="openlineage")} == {"weight_kg"}
     assert {"lineage_initialized", "lineage_changed"} <= {d["action"] for d in get_audit_logs(db_path=db_path)}
 
 
@@ -162,7 +168,7 @@ def test_mo_ta_thay_doi_tach_cong_thuc_va_danh_sach_vien():
 def test_kiem_tra_do_day_du_va_loi_thoi(db_path):
     record_lineage("raw_vital_hospital_A", "standardized_vitals", {"heartrate": "heartrate", "sao2": "sao2"},
                    db_path=db_path, origin="openlineage")
-    record_lineage("standardized_vitals", AI_24H, {"sao2": "sao2_min"}, db_path=db_path, origin="openlineage")
+    record_lineage("standardized_vitals", "ai_ready_vitals", {"sao2": "sao2"}, db_path=db_path, origin="openlineage")
     vi_pham = ol.kiem_tra_do_day_du("standardized_vitals", ["heartrate", "temperature"], db_path)
     assert sorted((v["error_type"], v["column"]) for v in vi_pham) == [
         ("LINEAGE_INCOMPLETE", "temperature"), ("LINEAGE_STALE", "sao2"), ("LINEAGE_STALE", "sao2")]
@@ -197,13 +203,13 @@ def test_cot_doi_ten_da_duyet_ghi_theo_ten_hop_dong(db_path):
 def test_vien_chua_co_canh_tra_theo_vien_cung_loai(db_path):
     record_lineage("raw_patient_hospital_A", STD_P, {"admissionweight": "weight_kg"}, db_path=db_path,
                    origin="openlineage")
-    record_lineage(STD_P, AI_24H, {"weight_kg": "bmi"}, db_path=db_path, origin="openlineage")
+    record_lineage(STD_P, ENC, {"weight_kg": "bmi"}, db_path=db_path, origin="openlineage")
     # Viện Z chỉ có cạnh tham số gốc -> raw (sổ nguồn), chưa có cạnh đi ra: tra theo viện A cùng loại bảng
     record_lineage("nguon_c2012", "raw_patient_hospital_Z", {"Weight": "admissionweight"}, db_path=db_path,
                    origin="source_registry")
-    assert get_affected_ai_tables("raw_patient_hospital_Z", "admissionweight", db_path) == [AI_24H]
+    assert get_affected_ai_tables("raw_patient_hospital_Z", "admissionweight", db_path) == [ENC]
     assert get_impact_paths("raw_patient_hospital_Z", "admissionweight", db_path) == [
-        f"raw_patient_hospital_Z.admissionweight -> {STD_P}.weight_kg -> {AI_24H}.bmi"]
+        f"raw_patient_hospital_Z.admissionweight -> {STD_P}.weight_kg -> {ENC}.bmi"]
     assert get_affected_ai_tables("raw_lab_hospital_Z", "labresult", db_path) == []     # không có bảng lab mẫu
 
 
@@ -216,9 +222,9 @@ def test_tra_lai_bang_ai_cho_vi_pham_sau_khi_co_lineage(db_path):
     assert vp["affected_ai_tables"] == []                                  # DB mới: chưa có lineage nào
     record_lineage("raw_patient_hospital_A", STD_P, {"admissionweight": "weight_kg"}, db_path=db_path,
                    origin="openlineage")
-    record_lineage(STD_P, AI_24H, {"weight_kg": "bmi"}, db_path=db_path, origin="openlineage")
+    record_lineage(STD_P, ENC, {"weight_kg": "bmi"}, db_path=db_path, origin="openlineage")
     assert update_affected_ai_tables(["run_dau_tien"], db_path) == 1
-    assert get_violations(db_path, run_id="run_dau_tien")[0]["affected_ai_table"] == AI_24H
+    assert get_violations(db_path, run_id="run_dau_tien")[0]["affected_ai_table"] == ENC
 
 
 # ---------------------------------------------------------------------------
@@ -249,9 +255,9 @@ def test_het_gio_cho_su_kien_thi_dung_lineage_viet_tay(tmp_path, db_path, monkey
     monkeypatch.setenv("OPENLINEAGE_CHO_GIAY", "0.2")
     tep = tmp_path / "rong"
     tep.write_text("")
-    kq = ol.thu_lineage(_spark_gia(str(tep)), AI_24H, str(tmp_path / AI_24H), ["bmi"], 0, db_path)
+    kq = ol.thu_lineage(_spark_gia(str(tep)), ENC, str(tmp_path / ENC), ["bmi"], 0, db_path)
     assert kq["nguon"] == "du_phong" and "không thấy sự kiện COMPLETE" in kq["ly_do"]
-    assert {c["origin"] for c in get_lineage_edges(db_path, AI_24H)} == {"manual"}
+    assert {c["origin"] for c in get_lineage_edges(db_path, ENC)} == {"manual"}
     assert any(v["error_type"] == "LINEAGE_FALLBACK" for v in get_violations(db_path, severity="WARNING"))
 
 
@@ -266,9 +272,9 @@ def test_tat_openlineage_thi_dung_lineage_viet_tay(db_path, monkeypatch):
 
 
 def test_so_sanh_voi_viet_tay(su_kien, db_path):
-    for bang, thu_muc in ((STD_P, "std"), (AI_24H, "ai")):
+    for bang, thu_muc in ((STD_P, "std"), (ENC, "ai")):
         ol.thu_lineage(_spark_gia(su_kien.tep), bang, f"{su_kien.goc}/{thu_muc}/{bang}", [], 0, db_path)
     ss = ol.so_sanh_voi_viet_tay(db_path)
-    assert (STD_P, "height_cm", AI_24H, "bmi") in ss["chung"]
+    assert (STD_P, "height_cm", ENC, "bmi") in ss["chung"]
     assert ("raw_patient_hospital_*", "_file", STD_P, "source_hospital") in ss["chung"]
     assert 0 < ss["do_phu"] <= 1

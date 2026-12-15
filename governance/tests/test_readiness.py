@@ -113,7 +113,7 @@ def test_trung_ban_ghi_va_k_anonymity():
 # ---------------------------------------------------------------------------
 
 def test_check_readiness_ghi_bao_cao(spark, db_path):
-    from pipeline.build_ai_ready import TEN_XET_NGHIEM_24H, build_mortality_24h
+    from pipeline.build_ai_ready import TEN_XET_NGHIEM_24H, build_encounters
 
     bn = spark.createDataFrame(
         [(i, 40 + i % 40, "M" if i % 2 else "F", 70.0, 170.0, 2000 if i != 3 else 300,
@@ -122,16 +122,16 @@ def test_check_readiness_ghi_bao_cao(spark, db_path):
         "patient_id long, age int, gender string, weight_kg double, height_cm double, icu_los_min int, "
         "unitdischargestatus string, hospitaldischargestatus string, gcs int, person_id string, "
         "source_hospital string, source_batch string")
-    bang = build_mortality_24h(bn, secret=b"khoa-kiem-thu-0123456789")
-    dat, loi, bao_cao = rd.check_readiness("ai_ready_mortality_24h", bang, {"standardized_patients": bn}, db_path,
+    bang = build_encounters(bn, secret=b"khoa-kiem-thu-0123456789")
+    dat, loi, bao_cao = rd.check_readiness("ai_ready_encounters", bang, {"standardized_patients": bn}, db_path,
                                            TEN_XET_NGHIEM_24H)
     assert dat and bao_cao["so_dong"] == 40
     assert any("MULTIPLE_STAYS" in x for x in loi)              # person_id p0, p0, p1, p1, ...
-    luu = rd.get_readiness_reports("ai_ready_mortality_24h", db_path=db_path)
+    luu = rd.get_readiness_reports("ai_ready_encounters", db_path=db_path)
     assert len(luu) == 1 and luu[0]["passed"] == 1
     ds = luu[0]["report"]["datasheet"]
-    assert ds["nhan"] == "mortality" and {n["ten"] for n in ds["nguon"]} >= {"eicu_demo", "challenge2012"}
-    assert any(c["cot"] == "mortality" for c in ds["tu_dien"])
+    assert ds["nhan"] == "hospitaldischargestatus" and {n["ten"] for n in ds["nguon"]} >= {"eicu_demo", "challenge2012"}
+    assert any(c["cot"] == "hospitaldischargestatus" for c in ds["tu_dien"])
 
 
 def test_hop_dong_khong_co_readiness_thi_bo_qua(spark, db_path):
@@ -140,10 +140,10 @@ def test_hop_dong_khong_co_readiness_thi_bo_qua(spark, db_path):
 
 
 def test_phat_hien_cua_du_lieu_nguon_chi_ghi_mot_lan_moi_lan_chay(spark, db_path):
-    """Hai bảng AI-ready cùng kiểm tra standardized_patients: một người nhiều lượt chỉ thành MỘT vi phạm."""
+    """Bảng standardized_patients được kiểm tra nhiều lần trong một lần chạy: một người nhiều lượt chỉ thành MỘT vi phạm."""
     from governance import provenance as pv
     from governance.violation_engine import get_violations
-    from pipeline.build_ai_ready import TEN_XET_NGHIEM_24H, build_ai_ready, build_mortality_24h
+    from pipeline.build_ai_ready import TEN_XET_NGHIEM_24H, build_encounters
 
     bn = spark.createDataFrame(
         [(i, 40 + i % 40, "M", 70.0, 170.0, 2000, "Alive", "Alive", 15, 80.0, f"p{i // 2}", "1", "hospital_1/d1")
@@ -153,9 +153,9 @@ def test_phat_hien_cua_du_lieu_nguon_chi_ghi_mot_lan_moi_lan_chay(spark, db_path
         "person_id string, source_hospital string, source_batch string")
     khoa = b"khoa-kiem-thu-0123456789"
     with pv.pipeline_run("pipeline_service", "thử", db_path):
-        for ten, bang in (("ai_ready_icu_mortality", build_ai_ready(bn, secret=khoa)),
-                          ("ai_ready_mortality_24h", build_mortality_24h(bn, secret=khoa))):
-            dat, loi, _ = rd.check_readiness(ten, bang, {"standardized_patients": bn}, db_path, TEN_XET_NGHIEM_24H)
+        for _ in range(2):          # ví dụ: chạy lại gate3 của ai_ready_encounters trong cùng lần chạy
+            dat, loi, _ = rd.check_readiness("ai_ready_encounters", build_encounters(bn, secret=khoa),
+                                             {"standardized_patients": bn}, db_path, TEN_XET_NGHIEM_24H)
             assert any("MULTIPLE_STAYS" in x for x in loi)
     nhieu_luot = [v for v in get_violations(db_path) if v["error_type"] == "MULTIPLE_STAYS"]
     assert len(nhieu_luot) == 1 and nhieu_luot[0]["affected_table"] == "standardized_patients"

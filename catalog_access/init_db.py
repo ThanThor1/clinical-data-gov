@@ -456,7 +456,7 @@ def _seed_default_data_if_empty(cursor, conn):
             ("raw_lab_hospital_C", "Bệnh viện C", "raw", "Hospital C Lab Dept", "patientunitstayid,labresult"),
             ("standardized_patients", "Toàn hệ thống", "standardized", "Data Engineering Team", ""),
             ("standardized_labs", "Toàn hệ thống", "standardized", "Data Engineering Team", ""),
-            ("ai_ready_icu_mortality", "Hội đồng AI & Lâm sàng", "ai_ready", "AI Research Lab", ""),
+            ("ai_ready_encounters", "Hội đồng AI & Lâm sàng", "ai_ready", "AI Research Lab", ""),
         ]
         cursor.executemany("""
         INSERT INTO datasets (name, hospital, tier, owner, sensitive_columns)
@@ -471,7 +471,7 @@ def _seed_default_data_if_empty(cursor, conn):
             ("raw_patient_hospital_B", 1, '{"patientunitstayid":"INTEGER", "age":"TEXT", "gender":"TEXT", "admissionweight":"REAL"}', "Khởi tạo schema ban đầu", 0),
             ("raw_patient_hospital_B", 2, '{"patientunitstayid":"INTEGER", "age":"TEXT", "gender":"TEXT", "weight":"REAL"}', "Đổi tên admissionweight thành weight (lỗi phá vỡ hợp đồng)", 1),
             ("standardized_patients", 1, '{"patient_id":"INTEGER", "age":"INTEGER", "gender":"TEXT", "weight_kg":"REAL", "source_hospital":"TEXT"}', "Schema chuẩn hóa", 0),
-            ("ai_ready_icu_mortality", 1, '{"patient_hash":"TEXT", "age":"INTEGER", "gender":"TEXT", "weight_kg":"REAL", "unitdischargestatus":"INTEGER"}', "Schema sẵn sàng cho AI", 0),
+            ("ai_ready_encounters", 1, '{"patient_hash":"TEXT", "age":"INTEGER", "gender":"TEXT", "weight_kg":"REAL", "hospitaldischargestatus":"TEXT"}', "Schema sẵn sàng cho AI", 0),
         ]
         cursor.executemany("""
         INSERT INTO schema_versions (table_name, version, columns_json, change_type, is_breaking)
@@ -486,10 +486,10 @@ def _seed_default_data_if_empty(cursor, conn):
             ("raw_patient_hospital_B", "patientunitstayid", "standardized_patients", "patient_id", "mapping trực tiếp"),
             ("raw_patient_hospital_C", "patientunitstayid", "standardized_patients", "patient_id", "mapping trực tiếp"),
             ("raw_patient_hospital_B", "admissionweight", "standardized_patients", "weight_kg", "ép số thực, ngoài khoảng hợp lý -> để trống"),
-            ("standardized_patients", "patient_id", "ai_ready_icu_mortality", "patient_hash", "giả danh hóa HMAC-SHA256"),
-            ("standardized_patients", "weight_kg", "ai_ready_icu_mortality", "weight_kg", "chọn lọc biến đầu vào AI"),
-            ("standardized_patients", "age", "ai_ready_icu_mortality", "age", "chuẩn hóa số nguyên"),
-            ("standardized_patients", "gender", "ai_ready_icu_mortality", "gender", "mã hóa M/F"),
+            ("standardized_patients", "patient_id", "ai_ready_encounters", "patient_hash", "giả danh hóa HMAC-SHA256"),
+            ("standardized_patients", "weight_kg", "ai_ready_encounters", "weight_kg", "ép số thực"),
+            ("standardized_patients", "age", "ai_ready_encounters", "age", "chuẩn hóa số nguyên"),
+            ("standardized_patients", "gender", "ai_ready_encounters", "gender", "mã hóa M/F"),
         ]
         cursor.executemany("""
         INSERT INTO lineage_edges (source_table, source_column, target_table, target_column, transformation)
@@ -500,8 +500,8 @@ def _seed_default_data_if_empty(cursor, conn):
     cursor.execute("SELECT COUNT(*) FROM violations;")
     if cursor.fetchone()[0] == 0:
         sample_violations = [
-            ("SCHEMA_MUTATION", "BREAKING", "Bệnh viện B", "raw_patient_hospital_B", "ai_ready_icu_mortality", "đã chặn", "Đổi tên cột bắt buộc 'admissionweight' thành 'weight'. Không khớp hợp đồng dữ liệu."),
-            ("VALUE_OUT_OF_RANGE", "WARNING", "Bệnh viện A", "raw_patient_hospital_A", "ai_ready_icu_mortality", "cảnh báo", "Phát hiện chỉ số nhịp tim = 500 bpm vượt ngưỡng hợp lý [20-300 bpm] theo chuẩn Kahn."),
+            ("SCHEMA_MUTATION", "BREAKING", "Bệnh viện B", "raw_patient_hospital_B", "ai_ready_encounters", "đã chặn", "Đổi tên cột bắt buộc 'admissionweight' thành 'weight'. Không khớp hợp đồng dữ liệu."),
+            ("VALUE_OUT_OF_RANGE", "WARNING", "Bệnh viện A", "raw_patient_hospital_A", "ai_ready_vitals", "cảnh báo", "Phát hiện chỉ số nhịp tim = 500 bpm vượt ngưỡng hợp lý [20-300 bpm] theo chuẩn Kahn."),
         ]
         cursor.executemany("""
         INSERT INTO violations (error_type, severity, hospital, affected_table, affected_ai_table, action, details)
@@ -515,7 +515,7 @@ def _seed_default_data_if_empty(cursor, conn):
             ("2026-10-16 08:00:00", "admin_system", "init_system", "metadata.db", "SUCCESS"),
             ("2026-10-16 08:30:00", "engineer_alice", "read", "raw_patient_hospital_A", "ALLOWED"),
             ("2026-10-16 09:15:00", "pipeline_worker", "check_gate", "raw_patient_hospital_B", "BLOCKED"),
-            ("2026-10-16 10:00:00", "researcher_bob", "read", "ai_ready_icu_mortality", "ALLOWED"),
+            ("2026-10-16 10:00:00", "researcher_bob", "read", "ai_ready_encounters", "ALLOWED"),
             ("2026-10-16 10:05:00", "researcher_bob", "read", "raw_patient_hospital_A", "DENIED"),
         ]
         for dong in sample_audit:

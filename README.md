@@ -5,13 +5,15 @@
 Hệ thống nhận dữ liệu ICU từ **hai hệ thống nguồn khác hẳn nhau**: 186 bệnh viện của eICU-CRD Demo (CSV dạng bảng)
 và PhysioNet/CinC Challenge 2012 (4.000 lượt nằm ICU, dạng dài "thời gian, tham số, giá trị", mã hóa và định nghĩa
 nhãn khác) – tổng khoảng 2,5 triệu dòng. Dữ liệu được xử lý bằng **Apache Spark**, lưu tầng standardized / AI-ready
-thành bảng **Delta Lake**, và được kiểm soát ở mọi bước trước khi dùng cho AI. Tầng AI-ready có hai bảng:
-`ai_ready_icu_mortality` (6 đặc trưng, bài toán mẫu) và `ai_ready_mortality_24h` – đúng 23 đặc trưng 24 giờ đầu và
-nhãn tử vong trong bệnh viện mà mô hình XGBoost + SHAP của nhóm AI dùng (`intelligence/ml_mortality/`, mục 7.1).
+thành bảng **Delta Lake**, và được kiểm soát ở mọi bước trước khi dùng cho AI. Tầng AI-ready gồm ba bảng **tổng quát,
+không gắn với bài toán nào** (task-agnostic): `ai_ready_encounters` (mỗi lượt nằm ICU một dòng: nhân khẩu, BMI, GCS,
+trạng thái ra ICU / ra viện), `ai_ready_vitals` (mỗi lần đo sinh hiệu một dòng) và `ai_ready_labs` (mỗi kết quả xét
+nghiệm một dòng) – đã giả danh hóa, không lọc cohort, không gom đặc trưng, không định nghĩa nhãn. Người dùng AI tự
+lọc cohort, gom đặc trưng và định nghĩa nhãn từ ba bảng tổng quát (ví dụ mô hình XGBoost + SHAP của nhóm AI, mục 7.1).
 
 | Mục tiêu của đề | Làm ở đâu |
 |---|---|
-| Metadata catalog cho nguồn không đồng nhất | Sổ đăng ký nguồn `sources/*.yaml` (định dạng gốc, giấy phép, ánh xạ về schema chuẩn) + bộ chuyển `pipeline/source_adapters.py`; `catalog_access/catalog.py` – 753 bảng (748 bảng raw của 187 nguồn gửi: patient, lab, vital, APACHE + 3 bảng standardized + 2 bảng AI-ready): tầng, hệ thống nguồn, định dạng gốc, chủ sở hữu, cột nhạy cảm, hợp đồng, vị trí, số dòng |
+| Metadata catalog cho nguồn không đồng nhất | Sổ đăng ký nguồn `sources/*.yaml` (định dạng gốc, giấy phép, ánh xạ về schema chuẩn) + bộ chuyển `pipeline/source_adapters.py`; `catalog_access/catalog.py` – 754 bảng (748 bảng raw của 187 nguồn gửi: patient, lab, vital, APACHE + 3 bảng standardized + 3 bảng AI-ready): tầng, hệ thống nguồn, định dạng gốc, chủ sở hữu, cột nhạy cảm, hợp đồng, vị trí, số dòng |
 | Lineage / provenance | `governance/lineage.py` (cột → cột, từ **tham số gốc của nguồn** tới AI-ready); cạnh giữa các tầng **thu tự động từ kế hoạch thực thi của Spark bằng OpenLineage** (`governance/openlineage_ingest.py`) – sửa code biến đổi thì bản đồ đổi theo, đổi thì báo `LINEAGE_CHANGED`, thiếu / lỗi thời thì cảnh báo; cạnh tham số gốc → raw sinh từ file ánh xạ của nguồn; `governance/provenance.py` (lần chạy, lô dữ liệu, checksum, phiên bản Delta, phiên bản code) |
 | Data contract + quality gate | `contracts/*.yaml`, `governance/gates.py` - chỉ chạy trên từng lô raw (gate1: cấu trúc - schema + hợp đồng, gate2: giá trị - Kahn) trên hồ sơ dữ liệu tính bằng Spark (`governance/profiling.py`) |
 | Theo dõi thay đổi schema và phiên bản | `governance/schema_registry.py` – phát hiện đổi tên / xóa / đổi kiểu cột theo từng viện; kỹ sư dữ liệu **duyệt** đổi tên cột hợp lệ (`approve_rename`) thay cho việc bắt bệnh viện gửi lại; phiên bản bảng Delta + phiên bản code của từng lần chạy |
@@ -67,7 +69,7 @@ vẫn đi qua đúng các endpoint, chỉ không qua mạng – dùng cho kiểm
 ```
 data/01_landing/                       (bản gốc, KHÔNG sửa)
    ├─ patient.csv, lab.csv, vitalPeriodic.csv        eICU demo: CSV dạng bảng, 2,07 triệu dòng, 186 viện
-   ├─ apacheApsVar.csv                                eICU demo, không bắt buộc: thành phần GCS (cho bảng 24h)
+   ├─ apacheApsVar.csv                                eICU demo, không bắt buộc: thành phần GCS (cột gcs)
    └─ challenge2012/set-a.tar.gz, Outcomes-a.txt     Challenge 2012: dạng dài Time,Parameter,Value, 4.000 lượt
    │ split_hospitals (eICU) + source_adapters (nguồn khác chuẩn, theo sources/*.yaml: đổi tên tham số,
    │ đổi mã 0/1, -1 → trống, hh:mm → phút) → cùng schema chuẩn; split_snapshots: mỗi nguồn gửi 3 đợt
@@ -94,17 +96,16 @@ data/raw/hospital_<mã>/<thời điểm gửi>/{patient,lab,vitalPeriodic,apache
 data/standardized/standardized_{patients,labs,vitals}/   (Delta Lake, phân vùng theo source_hospital) ← STANDARDIZED
    │ build_ai_ready  (Apache Spark)
    │   kiểm tra nguồn gốc đầu vào (verify_input): bảng standardized phải khớp checksum một phiên bản pipeline đã ghi
-   │   giả danh patient_id bằng HMAC-SHA256 (hàm có sẵn của Spark), đặc trưng xét nghiệm (groupBy)
+   │   giả danh patient_id / person_id bằng HMAC-SHA256 (hàm có sẵn của Spark), ghép source_system, tính BMI
+   │   ba bảng tổng quát: KHÔNG lọc cohort, KHÔNG lọc cửa sổ thời gian, KHÔNG gom đặc trưng, KHÔNG định nghĩa nhãn;
+   │   vitals / labs chỉ bỏ dòng mồ côi (bệnh nhân không có trong standardized_patients)
    │   kiểm tra lệch đầu ra khi code đổi
    │   gate3 – cổng duy nhất của tầng AI-ready: quyền riêng tư (cột định danh / cột lạ) + mức bộ dữ
    │   liệu: phân phối giữa các lô, nhãn, một người nhiều lượt,
    │   k-anonymity ... + datasheet (readiness_reports); BREAKING -> không ghi, giữ phiên bản trước
-   │   bảng 24h: cohort (tuổi ≥ 18, nằm ICU ≥ 4 giờ, có nhãn), cửa sổ 0–1440 phút, 9 đặc trưng sinh hiệu +
-   │   10 đặc trưng xét nghiệm (groupBy), BMI, GCS, nhãn tử vong trong bệnh viện
    │   sau khi ghi: lineage standardized → AI-ready thu từ sự kiện OpenLineage
    ▼
-data/ai_ready/ai_ready_icu_mortality/                 (Delta Lake)            ← tầng AI-READY
-data/ai_ready/ai_ready_mortality_24h/                 (Delta Lake)              (đầu vào mô hình XGBoost)
+data/ai_ready/ai_ready_{encounters,vitals,labs}/      (Delta Lake, mỗi bảng 1 file) ← tầng AI-READY (tổng quát)
 
 metadata DB (PostgreSQL trong docker-compose; SQLite metadata.db khi chạy một máy) – chỉ governance-api đọc / ghi:
              datasets, schema_versions, schema_approvals, lineage_edges, violations, audit_log, pipeline_runs,
@@ -131,16 +132,19 @@ ghi lại đúng lỗi đó), tự cập nhật khi mỗi lần chạy kết th�
 Lỗi theo tỷ lệ chỉ BREAKING khi vượt ngưỡng (1% dòng, hoặc `max_null_pct` với ô trống) **và** có ít nhất
 `min_bad_rows` (mặc định 5) dòng lỗi – lô chỉ vài bệnh nhân không bị chặn oan vì 1–2 ô trống.
 
-Vì sao tầng standardized / AI-ready không chia phân vùng theo bệnh viện: mỗi viện chỉ có vài nghìn dòng, chia
-186 phân vùng sẽ sinh hàng trăm file Parquet rất nhỏ (small files problem) và đọc chậm hơn. Các bảng được gom
-thành ít file (khoảng 1 triệu dòng / file); Delta Lake vẫn lưu thống kê min/max từng file để bỏ qua file khi lọc.
+**Phân vùng.** Ba bảng standardized **phân vùng theo `source_hospital`** (mỗi viện một phân vùng): kết quả của một
+viện chỉ phụ thuộc lô của chính viện đó, nên lần chạy lại chỉ ghi đè phân vùng của các viện có thay đổi bằng Delta
+`replaceWhere`, phần còn lại giữ nguyên (xử lý tăng dần, mục 7). Đổi lại, 187 nguồn gửi sinh ra khoảng 187 file
+Parquet nhỏ cho mỗi bảng. Bảng AI-ready **không** phân vùng: luôn được dựng lại cả bảng từ standardized (gate3 cần cả
+bộ dữ liệu) và gom thành 1 file Parquet; Delta Lake vẫn lưu thống kê min/max để bỏ qua file khi lọc.
 
 ---
 
 ## 2. Cấu trúc thư mục
 
 ```
-intelligence/     mô hình dự đoán tử vong (XGBoost + SHAP) của nhóm AI, đọc bảng ai_ready_mortality_24h
+intelligence/     mô hình dự đoán tử vong (XGBoost + SHAP) của nhóm AI – ngoài phạm vi nền tảng: người dùng AI tự
+                  lọc cohort, gom đặc trưng và định nghĩa nhãn từ ba bảng AI-ready tổng quát
 governance_api/   NỀN TẢNG – dịch vụ FastAPI: đăng ký thao tác, xác thực (token dịch vụ / token người dùng)
 catalog_access/   NỀN TẢNG – lớp DB (SQLite / PostgreSQL), catalog, phân quyền, sổ audit, đăng nhập
 governance/       NỀN TẢNG – kho cấu hình có phiên bản, hợp đồng, schema registry, cổng kiểm tra, lineage,
@@ -202,7 +206,7 @@ curl -LO https://physionet.org/files/challenge-2012/1.0.0/Outcomes-a.txt
 
 Chưa có hai file này thì pipeline vẫn chạy với riêng eICU (bộ chuyển báo "Bỏ qua nguồn challenge2012").
 
-**Bảng APACHE (không bắt buộc, cần cho cột `gcs` của bảng `ai_ready_mortality_24h`):** cùng bộ eICU-CRD Demo,
+**Bảng APACHE (không bắt buộc, cần cho cột `gcs` của bảng `ai_ready_encounters`):** cùng bộ eICU-CRD Demo,
 không cần đăng ký:
 
 ```bash
@@ -250,12 +254,13 @@ Chạy 10 kịch bản và in ✅ / ❌ cho từng kịch bản:
    (2.520 eICU + 4.000 Challenge 2012).
    **1b.** Nguồn không đồng nhất: Challenge 2012 (dạng dài, giới tính 0/1, -1 là thiếu, thời gian hh:mm) được bộ
    chuyển đưa về schema chuẩn theo `sources/challenge2012.yaml`; lineage đi từ tham số gốc
-   (`nguon_challenge2012.Weight → raw_patient_hospital_c2012.admissionweight → … → ai_ready_icu_mortality.weight_kg`);
+   (`nguon_challenge2012.Weight → raw_patient_hospital_c2012.admissionweight → … → ai_ready_encounters.weight_kg`);
    cảnh báo `SEMANTIC_MISMATCH` vì nhãn của nguồn này là tử vong trong **bệnh viện**, không phải lúc ra ICU
-   (chỉ ảnh hưởng bảng cũ; bảng 24h dùng đúng nhãn bệnh viện), và vì `SaO2` của nguồn này là khí máu động mạch,
-   còn hợp đồng định nghĩa `sao2` là SpO2 đo qua da (ảnh hưởng `sao2_*` của bảng 24h).
+   (ảnh hưởng cột `unitdischargestatus` của `ai_ready_encounters`), và vì `SaO2`
+   của nguồn này là khí máu động mạch, còn hợp đồng định nghĩa `sao2` là SpO2 đo qua da (ảnh hưởng cột `sao2` của
+   `ai_ready_vitals`).
 2. Viện 123 (đông bệnh nhân thứ 2 của eICU) đổi tên cột `admissionweight → weight` ở đợt 3: bị chặn, chỉ ra bảng
-   `ai_ready_icu_mortality` bị ảnh hưởng, audit có dòng BLOCKED, provenance ghi lô BLOCKED (lab / vital cùng đợt SKIPPED).
+   `ai_ready_encounters` bị ảnh hưởng, audit có dòng BLOCKED, provenance ghi lô BLOCKED (lab / vital cùng đợt SKIPPED).
 3. Kỹ sư dữ liệu **duyệt** thay đổi đó (`weight` chính là `admissionweight`) → chạy lại → lô qua cổng mà bệnh viện
    không phải gửi lại; vi phạm của kịch bản 2 chuyển RESOLVED; provenance của lô ghi ánh xạ đã duyệt; lineage có cạnh
    từ cột `weight`.
@@ -267,9 +272,9 @@ Chạy 10 kịch bản và in ✅ / ❌ cho từng kịch bản:
 7. Pipeline đổi code (giả lập lỗi: chuẩn hóa cân nặng sang pound). Dữ liệu sai vẫn gần như nằm trong khoảng hợp lý
    nên cổng hợp đồng không chặn; bộ phát hiện lệch đầu ra thấy cùng đầu vào mà cân nặng trung bình +120% → chặn
    (`PIPELINE_OUTPUT_DRIFT`), tầng AI-ready giữ nguyên; sửa code chạy lại → vi phạm RESOLVED.
-8. Dữ liệu cho mô hình của nhóm AI: nhà nghiên cứu đọc `ai_ready_mortality_24h` (23 đặc trưng + nhãn) qua lớp phân
-   quyền; phần eICU **khớp đúng cohort của notebook** `process_patient.ipynb` (2.326 bệnh nhân, 191 ca tử vong);
-   truy được lô nguồn và lineage của GCS (bảng APACHE của eICU, tham số `GCS` gốc của Challenge 2012).
+8. Dữ liệu cho mô hình của nhóm AI: nhà nghiên cứu đọc ba bảng tổng quát qua lớp phân quyền rồi tự lọc cohort,
+   gom đặc trưng 24 giờ đầu và định nghĩa nhãn (mục 7.1); truy được lô nguồn và lineage của GCS (bảng APACHE của
+   eICU, tham số `GCS` gốc của Challenge 2012).
 
 9. **gate3 – AI readiness**: báo cáo kiểm tra mức bộ dữ liệu + datasheet của hai bảng AI-ready (dữ liệu thật qua
    cổng, kèm cảnh báo: 5 lượt chết ở ICU nhưng ra viện còn sống, 416 người eICU nằm ICU nhiều lượt,
@@ -296,7 +301,7 @@ python -m pipeline.inject_errors --loi doi_ten               # doi_ten | doi_kie
 python -m pipeline.inject_errors --loi xoa_cot --vien 264    # chỉ định viện
 python -m pipeline.inject_errors --sua-lai --vien 123        # khôi phục đợt 3 của viện 123
 
-# Lỗi do PIPELINE (code biến đổi sai, dữ liệu nguồn đúng): can_nang_pound | dao_nhan_tu_vong
+# Lỗi do PIPELINE (code biến đổi sai, dữ liệu nguồn đúng): can_nang_pound | dao_nhan_ra_vien
 PIPELINE_LOI_GIA_LAP=can_nang_pound python -m pipeline.standardize       # bị chặn: PIPELINE_OUTPUT_DRIFT
 # Đổi CÔNG THỨC (BMI không dùng chiều cao): số liệu vẫn trông bình thường, lineage tự động bắt được
 PIPELINE_LOI_GIA_LAP=bmi_bo_chieu_cao python -m pipeline.build_ai_ready  # INFO LINEAGE_CHANGED: bớt height_cm -> bmi
@@ -368,9 +373,11 @@ và dòng audit giống hệt khi đọc từ code. Dashboard đọc bảng Delt
 ### 4.4. Đánh giá
 
 ```bash
-python run_eval.py                        # đầy đủ, khoảng 13–15 phút
+python run_eval.py                        # đầy đủ (API trong tiến trình, khoảng 1,5 giờ vì E3 đo 3 lần mỗi phép)
 python run_eval.py --nhanh                # bỏ phép đo theo số core / số viện
 python run_eval.py --out ket_qua_eval     # ghi thêm CSV + tong_hop.json
+python run_eval.py --api-rieng postgresql://gov:gov@127.0.0.1:55432/postgres --out docs/bao_cao/so_lieu
+                                          # API chạy tiến trình riêng trên PostgreSQL, OpenLineage gửi qua http
 ```
 
 Chạy trên thư mục tạm và DB tạm, không đụng `data/` hay `metadata.db` thật.
@@ -539,7 +546,7 @@ docker compose logs -f hospital-simulator                     # viện nào gử
 | `SIMULATOR_MOI_PHUT` / `SIMULATOR_SO_VIEN` / `SIMULATOR_TY_LE_LOI` | chu kỳ gửi / số viện mỗi nhịp / xác suất đợt kèm lỗi | `3` / `3` / `0.15` |
 | `SIMULATOR_STATE_FILE` | trạng thái bộ giả lập | `.simulator/trang_thai.json` |
 | `AIRFLOW_LICH` / `AIRFLOW_DB_PASSWORD` | lịch cron của DAG / mật khẩu Postgres riêng của Airflow | `*/5 * * * *` / `airflow` |
-| `PIPELINE_LOI_GIA_LAP` | Giả lập lỗi pipeline cho một lần chạy: `can_nang_pound`, `dao_nhan_tu_vong`; đổi công thức: `bmi_bo_chieu_cao` | rỗng |
+| `PIPELINE_LOI_GIA_LAP` | Giả lập lỗi pipeline cho một lần chạy: `can_nang_pound`, `dao_nhan_ra_vien`; đổi công thức: `bmi_bo_chieu_cao` | rỗng |
 
 Chưa có file khóa thì hệ thống tự sinh khóa ngẫu nhiên 256 bit (quyền 600). Thư mục `.secrets/`
 nằm trong `.gitignore`, **không commit**.
@@ -605,10 +612,10 @@ cho mọi viện, kể cả nguồn Challenge 2012 sau khi ánh xạ). Mỗi c�
 Ở mức hợp đồng: `tier` (raw / standardized / ai_ready) và `min_bad_rows` (mặc định 5).
 
 **Ngưỡng của phép biến đổi cũng nằm trong hợp đồng, không viết cứng trong code** (mục `cohort`, `feature_rules`,
-`transform_rules`, giá trị phải là số): `ai_ready_mortality_24h.yaml` khai báo tuổi tối thiểu, thời gian nằm ICU tối
-thiểu, cửa sổ quan sát 0–1440 phút, khoảng cân nặng khi tính BMI; `standardized_vitals.yaml` khai báo ngưỡng nhận
-diện °F. Khoảng BMI và ngưỡng bạch cầu chỉ khai báo **một lần** ở `columns.bmi` / `columns.wbc_mean` (`min` / `max`),
-dùng cho cả làm sạch lẫn kiểm tra ở gate. Hợp đồng thiếu khóa → pipeline dùng giá trị mặc định cũ và in cảnh báo.
+`transform_rules`, giá trị phải là số): `ai_ready_encounters.yaml` khai báo khoảng cân nặng khi tính BMI
+(`feature_rules.bmi_weight_kg_min` / `_max`); `standardized_vitals.yaml` khai báo ngưỡng nhận diện °F. Khoảng BMI chỉ
+khai báo **một lần** ở `columns.bmi` (`min` / `max`), dùng cho cả làm sạch lẫn kiểm tra ở gate. Tầng AI-ready không có
+ngưỡng cohort hay cửa sổ thời gian: đó là việc của người dùng AI. Hợp đồng thiếu khóa → pipeline dùng giá trị mặc định cũ và in cảnh báo.
 Mô tả lineage có số viết dạng mẫu `{hd:<bảng>:<đường.dẫn>}` và được điền từ hợp đồng khi ghi cạnh.
 
 **Hợp đồng được theo dõi phiên bản như code:** phiên bản cấu hình = SHA-256 (12 ký tự đầu) nội dung mọi
@@ -659,7 +666,7 @@ Thêm nguồn mới cùng định dạng: thêm một file YAML. Định dạng 
 from governance_client.kho import read_table, read_table_spark
 from governance_client.loi import AccessDenied
 
-df = read_table("researcher_bob", "ai_ready_icu_mortality")      # pandas, được phép
+df = read_table("researcher_bob", "ai_ready_encounters")         # pandas, được phép
 try:
     read_table("researcher_bob", "raw_patient_hospital_123")     # bị từ chối, audit ghi DENIED
 except AccessDenied as loi:
@@ -670,27 +677,27 @@ from pipeline.spark_session import get_spark
 sdf = read_table_spark(get_spark(), "analyst_dave", "standardized_patients")
 ```
 
-### 7.1. Dùng cho mô hình của nhóm AI (`intelligence/ml_mortality/`)
+### 7.1. Dùng tầng AI-ready (người dùng AI)
 
-Bảng `ai_ready_mortality_24h` thay cho bước 1–5 của các notebook (`process_patient`, `process_apache`,
-`process_vital`, `process_lab`, `merge_features`): cùng cohort, cùng cửa sổ 24 giờ, cùng luật làm sạch, cùng tên
-23 đặc trưng, nhưng dữ liệu đã đi qua cổng kiểm tra, đã giả danh hóa và truy được nguồn gốc. Bước 6 trở đi
-(`split_data`, `train_xgboost`, `explain_shap`) giữ nguyên, chỉ đổi chỗ đọc dữ liệu:
+Nền tảng giao cho người dùng AI ba bảng tổng quát, đã qua gate1 / gate2 / gate3, đã giả danh hóa và truy được nguồn
+gốc. Việc lọc cohort, chọn cửa sổ thời gian, gom đặc trưng và định nghĩa nhãn cho một bài toán cụ thể (ví dụ mô hình
+XGBoost + SHAP ở `intelligence/ml_mortality/`) là việc của người dùng, nằm ngoài phạm vi nền tảng. Ghép ba bảng theo
+`patient_hash`:
 
 ```python
 from governance_client.kho import read_table
-from pipeline.build_ai_ready import DAC_TRUNG_24H     # 23 đặc trưng, đúng thứ tự của merge_features
 
-df = read_table("researcher_bob", "ai_ready_mortality_24h")      # có kiểm tra quyền + ghi audit
-# df = df[df["source_system"] == "eicu_demo"]                     # chỉ eICU = đúng cohort của bài báo (2.326)
-X, y = df[DAC_TRUNG_24H], df["mortality"]
-# Khóa của từng bệnh nhân (ví dụ test_shap_top5.csv) là patient_hash, không còn patientunitstayid
+enc = read_table("researcher_bob", "ai_ready_encounters")   # mỗi lượt nằm ICU một dòng (có kiểm tra quyền + audit)
+vit = read_table("researcher_bob", "ai_ready_vitals")       # mỗi lần đo: patient_hash, observation_offset, ...
+lab = read_table("researcher_bob", "ai_ready_labs")         # mỗi kết quả: patient_hash, lab_offset, lab_name, lab_value
+# ví dụ: sinh hiệu 24 giờ đầu của các lượt có trạng thái ra viện
+vit_24h = vit[vit["observation_offset"].between(0, 1440)].merge(
+    enc.loc[enc["hospitaldischargestatus"].notna(), ["patient_hash"]], on="patient_hash")
 ```
 
-Khác với notebook: khóa bệnh nhân là `patient_hash` (luật quyền riêng tư của tầng AI-ready); nhịp tim < 20 bị để
-trống (hợp đồng `raw_vital`, notebook chỉ bỏ ≤ 0); có thêm 4.000 lượt nằm ICU của Challenge 2012 (cột
-`source_system`) – nguồn này không đo hemoglobin, `sao2` là khí máu động mạch, không ghi thời gian nằm ICU (mọi
-lượt đều ≥ 48 giờ nên được giữ trong cohort). Muốn so với bài báo thì lọc `source_system == "eicu_demo"`.
+Lưu ý khi dùng: khóa là `patient_hash` / `person_hash` (chia train / test theo `person_hash`); `source_system` cho biết
+nguồn – Challenge 2012 không đo hemoglobin, `sao2` là khí máu động mạch, `unitdischargestatus` là tử vong trong bệnh
+viện, `icu_los_min` trống. Datasheet của từng bảng (gate3) xem trên dashboard, trang Dữ liệu AI-ready.
 
 **Khi có vi phạm BREAKING:** mở dashboard trang *Vi phạm* (mặc định lọc vi phạm đang mở) → xem bảng, cột, lô gây
 lỗi (`hospital_<mã>/<thời điểm gửi>`) và bảng AI-ready bị ảnh hưởng, rồi:
@@ -729,20 +736,22 @@ Không chạy `VACUUM` trên bảng Delta nếu còn muốn kiểm tra lại phi
 
 ## 8. Kết quả đánh giá (`python run_eval.py`)
 
-Đo ngày 02/12/2026 trên toàn bộ dữ liệu: 186 bệnh viện eICU + nguồn Challenge 2012 (187 nguồn gửi), 561 đợt gửi,
-2.244 lô, khoảng 2,56 triệu dòng; laptop AMD Ryzen 5 6600H (12 luồng, 14 GB RAM), Spark `local[*]`; cả lần đánh giá
-khoảng 30 phút. Kết quả chi tiết (CSV + `tong_hop.json`): `docs/bao_cao/so_lieu/`.
+Đo ngày 14–15/12/2026 trên toàn bộ dữ liệu: 186 bệnh viện eICU + nguồn Challenge 2012 (187 nguồn gửi), 561 đợt gửi,
+2.244 lô; laptop AMD Ryzen 5 6600H (6 nhân / 12 luồng, 14 GiB RAM), Spark `local[*]`; governance-api chạy tiến trình
+riêng trên PostgreSQL 16, OpenLineage gửi sự kiện qua http (`--api-rieng`); cả lần đánh giá 4.659,3 s. Kết quả chi
+tiết (CSV + `tong_hop.json`): `docs/bao_cao/so_lieu/`. Mỗi phép đo E3 chạy 3 lần, báo trung vị.
 
 | Phép đo | Kết quả |
 |---|---|
-| E1. Dữ liệu thật, hai hệ thống nguồn | 2.238 / 2.244 lô qua cổng; chặn 6 lô vital kém chất lượng có sẵn của eICU (3 PLAUSIBILITY, 3 COMPLETENESS); 220 cảnh báo; làm sạch 13.527 nhịp thở, 1.186 SaO2, 413 MAP, 342 nhịp tim TB, 310 nhiệt độ, 2 cân nặng ngoài khoảng hợp lý; **6.520 lượt nằm ICU lên AI-ready (2.520 eICU + 4.000 Challenge 2012)**, bảng 24h 6.320; 3 cảnh báo `SEMANTIC_MISMATCH`; **gate3: cả hai bảng đạt, 0 lô bị chặn oan**, 3 lô lệch phân phối 2–3 lần chỉ cảnh báo |
-| E2. 6 loại lỗi dữ liệu giả lập – có governance | phát hiện đúng loại 6/6, chặn đúng lô 6/6, chỉ ra bảng AI-ready 6/6, **0 dòng nhiễm bẩn**; glucose gửi theo mmol/L (đúng từng dòng) chỉ gate3 bắt được |
-| E2. – không governance (Spark đọc CSV theo vị trí, không cổng) | 5/6 lỗi ảnh hưởng AI-ready, đều **âm thầm**: xóa cột (8 dòng sai, 8 mất giá trị), nhịp tim 500 (10 dòng sai), glucose mmol/L (9 dòng sai), đổi kiểu và thiếu cân nặng (9 và 3 dòng mất giá trị); đổi tên cột bị che vì Spark khớp theo vị trí |
-| E7. 2 loại lỗi **pipeline** giả lập (cân nặng sang pound, đảo nhãn tử vong) | cổng hợp đồng bắt được 0/2; bộ phát hiện lệch đầu ra bắt 2/2, **0 dòng nhiễm bẩn**; tắt bộ phát hiện thì gate3 vẫn chặn lỗi đảo nhãn (1/2), lỗi pound làm sai **6.024 dòng** AI-ready; sửa code chạy lại thì tầng AI-ready trở về như lúc sạch |
-| E3. Hiệu năng | lập hồ sơ 2.244 lô: Spark 22,4 s (pandas từng file 37,9 s); cả pipeline 86,9 s, chạy lại khi không file nào đổi 61,5 s; theo số core: 1 core 206,6 s → 8 core 73,8 s (nhanh 2,8 lần), 12 luồng 73,5 s; theo lượng dữ liệu: 0,76 → 2,56 triệu dòng (×3,4) thì thời gian 34,8 → 68,8 s (×2,0) |
-| E4. Phân quyền | 24/24 ô (vai trò × tầng × đọc/ghi) đúng thiết kế; người lạ bị từ chối; gõ tên vai trò (`data_engineer`) không được cấp quyền; cột định danh bị ẩn với analyst |
-| E5. Sổ audit | phát hiện 4/4 kiểu can thiệp: sửa dòng, xóa dòng giữa, chèn dòng giả (không có khóa), xóa 5 dòng cuối |
-| E6. Provenance | truy ngược AI-ready về 2.238 lô của 187 nguồn gửi; 2.241 checksum khớp; chặn bảng bị ghi ngoài pipeline; kiểm tra lại phiên bản cũ bằng time travel; phát hiện file raw bị sửa sau khi nạp |
+| E1. Dữ liệu thật, hai hệ thống nguồn | 2.238 / 2.244 lô qua cổng 1/2; chặn 6 lô vital kém chất lượng có sẵn của eICU (3 PLAUSIBILITY, 3 COMPLETENESS); 218 cảnh báo; 0 cảnh báo đối chiếu danh mục; standardized: patients 6.520, labs 672.577, vitals 1.867.954 dòng; AI-ready: `ai_ready_encounters` 6.520, `ai_ready_vitals` 1.867.954, `ai_ready_labs` 672.577 – **gate3 cả 3 bảng đạt**, 0 chặn; 12.733 cạnh lineage tự động, 0 lần dùng danh sách viết tay |
+| E2. 6 loại lỗi dữ liệu giả lập – có governance | phát hiện đúng loại 6/6, chặn đúng lô 6/6, chỉ ra đúng bảng AI-ready 6/6, **0 dòng nhiễm bẩn** trên cả 3 bảng gold; cái giá: dòng của lô bị chặn bị loại (0 – 6.038 dòng tùy lỗi); glucose gửi theo mmol/L (đúng từng dòng) chỉ gate3 bắt được (không ghi `ai_ready_labs`) |
+| E2. – không governance (Spark đọc CSV theo vị trí, không cổng) | 5/6 lỗi ảnh hưởng AI-ready, đều **âm thầm**: nhịp tim 500 (157 dòng `ai_ready_vitals` sai), glucose mmol/L (146 dòng `ai_ready_labs` sai), xóa cột (8 dòng sai, 8 mất giá trị), đổi kiểu và thiếu cân nặng (9 và 3 dòng mất giá trị); đổi tên cột bị che vì Spark khớp theo vị trí |
+| E7. 2 lỗi **pipeline** giả lập (cân nặng sang pound, đảo trạng thái ra viện) | cổng hợp đồng bắt 0/2; lỗi pound do bộ phát hiện lệch đầu ra chặn (`PIPELINE_OUTPUT_DRIFT` BREAKING); đảo trạng thái ra viện (cột chuỗi, bộ phát hiện lệch không thấy) do gate3 chặn (`LABEL_INTEGRITY` BREAKING trên `ai_ready_encounters`); **0 dòng nhiễm bẩn**. Tắt bộ phát hiện: lỗi pound làm sai 6.024 dòng `ai_ready_encounters`; sửa code chạy lại thì AI-ready trở về như lúc sạch |
+| E8. Lineage tự cập nhật (OpenLineage) | gộp theo viện: 113 cạnh tự động, phủ 57/57 cạnh viết tay (thiếu 0, thừa 56 – chủ yếu cạnh khóa nối `patientunitstayid`); đổi công thức BMI bỏ chiều cao: `ai_ready_encounters` 13 → 12 cạnh, mất `height_cm → bmi`, có `LINEAGE_CHANGED` (INFO), bộ phát hiện lệch đầu ra không báo; sửa code chạy lại: về 13 cạnh |
+| E3. Hiệu năng | lập hồ sơ 2.244 lô: Spark 16,4 s (pandas từng file 26,4 s); chạy đầy đủ lần đầu 101,8 s (không OpenLineage 95,1 s); chạy lại khi không đổi 51,7 s; 1 viện có lô mới (replaceWhere) 67,6 s; theo số core: 1 → 185,5 s, 2 → 132,8 s, 4 → 113,3 s, 8 → 106,9 s (nhanh 1,74 lần) |
+| E4. Phân quyền | 30/30 tình huống (5 vai trò × 6 thao tác) đúng thiết kế; tài khoản `benh_vien_146` ghi dữ liệu viện 123 bị từ chối, có dòng audit DENIED; người lạ và gõ tên vai trò bị từ chối; cột định danh bị ẩn với analyst |
+| E5. Sổ audit (PostgreSQL) | phát hiện 4/4 kiểu can thiệp trên sổ 138.552 dòng: sửa dòng, xóa dòng giữa, chèn dòng giả (không có khóa), xóa 5 dòng cuối |
+| E6. Provenance | truy ngược 3 bảng AI-ready về 2.238 lô của 187 nguồn gửi (encounters 1.677, vitals 1.677, labs 2.238 lô); checksum khớp hết; truy được 1 dòng `ai_ready_encounters` về đúng lô và file gốc; chặn bảng bị ghi ngoài pipeline; kiểm tra lại phiên bản cũ bằng time travel; phát hiện file raw bị sửa sau khi nạp |
 
 (Thời gian chạy có thể chênh tùy máy.)
 
@@ -754,21 +763,22 @@ khoảng 30 phút. Kết quả chi tiết (CSV + `tong_hop.json`): `docs/bao_cao
   sau nhiều lần sai (các lần sai đều đã ghi audit). Lớp kiểm soát quyền nằm ở code đọc / ghi (`read_table`,
   `write_table`); ai có quyền đọc thẳng thư mục `data/` trên máy chủ thì vẫn đọc được file, nên khi triển khai thật
   cần phân quyền ở tầng lưu trữ (HDFS / S3).
-- metadata (catalog, audit, provenance) nằm trong SQLite: đủ cho một nhóm nhỏ; nhiều người ghi đồng thời nên
-  chuyển sang PostgreSQL. Dữ liệu lớn hơn nhiều nên đặt trên HDFS / S3 thay cho thư mục dùng chung.
+- Dữ liệu lớn hơn nhiều nên đặt hẳn trên HDFS / S3 (đã chạy được trên MinIO bằng `LAKE_URI`) thay cho thư mục dùng
+  chung; governance-api hiện là một tiến trình trên một PostgreSQL, chưa nhân bản.
 - Người có **cả** khóa sổ audit và quyền ghi DB vẫn có thể ghi lại toàn bộ chuỗi băm. Nên định kỳ lưu
   băm dòng cuối (`hash_cuoi`) ra một nơi khác để đối chiếu.
-- Phần ra quyết định của cổng kiểm tra và ghi metadata (SQLite) chạy tuần tự trên driver, nên thêm core
+- Phần ra quyết định của cổng kiểm tra và ghi metadata (qua governance-api) chạy tuần tự trên driver, nên thêm core
   quá 8 không nhanh hơn (đo được: 8 core 73,8 s, 12 luồng 73,5 s – đúng định luật Amdahl). Muốn mở rộng tiếp
   cần ghi metadata theo lô lớn hoặc dùng cơ sở dữ liệu chịu được ghi song song.
 - 186 "bệnh viện" eICU có cùng cấu trúc; tính không đồng nhất thật đến từ nguồn thứ hai (Challenge 2012: khác định
   dạng, tên biến, mã hóa, giá trị thiếu, cách ghi thời gian, định nghĩa nhãn). Nguồn này được coi là một "viện"
   (`c2012`) gửi 3 đợt. Bộ chuyển mới hỗ trợ dạng `eav_long`; định dạng khác (FHIR, HL7) cần thêm bộ chuyển.
 - Khác biệt về định nghĩa (nhãn tử vong ICU so với tử vong bệnh viện, SaO2 khí máu so với SpO2 đo qua da) chỉ được
-  cảnh báo, không tự sửa: bảng `ai_ready_icu_mortality` gộp hai định nghĩa nhãn, cột `sao2_*` của bảng 24h gộp hai
-  cách đo; người dùng dữ liệu cần lọc theo `source_system` nếu bài toán đòi hỏi.
-- Bảng `ai_ready_mortality_24h`: Challenge 2012 không ghi thời gian nằm ICU nên điều kiện "nằm ICU ≥ 4 giờ" dựa vào
-  mô tả của bộ dữ liệu (mọi lượt ≥ 48 giờ); không đo hemoglobin nên `hemoglobin_mean` trống với nguồn này.
+  cảnh báo, không tự sửa: cột `unitdischargestatus` của `ai_ready_encounters` gộp hai định nghĩa (ra ICU / ra viện),
+  cột `sao2` của `ai_ready_vitals` gộp hai cách đo; người dùng dữ liệu cần lọc theo `source_system` nếu bài toán đòi hỏi.
+- Bảng `ai_ready_encounters` giữ nguyên `icu_los_min` trống với Challenge 2012 (nguồn không ghi thời gian nằm ICU;
+  mọi lượt của nguồn này ≥ 48 giờ theo mô tả bộ dữ liệu) và nguồn này không đo hemoglobin: người dùng tự quyết định
+  cách lọc cohort cho hai nguồn.
 - Bộ phát hiện lệch đầu ra so số dòng, kiểu, % ô trống và trung bình cột số với ngưỡng cố định (20%, 10 điểm):
   lỗi code chỉ đổi phân phối của cột chữ (ví dụ đảo mã giới tính) hoặc lệch nhỏ hơn ngưỡng sẽ không bị bắt;
   khi cả code lẫn dữ liệu đầu vào cùng đổi thì chỉ cảnh báo, không chặn.

@@ -1,4 +1,10 @@
 {
+  "che_do": {
+    "api": "tiến trình riêng (http://127.0.0.1:59395), PostgreSQL",
+    "openlineage_transport": "http",
+    "spark_master": "local[*]",
+    "tong_thoi_gian_danh_gia_giay": 4659.3
+  },
   "E1_du_lieu_that": {
     "so_vien": 187,
     "so_vien_theo_nguon": {
@@ -6,6 +12,7 @@
       "challenge2012": 1
     },
     "so_dot_gui": 561,
+    "tong_so_lo": 2244,
     "lo_theo_ket_qua": {
       "apache:ACCEPTED": 561,
       "lab:ACCEPTED": 561,
@@ -13,24 +20,74 @@
       "vital:ACCEPTED": 555,
       "vital:BLOCKED": 6
     },
+    "lo_qua_cong_1_2": 2238,
     "breaking_theo_loai": {
       "PLAUSIBILITY": 3,
       "COMPLETENESS": 3
     },
     "lo_bi_chan": [
-      "raw_vital_hospital_184 / 2026-12-02_20-00-00",
-      "raw_vital_hospital_246 / 2026-12-02_08-00-00",
-      "raw_vital_hospital_246 / 2026-12-02_14-00-00",
-      "raw_vital_hospital_246 / 2026-12-02_20-00-00",
-      "raw_vital_hospital_266 / 2026-12-02_08-00-00",
-      "raw_vital_hospital_267 / 2026-12-02_20-00-00"
+      "raw_vital_hospital_184 / 2026-12-14_20-00-00",
+      "raw_vital_hospital_246 / 2026-12-14_08-00-00",
+      "raw_vital_hospital_246 / 2026-12-14_14-00-00",
+      "raw_vital_hospital_246 / 2026-12-14_20-00-00",
+      "raw_vital_hospital_266 / 2026-12-14_08-00-00",
+      "raw_vital_hospital_267 / 2026-12-14_20-00-00"
     ],
-    "warning": 220,
+    "ly_do_chan": [
+      [
+        "hospital_184/2026-12-14_20-00-00",
+        "raw_vital_hospital_184",
+        "PLAUSIBILITY",
+        ""
+      ],
+      [
+        "hospital_246/2026-12-14_08-00-00",
+        "raw_vital_hospital_246",
+        "COMPLETENESS",
+        ""
+      ],
+      [
+        "hospital_246/2026-12-14_14-00-00",
+        "raw_vital_hospital_246",
+        "COMPLETENESS",
+        ""
+      ],
+      [
+        "hospital_246/2026-12-14_20-00-00",
+        "raw_vital_hospital_246",
+        "COMPLETENESS",
+        ""
+      ],
+      [
+        "hospital_266/2026-12-14_08-00-00",
+        "raw_vital_hospital_266",
+        "PLAUSIBILITY",
+        ""
+      ],
+      [
+        "hospital_267/2026-12-14_20-00-00",
+        "raw_vital_hospital_267",
+        "PLAUSIBILITY",
+        ""
+      ]
+    ],
+    "warning": 218,
+    "warning_theo_loai": {
+      "PLAUSIBILITY": 123,
+      "SCHEMA_TYPE_CHANGED": 68,
+      "COMPLETENESS": 18,
+      "DISTRIBUTION_INCONSISTENCY": 3,
+      "SEMANTIC_MISMATCH": 3,
+      "REIDENTIFICATION_RISK": 1,
+      "MULTIPLE_STAYS": 1,
+      "LABEL_INTEGRITY": 1
+    },
     "canh_bao_ngu_nghia": [
       "raw_apache_hospital_c2012",
       "raw_vital_hospital_c2012",
       "raw_patient_hospital_c2012"
     ],
+    "canh_bao_doi_chieu_danh_muc": {},
     "lam_sach": {
       "weight_kg": 2,
       "heartrate_mean": 342,
@@ -40,11 +97,38 @@
       "temperature": 310,
       "temperature_doi_F_sang_C": 2912
     },
-    "so_dong_ai_ready": 6520,
+    "so_dong_standardized": {
+      "standardized_patients": 6520,
+      "standardized_labs": 672577,
+      "standardized_vitals": 1867954
+    },
+    "so_dong_ai_ready": {
+      "ai_ready_encounters": 6520,
+      "ai_ready_vitals": 1867954,
+      "ai_ready_labs": 672577
+    },
     "gate3": {
-      "ai_ready_mortality_24h": {
+      "ai_ready_labs": {
         "dat": true,
-        "so_dong": 6320,
+        "so_dong": 672577,
+        "so_chan": 0,
+        "so_canh_bao": 0,
+        "lo_lech_bi_chan": 0,
+        "lo_lech_canh_bao": 0,
+        "khong_pass": []
+      },
+      "ai_ready_vitals": {
+        "dat": true,
+        "so_dong": 1867954,
+        "so_chan": 0,
+        "so_canh_bao": 0,
+        "lo_lech_bi_chan": 0,
+        "lo_lech_canh_bao": 0,
+        "khong_pass": []
+      },
+      "ai_ready_encounters": {
+        "dat": true,
+        "so_dong": 6520,
         "so_chan": 0,
         "so_canh_bao": 6,
         "lo_lech_bi_chan": 0,
@@ -56,123 +140,854 @@
           "Một người nhiều lượt nằm ICU: WARNING",
           "k-anonymity (k = 5): WARNING"
         ]
-      },
-      "ai_ready_icu_mortality": {
-        "dat": true,
-        "so_dong": 6520,
-        "so_chan": 0,
-        "so_canh_bao": 7,
-        "lo_lech_bi_chan": 0,
-        "lo_lech_canh_bao": 3,
-        "khong_pass": [
-          "Phân phối nhất quán giữa các lô gửi: WARNING",
-          "Nhãn mâu thuẫn (ICU / bệnh viện): WARNING",
-          "Nhãn thiếu: WARNING",
-          "Một người nhiều lượt nằm ICU: WARNING",
-          "k-anonymity (k = 5): WARNING"
-        ]
       }
     },
-    "thoi_gian_giay": 93.7
+    "canh_lineage_tu_dong": 12733,
+    "canh_lineage_tu_dong_theo_bang_dich": {
+      "standardized_patients": 9893,
+      "standardized_vitals": 1674,
+      "standardized_labs": 1122,
+      "ai_ready_vitals": 20,
+      "ai_ready_encounters": 13,
+      "ai_ready_labs": 11
+    },
+    "canh_lineage_viet_tay_trong_db": 0,
+    "lan_dung_du_phong_LINEAGE_FALLBACK": 0,
+    "thoi_gian_giay": 121.6
   },
   "E2_loi": {
     "phat_hien": "6/6",
     "chan_dung_lo": "6/6",
     "dong_nhiem_ban_co_governance": 0,
-    "loi_anh_huong_khi_khong_governance": 5
+    "loi_anh_huong_khi_khong_governance": 5,
+    "chi_tiet": [
+      {
+        "loi": "doi_ten",
+        "vien": "123",
+        "bang_ai_ky_vong": "ai_ready_encounters",
+        "phat_hien_dung_loai": true,
+        "dung_lo": true,
+        "lo_bi_chan": true,
+        "chi_ra_bang_ai": true,
+        "so_dong_ai_ready": "{\"ai_ready_encounters\": 6510, \"ai_ready_vitals\": 1867954, \"ai_ready_labs\": 672508}",
+        "nhiem_ban_co_gov": 0,
+        "mat_gia_tri_co_gov": 0,
+        "bi_loai_co_gov": 79,
+        "chi_tiet_co_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 10}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 69}}",
+        "khong_governance": "không ảnh hưởng",
+        "nhiem_ban_khong_gov": 0,
+        "mat_gia_tri_khong_gov": 0,
+        "chi_tiet_khong_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}}",
+        "thoi_gian_giay": 67.9
+      },
+      {
+        "loi": "doi_kieu",
+        "vien": "146",
+        "bang_ai_ky_vong": "ai_ready_encounters",
+        "phat_hien_dung_loai": true,
+        "dung_lo": true,
+        "lo_bi_chan": true,
+        "chi_ra_bang_ai": true,
+        "so_dong_ai_ready": "{\"ai_ready_encounters\": 6507, \"ai_ready_vitals\": 1864810, \"ai_ready_labs\": 671683}",
+        "nhiem_ban_co_gov": 0,
+        "mat_gia_tri_co_gov": 0,
+        "bi_loai_co_gov": 4051,
+        "chi_tiet_co_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 13}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 3144}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 894}}",
+        "khong_governance": "lọt 0 dòng nhiễm bẩn, 9 dòng mất giá trị",
+        "nhiem_ban_khong_gov": 0,
+        "mat_gia_tri_khong_gov": 9,
+        "chi_tiet_khong_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 9, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}}",
+        "thoi_gian_giay": 68.1
+      },
+      {
+        "loi": "xoa_cot",
+        "vien": "157",
+        "bang_ai_ky_vong": "ai_ready_encounters",
+        "phat_hien_dung_loai": true,
+        "dung_lo": true,
+        "lo_bi_chan": true,
+        "chi_ra_bang_ai": true,
+        "so_dong_ai_ready": "{\"ai_ready_encounters\": 6512, \"ai_ready_vitals\": 1863006, \"ai_ready_labs\": 671495}",
+        "nhiem_ban_co_gov": 0,
+        "mat_gia_tri_co_gov": 0,
+        "bi_loai_co_gov": 6038,
+        "chi_tiet_co_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 8}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 4948}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 1082}}",
+        "khong_governance": "lọt 8 dòng nhiễm bẩn, 8 dòng mất giá trị",
+        "nhiem_ban_khong_gov": 8,
+        "mat_gia_tri_khong_gov": 8,
+        "chi_tiet_khong_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 8, \"mat_gia_tri\": 8, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}}",
+        "thoi_gian_giay": 67.1
+      },
+      {
+        "loi": "nhip_tim_500",
+        "vien": "146",
+        "bang_ai_ky_vong": "ai_ready_vitals",
+        "phat_hien_dung_loai": true,
+        "dung_lo": true,
+        "lo_bi_chan": true,
+        "chi_ra_bang_ai": true,
+        "so_dong_ai_ready": "{\"ai_ready_encounters\": 6520, \"ai_ready_vitals\": 1864810, \"ai_ready_labs\": 672577}",
+        "nhiem_ban_co_gov": 0,
+        "mat_gia_tri_co_gov": 0,
+        "bi_loai_co_gov": 3144,
+        "chi_tiet_co_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 3144}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}}",
+        "khong_governance": "lọt 157 dòng nhiễm bẩn, 0 dòng mất giá trị",
+        "nhiem_ban_khong_gov": 157,
+        "mat_gia_tri_khong_gov": 0,
+        "chi_tiet_khong_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 157, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}}",
+        "thoi_gian_giay": 67.4
+      },
+      {
+        "loi": "thieu_can_nang",
+        "vien": "123",
+        "bang_ai_ky_vong": "ai_ready_encounters",
+        "phat_hien_dung_loai": true,
+        "dung_lo": true,
+        "lo_bi_chan": true,
+        "chi_ra_bang_ai": true,
+        "so_dong_ai_ready": "{\"ai_ready_encounters\": 6510, \"ai_ready_vitals\": 1867954, \"ai_ready_labs\": 672508}",
+        "nhiem_ban_co_gov": 0,
+        "mat_gia_tri_co_gov": 0,
+        "bi_loai_co_gov": 79,
+        "chi_tiet_co_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 10}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 69}}",
+        "khong_governance": "lọt 0 dòng nhiễm bẩn, 3 dòng mất giá trị",
+        "nhiem_ban_khong_gov": 0,
+        "mat_gia_tri_khong_gov": 3,
+        "chi_tiet_khong_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 3, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}}",
+        "thoi_gian_giay": 67.0
+      },
+      {
+        "loi": "glucose_mmol",
+        "vien": "146",
+        "bang_ai_ky_vong": "ai_ready_labs",
+        "phat_hien_dung_loai": true,
+        "dung_lo": true,
+        "lo_bi_chan": true,
+        "chi_ra_bang_ai": true,
+        "so_dong_ai_ready": "{\"ai_ready_encounters\": 6520, \"ai_ready_vitals\": 1867954, \"ai_ready_labs\": null}",
+        "nhiem_ban_co_gov": 0,
+        "mat_gia_tri_co_gov": 0,
+        "bi_loai_co_gov": 0,
+        "chi_tiet_co_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": null}",
+        "khong_governance": "lọt 146 dòng nhiễm bẩn, 0 dòng mất giá trị",
+        "nhiem_ban_khong_gov": 146,
+        "mat_gia_tri_khong_gov": 0,
+        "chi_tiet_khong_gov": "{\"ai_ready_encounters\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_vitals\": {\"nhiem_ban\": 0, \"mat_gia_tri\": 0, \"bi_loai\": 0}, \"ai_ready_labs\": {\"nhiem_ban\": 146, \"mat_gia_tri\": 0, \"bi_loai\": 0}}",
+        "thoi_gian_giay": 63.2
+      }
+    ]
   },
   "E3_hieu_nang": {
+    "so_lan_do": 3,
+    "so_core_may": 12,
     "lap_ho_so": {
       "so_file": 2244,
-      "pandas_tung_file_giay": 37.9,
-      "spark_giay": 22.4
+      "pandas_tung_file": {
+        "cac_lan_giay": [
+          26.4,
+          26.4,
+          26.2
+        ],
+        "trung_vi_giay": 26.4
+      },
+      "spark": {
+        "cac_lan_giay": [
+          18.1,
+          15.6,
+          16.4
+        ],
+        "trung_vi_giay": 16.4
+      }
     },
-    "tang_dan": {
-      "lan_dau_giay": 86.9,
-      "chay_lai_giay": 61.5
+    "chay_lai_khong_doi": {
+      "cac_lan_giay": [
+        51.7,
+        51.8,
+        51.5
+      ],
+      "trung_vi_giay": 51.7,
+      "vien_dung_lai": [
+        [],
+        [],
+        []
+      ]
+    },
+    "mot_vien_co_lo_moi": {
+      "vien": "123",
+      "dot": "2026-12-14_20-00-00",
+      "cac_lan_giay": [
+        67.6,
+        70.2,
+        63.8
+      ],
+      "trung_vi_giay": 67.6,
+      "vien_dung_lai": [
+        [
+          "123"
+        ],
+        [
+          "123"
+        ],
+        [
+          "123"
+        ]
+      ]
+    },
+    "lan_dau_day_du": {
+      "cac_lan_giay": [
+        104.7,
+        100.7,
+        101.8
+      ],
+      "trung_vi_giay": 101.8,
+      "lo_accepted": [
+        2238,
+        2238,
+        2238
+      ],
+      "canh_tu_dong": [
+        12733,
+        12733,
+        12733
+      ],
+      "lineage_fallback": [
+        0,
+        0,
+        0
+      ]
+    },
+    "openlineage": {
+      "co": {
+        "cac_lan_giay": [
+          104.7,
+          100.7,
+          101.8
+        ],
+        "trung_vi_giay": 101.8,
+        "lo_accepted": [
+          2238,
+          2238,
+          2238
+        ],
+        "canh_tu_dong": [
+          12733,
+          12733,
+          12733
+        ],
+        "lineage_fallback": [
+          0,
+          0,
+          0
+        ]
+      },
+      "khong": {
+        "cac_lan_giay": [
+          94.6,
+          95.1,
+          96.6
+        ],
+        "trung_vi_giay": 95.1,
+        "canh_tu_dong": [
+          0,
+          0,
+          0
+        ],
+        "lineage_fallback": [
+          6,
+          6,
+          6
+        ]
+      }
     },
     "theo_so_core": [
       {
         "so_core": 1,
-        "giay": 206.6,
-        "tang_toc": 1.0
+        "cac_lan_giay": [
+          185.5,
+          184.8,
+          185.9
+        ],
+        "trung_vi_giay": 185.5,
+        "tang_toc_theo_trung_vi": 1.0
       },
       {
         "so_core": 2,
-        "giay": 129.6,
-        "tang_toc": 1.59
+        "cac_lan_giay": [
+          131.8,
+          132.8,
+          133.2
+        ],
+        "trung_vi_giay": 132.8,
+        "tang_toc_theo_trung_vi": 1.4
       },
       {
         "so_core": 4,
-        "giay": 85.1,
-        "tang_toc": 2.43
+        "cac_lan_giay": [
+          110.5,
+          113.3,
+          114.5
+        ],
+        "trung_vi_giay": 113.3,
+        "tang_toc_theo_trung_vi": 1.64
       },
       {
         "so_core": 8,
-        "giay": 73.8,
-        "tang_toc": 2.8
-      },
-      {
-        "so_core": 12,
-        "giay": 73.5,
-        "tang_toc": 2.81
+        "cac_lan_giay": [
+          106.9,
+          106.0,
+          108.9
+        ],
+        "trung_vi_giay": 106.9,
+        "tang_toc_theo_trung_vi": 1.74
       }
     ],
-    "theo_so_vien": [
-      {
-        "so_vien": 25,
-        "so_dong_raw": 761851,
-        "giay": 34.8,
-        "dong_moi_giay": 21889
-      },
-      {
-        "so_vien": 50,
-        "so_dong_raw": 1125644,
-        "giay": 39.8,
-        "dong_moi_giay": 28287
-      },
-      {
-        "so_vien": 100,
-        "so_dong_raw": 1746338,
-        "giay": 52.4,
-        "dong_moi_giay": 33299
-      },
-      {
-        "so_vien": 187,
-        "so_dong_raw": 2558219,
-        "giay": 68.8,
-        "dong_moi_giay": 37162
-      }
-    ]
+    "theo_so_vien": []
   },
   "E4_phan_quyen": {
-    "dung_ky_vong": "24/24",
+    "so_tinh_huong": 30,
+    "dung_ky_vong": "30/30",
+    "sai_ky_vong": [],
+    "vien_ghi_vien_khac_bi_tu_choi": true,
+    "vien_ghi_vien_khac": {
+      "tai_khoan": "benh_vien_146",
+      "ghi_vao_vien": "123",
+      "bi_tu_choi": true,
+      "ly_do": "Từ chối: Vai trò [Bệnh viện gửi dữ liệu] chỉ được động vào dữ liệu của chính viện mình (tài khoản 'benh_vien_146', bảng 'raw_patient_hospital_123')",
+      "khong_tao_thu_muc_dot": true,
+      "dong_audit": [
+        "2026-12-15 00:17:36 | benh_vien_146 | write:raw | raw_patient_hospital_123 | DENIED"
+      ],
+      "co_dong_audit_DENIED": true
+    },
     "nguoi_la_bi_tu_choi": true,
     "ten_vai_tro_bi_tu_choi": true,
     "read_table_nem_AccessDenied": true,
     "an_patient_id_voi_analyst": true,
-    "ky_su_thay_patient_id": true
+    "ky_su_thay_patient_id": true,
+    "ma_tran": [
+      {
+        "vai_tro": "data_engineer",
+        "tai_khoan": "engineer_alice",
+        "thao_tac": "read raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "data_engineer",
+        "tai_khoan": "engineer_alice",
+        "thao_tac": "write raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "data_engineer",
+        "tai_khoan": "engineer_alice",
+        "thao_tac": "read standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "data_engineer",
+        "tai_khoan": "engineer_alice",
+        "thao_tac": "write standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "data_engineer",
+        "tai_khoan": "engineer_alice",
+        "thao_tac": "read ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "data_engineer",
+        "tai_khoan": "engineer_alice",
+        "thao_tac": "write ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "analyst",
+        "tai_khoan": "analyst_dave",
+        "thao_tac": "read raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "analyst",
+        "tai_khoan": "analyst_dave",
+        "thao_tac": "write raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "analyst",
+        "tai_khoan": "analyst_dave",
+        "thao_tac": "read standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "analyst",
+        "tai_khoan": "analyst_dave",
+        "thao_tac": "write standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "analyst",
+        "tai_khoan": "analyst_dave",
+        "thao_tac": "read ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "analyst",
+        "tai_khoan": "analyst_dave",
+        "thao_tac": "write ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "researcher",
+        "tai_khoan": "researcher_bob",
+        "thao_tac": "read raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "researcher",
+        "tai_khoan": "researcher_bob",
+        "thao_tac": "write raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "researcher",
+        "tai_khoan": "researcher_bob",
+        "thao_tac": "read standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "researcher",
+        "tai_khoan": "researcher_bob",
+        "thao_tac": "write standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "researcher",
+        "tai_khoan": "researcher_bob",
+        "thao_tac": "read ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "researcher",
+        "tai_khoan": "researcher_bob",
+        "thao_tac": "write ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "guest",
+        "tai_khoan": "guest_charlie",
+        "thao_tac": "read raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "guest",
+        "tai_khoan": "guest_charlie",
+        "thao_tac": "write raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "guest",
+        "tai_khoan": "guest_charlie",
+        "thao_tac": "read standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "guest",
+        "tai_khoan": "guest_charlie",
+        "thao_tac": "write standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "guest",
+        "tai_khoan": "guest_charlie",
+        "thao_tac": "read ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "guest",
+        "tai_khoan": "guest_charlie",
+        "thao_tac": "write ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "hospital_submitter",
+        "tai_khoan": "benh_vien_123",
+        "thao_tac": "read raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "hospital_submitter",
+        "tai_khoan": "benh_vien_123",
+        "thao_tac": "write raw",
+        "bang": "raw_patient_hospital_123",
+        "mong_doi": "cho phép",
+        "thuc_te": "cho phép",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "hospital_submitter",
+        "tai_khoan": "benh_vien_123",
+        "thao_tac": "read standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "hospital_submitter",
+        "tai_khoan": "benh_vien_123",
+        "thao_tac": "write standardized",
+        "bang": "standardized_patients",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "hospital_submitter",
+        "tai_khoan": "benh_vien_123",
+        "thao_tac": "read ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      },
+      {
+        "vai_tro": "hospital_submitter",
+        "tai_khoan": "benh_vien_123",
+        "thao_tac": "write ai_ready",
+        "bang": "ai_ready_encounters",
+        "mong_doi": "từ chối",
+        "thuc_te": "từ chối",
+        "dung_ky_vong": true
+      }
+    ]
   },
   "E5_audit": {
+    "csdl": "PostgreSQL",
     "so_goc_toan_ven": true,
-    "so_dong": 111218,
-    "phat_hien": "4/4"
+    "so_dong": 138552,
+    "phat_hien": "4/4",
+    "chi_tiet": [
+      {
+        "kieu_can_thiep": "sửa 1 dòng DENIED thành ALLOWED",
+        "csdl": "PostgreSQL",
+        "so_goc_toan_ven": true,
+        "phat_hien": true,
+        "dong_loi": 138548,
+        "chi_tiet": "Dòng #138548: nội dung bị sửa hoặc dòng không do hệ thống ghi"
+      },
+      {
+        "kieu_can_thiep": "xóa 1 dòng ở giữa",
+        "csdl": "PostgreSQL",
+        "so_goc_toan_ven": true,
+        "phat_hien": true,
+        "dong_loi": 69277,
+        "chi_tiet": "Dòng #69277: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm)"
+      },
+      {
+        "kieu_can_thiep": "chèn dòng giả cuối sổ (không có khóa)",
+        "csdl": "PostgreSQL",
+        "so_goc_toan_ven": true,
+        "phat_hien": true,
+        "dong_loi": 138553,
+        "chi_tiet": "Dòng #138553: nội dung bị sửa hoặc dòng không do hệ thống ghi"
+      },
+      {
+        "kieu_can_thiep": "xóa 5 dòng cuối sổ",
+        "csdl": "PostgreSQL",
+        "so_goc_toan_ven": true,
+        "phat_hien": true,
+        "dong_loi": 138548,
+        "chi_tiet": "Mất 5 dòng cuối sổ (id 138548..138552 đã từng được ghi)"
+      }
+    ]
   },
   "E6_provenance": {
     "so_lo_nguon_cua_ai_ready": 2238,
     "so_vien_nguon": 187,
-    "so_file_kiem_checksum": 2241,
     "checksum_khop_het": true,
+    "theo_bang": {
+      "ai_ready_encounters": {
+        "so_lo_nguon": 1677,
+        "so_vien_nguon": 187,
+        "so_ma_kiem_tra_da_kiem": 1679,
+        "checksum_khop_het": true
+      },
+      "ai_ready_vitals": {
+        "so_lo_nguon": 1677,
+        "so_vien_nguon": 187,
+        "so_ma_kiem_tra_da_kiem": 2235,
+        "checksum_khop_het": true
+      },
+      "ai_ready_labs": {
+        "so_lo_nguon": 2238,
+        "so_vien_nguon": 187,
+        "so_ma_kiem_tra_da_kiem": 2241,
+        "checksum_khop_het": true
+      }
+    },
+    "truy_mot_dong_ve_lo_goc": {
+      "patient_hash": "7f67808fa76b49d0...",
+      "so_dong_standardized_khop": 1,
+      "vien": "440",
+      "lo_goc": "hospital_440/2026-12-14_14-00-00",
+      "file_goc": "/var/tmp/danh_gia_governance_4wc6e2en/raw/hospital_440/2026-12-14_14-00-00/patient.csv",
+      "checksum_lo": "cbde60d7a71bc124...",
+      "lo_nam_trong_provenance_cua_phien_ban": true,
+      "checksum_phien_ban_khop": true
+    },
+    "truy_duoc_dong_ve_lo_goc": true,
     "chan_bang_ghi_ngoai_pipeline": true,
     "kiem_tra_phien_ban_cu_bang_time_travel": true,
     "phat_hien_file_raw_bi_sua_sau_khi_nap": true
   },
   "E7_loi_pipeline": {
     "phat_hien": "2/2",
+    "phat_hien_boi_bo_phat_hien_lech": "1/2",
     "hop_dong_bat_duoc": "0/2",
     "dong_nhiem_ban_co_bo_phat_hien": 0,
     "dong_nhiem_ban_khong_co_bo_phat_hien": 6024,
     "gate3_chan_khi_khong_co_bo_phat_hien": "1/2",
-    "khoi_phuc_sach": true
+    "khoi_phuc_sach": true,
+    "chi_tiet": [
+      {
+        "loi": "can_nang_pound",
+        "bang_bi_sua_code": "standardized_patients",
+        "bang_ai_do": "ai_ready_encounters",
+        "so_dong_bi_bien_doi_sai": "{\"ai_ready_encounters\": 6024}",
+        "phat_hien": true,
+        "vi_pham_co_bo_phat_hien": "COMPLETENESS/WARNING@raw_patient_hospital_120; COMPLETENESS/WARNING@raw_patient_hospital_152; COMPLETENESS/WARNING@raw_patient_hospital_202; COMPLETENESS/WARNING@raw_patient_hospital_440; COMPLETENESS/WARNING@raw_patient_hospital_56; COMPLETENESS/WARNING@raw_patient_hospital_59; COMPLETENESS/WARNING@raw_patient_hospital_60; COMPLETENESS/WARNING@raw_patient_hospital_63; COMPLETENESS/WARNING@raw_patient_hospital_66; COMPLETENESS/WARNING@raw_patient_hospital_67; COMPLETENESS/WARNING@raw_patient_hospital_68; COMPLETENESS/WARNING@raw_patient_hospital_69; COMPLETENESS/WARNING@raw_patient_hospital_71; DISTRIBUTION_INCONSISTENCY/WARNING@standardized_patients; LABEL_INTEGRITY/WARNING@standardized_patients; MULTIPLE_STAYS/WARNING@standardized_patients; PIPELINE_OUTPUT_DRIFT/BREAKING@standardized_patients; PLAUSIBILITY/WARNING@raw_patient_hospital_143; PLAUSIBILITY/WARNING@raw_patient_hospital_167; REIDENTIFICATION_RISK/WARNING@ai_ready_encounters; SEMANTIC_MISMATCH/WARNING@raw_apache_hospital_c2012; SEMANTIC_MISMATCH/WARNING@raw_patient_hospital_c2012",
+        "phat_hien_boi_bo_phat_hien_lech": true,
+        "hop_dong_bat_duoc": false,
+        "chi_ra_bang_ai": true,
+        "nhiem_ban_co_bo_phat_hien": "{\"ai_ready_encounters\": 0}",
+        "vi_pham_khong_co_bo_phat_hien": "DISTRIBUTION_INCONSISTENCY/WARNING@standardized_patients; LABEL_INTEGRITY/WARNING@standardized_patients; MULTIPLE_STAYS/WARNING@standardized_patients; REIDENTIFICATION_RISK/WARNING@ai_ready_encounters",
+        "nhiem_ban_khong_co": "{\"ai_ready_encounters\": 6024}",
+        "gate3_chan_khi_khong_co": "-",
+        "khoi_phuc_sach": true,
+        "thoi_gian_giay": 53.4
+      },
+      {
+        "loi": "dao_nhan_ra_vien",
+        "bang_bi_sua_code": "ai_ready_encounters",
+        "bang_ai_do": "ai_ready_encounters",
+        "so_dong_bi_bien_doi_sai": "{\"ai_ready_encounters\": 6492}",
+        "phat_hien": true,
+        "vi_pham_co_bo_phat_hien": "COMPLETENESS/WARNING@raw_patient_hospital_120; COMPLETENESS/WARNING@raw_patient_hospital_152; COMPLETENESS/WARNING@raw_patient_hospital_202; COMPLETENESS/WARNING@raw_patient_hospital_440; COMPLETENESS/WARNING@raw_patient_hospital_56; COMPLETENESS/WARNING@raw_patient_hospital_59; COMPLETENESS/WARNING@raw_patient_hospital_60; COMPLETENESS/WARNING@raw_patient_hospital_63; COMPLETENESS/WARNING@raw_patient_hospital_66; COMPLETENESS/WARNING@raw_patient_hospital_67; COMPLETENESS/WARNING@raw_patient_hospital_68; COMPLETENESS/WARNING@raw_patient_hospital_69; COMPLETENESS/WARNING@raw_patient_hospital_71; DISTRIBUTION_INCONSISTENCY/WARNING@standardized_patients; LABEL_INTEGRITY/BREAKING@ai_ready_encounters; LABEL_INTEGRITY/WARNING@standardized_patients; MULTIPLE_STAYS/WARNING@standardized_patients; PLAUSIBILITY/WARNING@raw_patient_hospital_143; PLAUSIBILITY/WARNING@raw_patient_hospital_167; REIDENTIFICATION_RISK/WARNING@ai_ready_encounters; SEMANTIC_MISMATCH/WARNING@raw_apache_hospital_c2012; SEMANTIC_MISMATCH/WARNING@raw_patient_hospital_c2012",
+        "phat_hien_boi_bo_phat_hien_lech": false,
+        "hop_dong_bat_duoc": false,
+        "chi_ra_bang_ai": false,
+        "nhiem_ban_co_bo_phat_hien": "{\"ai_ready_encounters\": 0}",
+        "vi_pham_khong_co_bo_phat_hien": "LABEL_INTEGRITY/BREAKING@ai_ready_encounters; REIDENTIFICATION_RISK/WARNING@ai_ready_encounters",
+        "nhiem_ban_khong_co": "{\"ai_ready_encounters\": 0}",
+        "gate3_chan_khi_khong_co": "LABEL_INTEGRITY/BREAKING@ai_ready_encounters",
+        "khoi_phuc_sach": true,
+        "thoi_gian_giay": 79.9
+      }
+    ]
+  },
+  "E8_lineage_tu_dong": {
+    "openlineage": true,
+    "canh_trong_db": 12772,
+    "canh_tu_dong": 12733,
+    "canh_tu_dong_truc_tiep": 12526,
+    "canh_tu_dong_gian_tiep": 207,
+    "gop_vien_tu_dong": 113,
+    "gop_vien_viet_tay": 57,
+    "gop_vien_chung": 57,
+    "do_phu_so_voi_viet_tay": 1.0,
+    "canh_thieu": 0,
+    "canh_thua": 56,
+    "lan_dung_du_phong": 0,
+    "doi_cong_thuc_phat_hien": "1/1",
+    "sua_code_ban_do_tro_ve": true,
+    "vi_du_chung": [
+      [
+        "raw_apache_hospital_*",
+        "eyes",
+        "standardized_patients",
+        "gcs"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "gcs",
+        "standardized_patients",
+        "gcs"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "motor",
+        "standardized_patients",
+        "gcs"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "verbal",
+        "standardized_patients",
+        "gcs"
+      ],
+      [
+        "raw_lab_hospital_*",
+        "_file",
+        "standardized_labs",
+        "source_batch"
+      ]
+    ],
+    "vi_du_thieu": [],
+    "vi_du_thua": [
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "age"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "gcs"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "gender"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "heartrate_mean"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "height_cm"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "hospitaldischargestatus"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "icu_los_min"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "patient_id"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "person_id"
+      ],
+      [
+        "raw_apache_hospital_*",
+        "patientunitstayid",
+        "standardized_patients",
+        "source_batch"
+      ]
+    ],
+    "doi_cong_thuc": [
+      {
+        "doi_cong_thuc": "bmi_bo_chieu_cao",
+        "so_canh_truoc": 13,
+        "so_canh_sau_doi": 12,
+        "mat_canh_height_cm_bmi": true,
+        "lineage_changed_chi_tiet": "INFO: Lineage của ai_ready_encounters đổi so với lần ghi trước - công thức bớt 1 cạnh: standardized_patients.height_cm -> bmi (direct)",
+        "bo_phat_hien_lech_chi_tiet": "-",
+        "lineage_changed_khi_sua_code": "INFO: Lineage của ai_ready_encounters đổi so với lần ghi trước - công thức thêm 1 cạnh: standardized_patients.height_cm -> bmi (direct)",
+        "so_canh_sau_sua": 13,
+        "canh_bot": "standardized_patients.height_cm -> bmi (direct)",
+        "canh_them": "-",
+        "lineage_changed": true,
+        "bo_phat_hien_lech_bat_duoc": "-",
+        "sua_code_ban_do_tro_ve": true,
+        "thoi_gian_giay": 84.1
+      }
+    ]
   }
 }

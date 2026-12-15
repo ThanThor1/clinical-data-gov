@@ -3,10 +3,10 @@ Tạo tầng AI-READY bằng Apache Spark: các bảng GOLD TỔNG QUÁT (task-a
   - ai_ready_encounters : standardized_patients -> mỗi lượt nằm ICU một dòng (hành chính + nhân khẩu + trạng thái ra ICU / viện)
   - ai_ready_vitals     : standardized_vitals   -> mỗi lần đo sinh hiệu một dòng, giữ nguyên observation_offset
   - ai_ready_labs       : standardized_labs     -> mỗi kết quả xét nghiệm một dòng, giữ nguyên lab_offset
-  - ai_ready_icu_mortality : bảng mẫu nhỏ cũ (6 đặc trưng, nhãn tử vong lúc ra ICU), giữ lại cho tới khi có quyết định khác
 Người dùng AI phía sau tự lọc cửa sổ thời gian (24h / 48h ...), tự gom đặc trưng và tự định nghĩa nhãn từ các bảng này.
 Hệ thống quản trị CHỈ: kiểm tra nguồn gốc, giả danh hóa, chặn bằng gate3, ghi datasheet, đăng ký catalog, thu lineage.
-(Đã bỏ ai_ready_mortality_24h: 23 đặc trưng 24 giờ đầu nằm ngoài ranh giới trách nhiệm của tầng quản trị.)
+(Đã bỏ ai_ready_mortality_24h - 23 đặc trưng 24 giờ đầu - và ai_ready_icu_mortality - bảng nháp 6 đặc trưng + nhãn
+tử vong ICU: gom đặc trưng / định nghĩa nhãn cho một bài toán nằm ngoài ranh giới trách nhiệm của tầng quản trị.)
 
 Mỗi bảng đi qua các bước:
 
@@ -46,11 +46,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 STD_DIR = lake.tier_dir("standardized")       # MinIO khi có LAKE_URI, không thì data/standardized
 AI_DIR = lake.tier_dir("ai_ready")
 
-AI = "ai_ready_icu_mortality"
 ACTOR = "pipeline_service"
-
-COT_AI = ["patient_hash", "person_hash", "age", "gender", "weight_kg", "heartrate_mean",
-          "creatinine_max", "glucose_mean", "icu_mortality"]
 
 # ----- Ba bảng gold tổng quát -----
 AI_ENC, AI_VIT, AI_LAB = "ai_ready_encounters", "ai_ready_vitals", "ai_ready_labs"
@@ -93,39 +89,6 @@ def _gia_danh(df, secret=None):
         df = df.select("*", _cot_nguoi(df))
     df = pseudonymize_spark(df, "patient_id", "patient_hash", secret)
     return pseudonymize_spark(df, "person_id", "person_hash", secret)
-
-
-def calc_lab_features(lab):
-    """Mỗi bệnh nhân một dòng: creatinine cao nhất, glucose trung bình (mg/dL)."""
-    from pyspark.sql import functions as F
-
-    ten = F.col("lab_name")
-    return (lab.where(ten.isin("creatinine", "glucose"))
-            .groupBy("patient_id")
-            .agg(F.max(F.when(ten == "creatinine", F.col("lab_value"))).alias("creatinine_max"),
-                 F.round(F.avg(F.when(ten == "glucose", F.col("lab_value"))), 2).alias("glucose_mean")))
-
-
-def build_ai_ready(benh_nhan, xet_nghiem=None, secret=None):
-    from pyspark.sql import functions as F
-
-    # Đặc trưng xét nghiệm (bệnh nhân không làm xét nghiệm -> trống)
-    if xet_nghiem is not None:
-        benh_nhan = benh_nhan.join(calc_lab_features(xet_nghiem), "patient_id", "left")
-    else:
-        benh_nhan = (benh_nhan.withColumn("creatinine_max", F.lit(None).cast("double"))
-                     .withColumn("glucose_mean", F.lit(None).cast("double")))
-
-    # Giả danh patient_id -> patient_hash (HMAC-SHA256, không dò ngược được nếu không có khóa)
-    benh_nhan = _gia_danh(benh_nhan, secret)
-    return benh_nhan.select(
-        "patient_hash", "person_hash", "age", "gender", "weight_kg",
-        F.col("heartrate_mean").cast("double").alias("heartrate_mean"),
-        "creatinine_max", "glucose_mean",
-        # Nhãn icu_mortality: 1 nếu tử vong trong ICU, còn lại 0 (lỗi pipeline giả lập: đảo nhãn)
-        (F.when(F.col("unitdischargestatus") == "Expired", 0).otherwise(1) if loi_pipeline() == "dao_nhan_tu_vong"
-         else F.when(F.col("unitdischargestatus") == "Expired", 1).otherwise(0)).alias("icu_mortality"),
-    )
 
 
 def source_system_col(cot_vien="source_hospital"):
@@ -172,11 +135,16 @@ def build_encounters(benh_nhan, secret=None, quy_tac=None):
     # (select("*", person_id) khi cột đã có sẽ sinh hai cột trùng tên -> AMBIGUOUS_REFERENCE)
     benh_nhan = benh_nhan.select("*", source_system_col().alias("_source_system"))
     benh_nhan = _gia_danh(benh_nhan, secret)
+    ra_vien = F.col("hospitaldischargestatus")
+    if loi_pipeline() == "dao_nhan_ra_vien":           # lỗi pipeline giả lập (inject_errors.LOI_PIPELINE): đảo nhãn
+        ra_vien = (F.when(ra_vien == "Expired", F.lit("Alive")).when(ra_vien == "Alive", F.lit("Expired"))
+                   .otherwise(ra_vien))
     return benh_nhan.select(
         "patient_hash", "person_hash", F.col("_source_system").alias("source_system"),
         F.col("age").cast("int").alias("age"), "gender", F.col("weight_kg").cast("double").alias("weight_kg"),
         F.col("height_cm").cast("double").alias("height_cm"), bmi.alias("bmi"), F.col("gcs").cast("int").alias("gcs"),
-        F.col("icu_los_min").cast("int").alias("icu_los_min"), "unitdischargestatus", "hospitaldischargestatus")
+        F.col("icu_los_min").cast("int").alias("icu_los_min"), "unitdischargestatus",
+        ra_vien.alias("hospitaldischargestatus"))
 
 
 def build_vitals(sinh_hieu, benh_nhan, secret=None):
@@ -293,47 +261,18 @@ def _tao_gold(spark, db_path, std_dir, ai_dir):
     return ket_qua
 
 
-def _tao_ai_ready(spark, db_path, std_dir, ai_dir):
-    """Tạo ai_ready_icu_mortality. Trả về DataFrame pandas đã lưu, None nếu bị chặn / thiếu đầu vào."""
-    # Kiểm tra nguồn gốc đầu vào: phải đúng là phiên bản pipeline đã ghi (khớp checksum)
-    dau_vao = []
-    doc = {}
-    for ten_bang, bat_buoc in (("standardized_patients", True), ("standardized_labs", False)):
-        doc[ten_bang], dat = _doc_dau_vao(spark, db_path, std_dir, ten_bang, bat_buoc, dau_vao, AI)
-        if not dat:
-            return None
-
-    # Giữ trong bộ nhớ: bảng được dùng nhiều lần (hồ sơ cho cổng, gate3, rồi ghi Delta).
-    # Lineage standardized -> ai_ready thu sau khi ghi (openlineage_ingest.thu_lineage trong _kiem_tra_va_ghi)
-    ai = build_ai_ready(doc["standardized_patients"], doc["standardized_labs"]).cache()
-    out = lake.join(ai_dir, AI)
-    try:
-        ho_so = _kiem_tra_va_ghi(spark, db_path, AI, ai, dau_vao, out,
-                                 " + ".join(t for t, df in doc.items() if df is not None), doc)
-    finally:
-        ai.unpersist()
-    if ho_so is None:
-        return None
-    # Bảng AI-ready chỉ vài nghìn dòng: trả về dạng pandas cho tiện in / so sánh (đọc bằng deltalake)
-    return lake.delta_table(out).to_pandas()
-
-
-def main(db_path=None, std_dir=STD_DIR, ai_dir=AI_DIR, spark=None, ket_qua_24h=None, ket_qua_gold=None):
+def main(db_path=None, std_dir=STD_DIR, ai_dir=AI_DIR, spark=None, ket_qua_gold=None):
     """
-    Tạo tầng AI-ready từ tầng standardized (cùng một lần chạy pipeline). Trả về DataFrame pandas của
-    ai_ready_icu_mortality, None nếu bị chặn. Truyền dict `ket_qua_gold` để nhận ba bảng gold (xem _tao_gold).
-    `ket_qua_24h` giữ lại cho lời gọi cũ: bảng ai_ready_mortality_24h đã bỏ nên khóa "df" luôn là None.
+    Tạo tầng AI-ready (ba bảng gold) từ tầng standardized, cùng một lần chạy pipeline. Trả về DataFrame pandas của
+    ai_ready_encounters, None nếu bị chặn / thiếu đầu vào. Truyền dict `ket_qua_gold` để nhận cả ba bảng (xem _tao_gold).
     """
     lake.makedirs(ai_dir)
     spark = spark or get_spark()
     with pipeline_run(ACTOR, "tạo tầng AI-ready", db_path):
-        ket_qua = _tao_ai_ready(spark, db_path, std_dir, ai_dir)
         gold = _tao_gold(spark, db_path, std_dir, ai_dir)
         if ket_qua_gold is not None:
             ket_qua_gold.update(gold)
-        if ket_qua_24h is not None:
-            ket_qua_24h["df"] = None
-        return ket_qua
+        return gold["encounters"]
 
 
 if __name__ == "__main__":

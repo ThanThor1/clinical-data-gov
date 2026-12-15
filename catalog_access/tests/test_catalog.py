@@ -46,7 +46,7 @@ def test_tang_sai_bi_tu_choi(db_path):
 def test_liet_ke_va_xoa(db_path):
     register_dataset("raw_patient_hospital_A", "Bệnh viện A", "raw", "IT A", db_path=db_path)
     register_dataset("raw_patient_hospital_B", "Bệnh viện B", "raw", "IT B", db_path=db_path)
-    register_dataset("ai_ready_icu_mortality", "Toàn hệ thống", "ai_ready", "AI", db_path=db_path)
+    register_dataset("ai_ready_encounters", "Toàn hệ thống", "ai_ready", "AI", db_path=db_path)
     assert len(list_datasets(db_path=db_path)) == 3
     assert [d["name"] for d in list_datasets(tier="raw", db_path=db_path)] == [
         "raw_patient_hospital_A", "raw_patient_hospital_B"]
@@ -114,12 +114,12 @@ def test_read_table_an_cot_nhay_cam_va_ghi_audit(tmp_path, db_path):
 
 def test_write_table_kiem_tra_quyen_ghi(tmp_path, db_path):
     df = pd.DataFrame({"patient_hash": ["a" * 64], "age": [40]})
-    dich = tmp_path / "ai" / "ai_ready_icu_mortality.csv"
+    dich = tmp_path / "ai" / "ai_ready_encounters.csv"
     with pytest.raises(AccessDenied):
-        write_table("researcher_bob", "ai_ready_icu_mortality", df, path=str(dich), db_path=db_path)
+        write_table("researcher_bob", "ai_ready_encounters", df, path=str(dich), db_path=db_path)
     assert not dich.exists()
 
-    assert write_table("pipeline_service", "ai_ready_icu_mortality", df, path=str(dich), db_path=db_path) == str(dich)
+    assert write_table("pipeline_service", "ai_ready_encounters", df, path=str(dich), db_path=db_path) == str(dich)
     assert pd.read_csv(dich).equals(df)
     assert get_audit_logs(db_path=db_path)[0]["lam_gi"] == "write:ai_ready"
 

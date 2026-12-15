@@ -11,8 +11,10 @@ from governance.lineage import (
     record_sample_lineage,
 )
 
-AI = "ai_ready_icu_mortality"
-AI_24H = "ai_ready_mortality_24h"
+ENC, VIT, LAB = "ai_ready_encounters", "ai_ready_vitals", "ai_ready_labs"   # ba bảng gold tổng quát
+# Tra theo BẢNG (thận trọng): raw_patient / raw_vital đi qua standardized_patients, bảng mà cả ba bảng AI-ready dùng
+# (ai_ready_vitals / ai_ready_labs dùng standardized_patients để lọc dòng mồ côi)
+BA_BANG_AI = [ENC, LAB, VIT]
 
 
 def test_ghi_lineage_khong_trung(db_path):
@@ -39,7 +41,7 @@ def test_do_thi_co_node_cot_va_node_bang(db_path):
     assert g.nodes["raw_patient_hospital_B.admissionweight"]["kind"] == "column"
     assert g.nodes["raw_patient_hospital_B"]["kind"] == "table"
     assert g.has_edge("raw_patient_hospital_B", "standardized_patients")
-    assert g.has_edge("standardized_patients.weight_kg", f"{AI}.weight_kg")
+    assert g.has_edge("standardized_patients.weight_kg", f"{ENC}.weight_kg")
 
 
 def test_bang_raw_patient_va_vital_noi_toi_ai_ready(db_path):
@@ -47,34 +49,31 @@ def test_bang_raw_patient_va_vital_noi_toi_ai_ready(db_path):
     for vien in "ABC":
         for loai in ("patient", "vital"):
             bang = f"raw_{loai}_hospital_{vien}"
-            assert get_affected_ai_tables(bang, db_path=db_path) == [AI, AI_24H], bang
+            assert get_affected_ai_tables(bang, db_path=db_path) == BA_BANG_AI, bang
         assert get_downstream_tables(f"raw_patient_hospital_{vien}", db_path=db_path) == [
-            AI, AI_24H, "standardized_patients"]
+            *BA_BANG_AI, "standardized_patients"]
         assert get_downstream_tables(f"raw_vital_hospital_{vien}", db_path=db_path) == [
-            AI, AI_24H, "standardized_patients", "standardized_vitals"]
+            *BA_BANG_AI, "standardized_patients", "standardized_vitals"]
 
 
 def test_bang_raw_lab_toi_ai_ready_qua_standardized_labs(db_path):
-    """AI-ready ghép từ 2 bảng standardized: raw_lab -> standardized_labs -> đặc trưng xét nghiệm."""
+    """ai_ready_labs ghép từ 2 bảng standardized: raw_lab -> standardized_labs (+ standardized_patients lọc mồ côi)."""
     record_sample_lineage(db_path)
     for vien in "ABC":
         bang = f"raw_lab_hospital_{vien}"
-        assert get_downstream_tables(bang, db_path=db_path) == [AI, AI_24H, "standardized_labs"]
-        assert get_affected_ai_tables(bang, "labresult", db_path) == [AI, AI_24H]
-        duong = get_impact_paths(bang, "labresult", db_path)
-        assert [p for p in duong if f"{AI}." in p] == [
-            f"{bang}.labresult -> standardized_labs.lab_value -> {AI}.creatinine_max",
-            f"{bang}.labresult -> standardized_labs.lab_value -> {AI}.glucose_mean"]
-        # Bảng 24h: 10 đặc trưng xét nghiệm
-        assert len([p for p in duong if f"{AI_24H}." in p]) == 10
+        assert get_downstream_tables(bang, db_path=db_path) == [LAB, "standardized_labs"]
+        assert get_affected_ai_tables(bang, "labresult", db_path) == [LAB]
+        # Bảng gold tổng quát: giữ nguyên giá trị từng lần xét nghiệm, không gom đặc trưng
+        assert get_impact_paths(bang, "labresult", db_path) == [
+            f"{bang}.labresult -> standardized_labs.lab_value -> {LAB}.lab_value"]
     g = build_graph(db_path)
-    assert g.has_edge("standardized_labs", AI) and g.has_edge("standardized_patients", AI)
+    assert g.has_edge("standardized_labs", LAB) and g.has_edge("standardized_patients", LAB)
 
 
 def test_ghi_lai_lineage_cap_nhat_mo_ta_bien_doi(db_path):
-    record_lineage("standardized_patients", AI, {"patient_id": "patient_hash"}, "giả danh hóa SHA-256",
+    record_lineage("standardized_patients", ENC, {"patient_id": "patient_hash"}, "giả danh hóa SHA-256",
                    db_path=db_path)
-    record_lineage("standardized_patients", AI, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256",
+    record_lineage("standardized_patients", ENC, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256",
                    db_path=db_path)
     canh = get_lineage_edges(db_path)
     assert len(canh) == 1 and canh[0]["transformation"] == "giả danh hóa HMAC-SHA256"
@@ -84,35 +83,37 @@ def test_du_duong_di_muc_cot_cho_ca_3_vien(db_path):
     """Các cột mà inject_errors làm hỏng phải nối được tới AI-ready ở cả 3 viện."""
     record_sample_lineage(db_path)
     for vien in "ABC":
-        for bang, cot, cot_ai in [
-            (f"raw_patient_hospital_{vien}", "admissionweight", "weight_kg"),
-            (f"raw_patient_hospital_{vien}", "gender", "gender"),
-            (f"raw_patient_hospital_{vien}", "age", "age"),
-            (f"raw_patient_hospital_{vien}", "patientunitstayid", "patient_hash"),
-            (f"raw_vital_hospital_{vien}", "heartrate", "heartrate_mean"),
+        for bang, cot, cot_ai, bang_ai in [
+            (f"raw_patient_hospital_{vien}", "admissionweight", "weight_kg", [ENC]),
+            (f"raw_patient_hospital_{vien}", "gender", "gender", [ENC]),
+            (f"raw_patient_hospital_{vien}", "age", "age", [ENC]),
+            # mã bệnh nhân -> patient_hash của cả ba bảng (vitals / labs: cột khóa ghép + lọc mồ côi)
+            (f"raw_patient_hospital_{vien}", "patientunitstayid", "patient_hash", BA_BANG_AI),
+            (f"raw_vital_hospital_{vien}", "heartrate", "heartrate", [VIT]),
+            (f"raw_lab_hospital_{vien}", "labresult", "lab_value", [LAB]),
         ]:
-            assert get_affected_ai_tables(bang, cot, db_path) == [AI, AI_24H], (bang, cot)
-            assert any(p.endswith(f"{AI}.{cot_ai}") for p in get_impact_paths(bang, cot, db_path)), (bang, cot)
+            assert get_affected_ai_tables(bang, cot, db_path) == bang_ai, (bang, cot)
+            assert any(p.endswith(f"{bang_ai[-1]}.{cot_ai}") for p in get_impact_paths(bang, cot, db_path)), (bang, cot)
 
 
 def test_tra_theo_cot(db_path):
     record_sample_lineage(db_path)
-    assert get_affected_ai_tables("raw_patient_hospital_B", "admissionweight", db_path) == [AI, AI_24H]
-    assert get_affected_ai_tables("raw_vital_hospital_A", "heartrate", db_path) == [AI, AI_24H]
-    # Cột chỉ dùng cho bảng 24h
-    assert get_affected_ai_tables("raw_vital_hospital_A", "temperature", db_path) == [AI_24H]
-    assert get_affected_ai_tables("raw_apache_hospital_A", "eyes", db_path) == [AI_24H]
+    assert get_affected_ai_tables("raw_patient_hospital_B", "admissionweight", db_path) == [ENC]
+    assert get_affected_ai_tables("raw_vital_hospital_A", "heartrate", db_path) == [VIT]
+    assert get_affected_ai_tables("raw_vital_hospital_A", "temperature", db_path) == [VIT]
+    assert get_affected_ai_tables("raw_apache_hospital_A", "eyes", db_path) == [ENC]
+    assert get_affected_ai_tables("raw_patient_hospital_A", "admissionheight", db_path) == [ENC]
     duong = get_impact_paths("raw_patient_hospital_B", "admissionweight", db_path)
     assert duong == ["raw_patient_hospital_B.admissionweight -> standardized_patients.weight_kg"
-                     f" -> {AI}.weight_kg",
+                     f" -> {ENC}.bmi",
                      "raw_patient_hospital_B.admissionweight -> standardized_patients.weight_kg"
-                     f" -> {AI_24H}.bmi"]
+                     f" -> {ENC}.weight_kg"]
 
 
 def test_cot_chua_co_lineage_thi_tra_theo_bang(db_path):
     record_sample_lineage(db_path)
     # ethnicity không có trong lineage -> tra theo bảng (thận trọng)
-    assert get_affected_ai_tables("raw_patient_hospital_A", "ethnicity", db_path) == [AI, AI_24H]
+    assert get_affected_ai_tables("raw_patient_hospital_A", "ethnicity", db_path) == BA_BANG_AI
 
 
 def test_cot_khong_chay_toi_ai_thi_khong_anh_huong(db_path):
@@ -133,7 +134,7 @@ def test_nhan_dien_tang_qua_bang_datasets(db_path):
 
 
 def test_bang_ai_ready_tu_anh_huong_chinh_no(db_path):
-    assert get_affected_ai_tables(AI, db_path=db_path) == [AI]
+    assert get_affected_ai_tables(ENC, db_path=db_path) == [ENC]
 
 
 def test_bang_khong_co_lineage(db_path):

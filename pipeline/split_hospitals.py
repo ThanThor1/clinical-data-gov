@@ -29,7 +29,7 @@ LAB_DATA_ORIGINAL = os.path.join(LANDING_DIR, "lab.csv")
 PATIENT_DATA_ORIGINAL = os.path.join(LANDING_DIR, "patient.csv")
 VITAL_PERIODIC_DATA_ORIGINAL = os.path.join(LANDING_DIR, "vitalPeriodic.csv")
 
-# Bảng không bắt buộc: chưa tải thì bỏ qua (GCS của bảng ai_ready_mortality_24h để trống)
+# Bảng không bắt buộc: chưa tải thì bỏ qua (cột gcs của ai_ready_encounters để trống)
 FILE_TUY_CHON = ("apacheApsVar.csv",)
 
 

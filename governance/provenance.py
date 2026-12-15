@@ -490,7 +490,7 @@ def format_trace(nut: dict, thut_le: str = "") -> list[str]:
 
 
 if __name__ == "__main__":
-    moi_nhat = get_latest_version("ai_ready_icu_mortality")
+    moi_nhat = get_latest_version("ai_ready_encounters")
     if not moi_nhat:
         print("Chưa có phiên bản AI-ready nào. Chạy: python run_demo.py --reset")
     else:

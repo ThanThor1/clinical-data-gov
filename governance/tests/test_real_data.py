@@ -13,7 +13,7 @@ from governance.contracts import find_contract
 from governance.gates import check_gate
 from governance.lineage import record_sample_lineage
 from governance.readiness import evaluate_privacy
-from governance.sample_data import build_ai_ready, standardize_patients, top_hospitals
+from governance.sample_data import build_encounters, standardize_patients, top_hospitals
 from governance.violation_engine import get_violations
 
 STAGING = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "02_staging"))
@@ -47,8 +47,8 @@ def test_du_lieu_that_sach_deu_dat(db_path, raw):
                 assert dat, (ten, cong, loi)
 
     # gate1 / gate2 chỉ chạy trên lô raw; bảng AI-ready qua phần quyền riêng tư của gate3
-    ai = build_ai_ready(standardize_patients(raw))
-    assert evaluate_privacy("ai_ready_icu_mortality", ai.columns, find_contract("ai_ready_icu_mortality"))[0] == []
+    ai = build_encounters(standardize_patients(raw))
+    assert evaluate_privacy("ai_ready_encounters", ai.columns, find_contract("ai_ready_encounters"))[0] == []
 
     # Không có lỗi BREAKING; cảnh báo duy nhất mong đợi: 1 dòng nhịp tim < 20 ở viện C
     assert get_violations(db_path, severity="BREAKING") == []
@@ -68,4 +68,4 @@ def test_du_lieu_that_vien_hang_2_doi_ten_bi_chan(db_path, raw):
     assert dat is False
     v = get_violations(db_path)[0]
     assert (v["error_type"], v["severity"], v["hospital"], v["affected_ai_table"]) == (
-        "SCHEMA_COLUMN_RENAMED", "BREAKING", f"Bệnh viện {vien}", "ai_ready_icu_mortality,ai_ready_mortality_24h")
+        "SCHEMA_COLUMN_RENAMED", "BREAKING", f"Bệnh viện {vien}", "ai_ready_encounters")

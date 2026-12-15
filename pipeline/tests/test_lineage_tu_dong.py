@@ -10,7 +10,7 @@ from governance.lineage import get_lineage_edges
 from governance.violation_engine import get_violations
 from pipeline import inject_errors
 
-AI_24H = "ai_ready_mortality_24h"
+ENC = "ai_ready_encounters"
 
 
 @pytest.fixture
@@ -68,14 +68,15 @@ def test_pipeline_thu_lineage_tu_dong_va_bat_doi_cong_thuc(mt, can_openlineage):
     # Giữa các tầng chỉ còn cạnh tự động: không bảng nào dùng danh sách viết tay
     assert {c["origin"] for c in canh if c["target_table"].startswith(("standardized_", "ai_ready_"))} == {"openlineage"}
     assert {c["target_table"] for c in canh} >= {"standardized_patients", "standardized_labs", "standardized_vitals",
-                                                 "ai_ready_icu_mortality", AI_24H}
+                                                 ENC, "ai_ready_vitals",
+                                                 "ai_ready_labs"}
     assert not [v for v in get_violations(mt["db"]) if v["error_type"] in ("LINEAGE_FALLBACK", "LINEAGE_CHANGED")]
 
     with inject_errors.gay_loi_pipeline("bmi_bo_chieu_cao"):
         run_id = _chay(mt, spark)
-    bmi = {c["source_column"] for c in get_lineage_edges(mt["db"], AI_24H) if c["target_column"] == "bmi"
+    bmi = {c["source_column"] for c in get_lineage_edges(mt["db"], ENC) if c["target_column"] == "bmi"
            and c["kind"] == "direct"}
     assert bmi == {"weight_kg"}
     doi = [v for v in get_violations(mt["db"], run_id=run_id) if v["error_type"] == "LINEAGE_CHANGED"]
-    assert [(v["affected_table"], v["severity"]) for v in doi] == [(AI_24H, "INFO")]
+    assert [(v["affected_table"], v["severity"]) for v in doi] == [(ENC, "INFO")]
     assert "bớt 1 cạnh: standardized_patients.height_cm -> bmi (direct)" in doi[0]["details"]

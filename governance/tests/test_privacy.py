@@ -10,15 +10,15 @@ from governance.contracts import find_contract, load_contracts
 from governance.gates import check_gate
 from governance.privacy import check_privacy, get_secret, pseudonymize_id, pseudonymize_series, sensitive_column_names
 from governance.readiness import evaluate_privacy
-from governance.sample_data import build_ai_ready, make_hospital, standardize_patients
+from governance.sample_data import build_encounters, make_hospital, standardize_patients
 
-AI = "ai_ready_icu_mortality"
+AI = "ai_ready_encounters"
 KHOA = b"khoa-kiem-thu-0123456789abcdef"
 
 
 @pytest.fixture
 def ai_df():
-    return build_ai_ready(standardize_patients({v: make_hospital(v) for v in "ABC"}))
+    return build_encounters(standardize_patients({v: make_hospital(v) for v in "ABC"}))
 
 
 def test_hmac_on_dinh_va_phu_thuoc_khoa():

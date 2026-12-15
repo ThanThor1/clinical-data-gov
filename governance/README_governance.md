@@ -203,8 +203,8 @@ else:
 # Biến đổi KHÔNG chạy trong Spark thì khai báo tay (gọi lại nhiều lần không bị trùng); kind / origin là tùy chọn:
 record_lineage("raw_patient_hospital_B", "standardized_patients",
                {"admissionweight": "weight_kg", "patientunitstayid": "patient_id"})
-record_lineage("standardized_patients", "ai_ready_icu_mortality",
-               {"weight_kg": "weight_kg"}, transformation="chọn biến đầu vào AI", kind="direct", origin="manual")
+record_lineage("standardized_patients", "ai_ready_encounters",
+               {"weight_kg": "weight_kg"}, transformation="ép số thực", kind="direct", origin="manual")
 ```
 
 Bên trong nền tảng (governance-api, kiểm thử) gọi thẳng `governance.gates.check_gate` / `governance.lineage`; mọi hàm

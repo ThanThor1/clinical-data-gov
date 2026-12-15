@@ -11,7 +11,6 @@ from governance.sample_data import make_eav_source
 from governance.violation_engine import get_violations
 from pipeline import source_adapters
 
-AI = "ai_ready_icu_mortality"
 
 
 @pytest.fixture
@@ -91,19 +90,18 @@ def test_lineage_tu_tham_so_goc_toi_ai_ready(db_path):
     record_sample_lineage(db_path, ["c2012"])
     assert sources.record_source_lineage(["c2012", "146"], db_path) > 20       # viện eICU không có cạnh nguồn
     duong_di = get_impact_paths("nguon_challenge2012", "Weight", db_path)
-    assert duong_di == ["nguon_challenge2012.Weight -> raw_patient_hospital_c2012.admissionweight -> "
-                        "standardized_patients.weight_kg -> ai_ready_icu_mortality.weight_kg",
-                        "nguon_challenge2012.Weight -> raw_patient_hospital_c2012.admissionweight -> "
-                        "standardized_patients.weight_kg -> ai_ready_mortality_24h.bmi"]
-    # GCS: tham số gốc -> bảng APACHE (thấp nhất 24 giờ đầu) -> standardized_patients.gcs -> bảng 24h
+    goc = "nguon_challenge2012.Weight -> raw_patient_hospital_c2012.admissionweight -> standardized_patients.weight_kg"
+    assert duong_di == [f"{goc} -> ai_ready_encounters.bmi", f"{goc} -> ai_ready_encounters.weight_kg"]
+    # GCS: tham số gốc -> bảng APACHE (thấp nhất 24 giờ đầu) -> standardized_patients.gcs -> ai_ready_encounters
     assert get_impact_paths("nguon_challenge2012", "GCS", db_path) == [
         "nguon_challenge2012.GCS -> raw_apache_hospital_c2012.gcs -> standardized_patients.gcs -> "
-        "ai_ready_mortality_24h.gcs"]
-    # Nhãn gốc chảy vào cả nhãn ICU (bảng cũ) lẫn nhãn bệnh viện (bảng 24h)
+        "ai_ready_encounters.gcs"]
+    # Nhãn gốc chảy vào hai cột trạng thái ra ICU / ra viện của ai_ready_encounters
     nhan = get_impact_paths("nguon_challenge2012_outcomes", "In-hospital_death", db_path)
-    assert any(p.endswith(f"{AI}.icu_mortality") for p in nhan)
+    assert any(p.endswith("standardized_patients.unitdischargestatus -> ai_ready_encounters.unitdischargestatus")
+               for p in nhan)
     assert any(p.endswith("raw_patient_hospital_c2012.hospitaldischargestatus -> standardized_patients."
-                          "hospitaldischargestatus -> ai_ready_mortality_24h.mortality") for p in nhan)
+                          "hospitaldischargestatus -> ai_ready_encounters.hospitaldischargestatus") for p in nhan)
 
 
 def test_nguon_khac_dinh_nghia_nhan_thi_canh_bao(db_path):
@@ -114,8 +112,10 @@ def test_nguon_khac_dinh_nghia_nhan_thi_canh_bao(db_path):
     assert set(theo_bang) == {"raw_patient_hospital_c2012", "raw_vital_hospital_c2012", "raw_apache_hospital_c2012"}
     v = theo_bang["raw_patient_hospital_c2012"]
     assert (v["error_type"], v["severity"]) == ("SEMANTIC_MISMATCH", "WARNING")
-    # Nhãn ICU chỉ chảy vào bảng cũ; bảng 24h dùng hospitaldischargestatus (đúng định nghĩa) nên không bị ảnh hưởng
-    assert "in_hospital_death" in v["details"] and v["affected_ai_table"] == AI and v["action"] == "cảnh báo"
-    # SaO2 khí máu động mạch của Challenge 2012 so với SpO2 đo qua da của hợp đồng -> ảnh hưởng sao2_* của bảng 24h
+    # unitdischargestatus chảy vào cột unitdischargestatus giữ nguyên của encounters
+    assert "in_hospital_death" in v["details"] and v["action"] == "cảnh báo"
+    assert v["affected_ai_table"] == "ai_ready_encounters"
+    # SaO2 khí máu động mạch của Challenge 2012 so với SpO2 đo qua da của hợp đồng -> ảnh hưởng sao2 của ai_ready_vitals
     v = theo_bang["raw_vital_hospital_c2012"]
-    assert "arterial_oxygen_saturation" in v["details"] and v["affected_ai_table"] == "ai_ready_mortality_24h"
+    assert "arterial_oxygen_saturation" in v["details"] and v["affected_ai_table"] == "ai_ready_vitals"
+    assert theo_bang["raw_apache_hospital_c2012"]["affected_ai_table"] == "ai_ready_encounters"

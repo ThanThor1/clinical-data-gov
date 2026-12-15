@@ -20,7 +20,7 @@ Chạy:
 
 Lỗi do PIPELINE (code biến đổi sai, dữ liệu nguồn vẫn đúng) - bật bằng biến môi trường cho một lần chạy:
     PIPELINE_LOI_GIA_LAP=can_nang_pound   python -m pipeline.standardize
-    PIPELINE_LOI_GIA_LAP=dao_nhan_tu_vong python -m pipeline.build_ai_ready
+    PIPELINE_LOI_GIA_LAP=dao_nhan_ra_vien python -m pipeline.build_ai_ready
 Phiên bản code của lần chạy có thêm '+loi.<tên>' (governance/provenance.get_code_version).
 """
 
@@ -63,7 +63,8 @@ MG_DL_MOI_MMOL_L = 18.016
 BIEN_LOI_PIPELINE = "PIPELINE_LOI_GIA_LAP"
 LOI_PIPELINE = {
     "can_nang_pound": ("standardized_patients", "standardize đổi cân nặng sang pound (x2,20462) mà vẫn ghi vào weight_kg"),
-    "dao_nhan_tu_vong": ("ai_ready_icu_mortality", "build_ai_ready đảo nhãn: Expired -> 0, còn lại -> 1"),
+    "dao_nhan_ra_vien": ("ai_ready_encounters",
+                         "build_encounters đảo trạng thái ra viện: Expired <-> Alive (cột hospitaldischargestatus)"),
 }
 # Đổi CÔNG THỨC (cũng bật bằng PIPELINE_LOI_GIA_LAP) nhưng số liệu vẫn trông bình thường: bộ phát hiện lệch đầu ra
 # (governance/pipeline_drift.py) khó bắt; lineage tự động (OpenLineage) phải thấy cạnh đổi -> LINEAGE_CHANGED.

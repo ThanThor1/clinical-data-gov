@@ -18,7 +18,7 @@
 # v1.1: hospitalid không còn bắt buộc (chỉ eICU có; nguồn của lô lấy từ đường dẫn gửi lên),
 #       thêm semantics cho unitdischargestatus
 # v1.2: thêm admissionheight, unitdischargeoffset, hospitaldischargestatus (không bắt buộc) cho bảng
-#       ai_ready_mortality_24h; không đặt min/max ở tầng raw, giá trị phi sinh lý bị để trống khi chuẩn hóa
+#       ai_ready_encounters; không đặt min/max ở tầng raw, giá trị phi sinh lý bị để trống khi chuẩn hóa
 
 name: raw_patient
 description: Bảng bệnh nhân thô theo schema chuẩn (tên cột của eICU)
@@ -95,7 +95,7 @@ columns:
     semantics: icu_discharge_status
     description: Tình trạng lúc ra khỏi ICU (Alive / Expired)
 
-  # ----- v1.2: các cột cho mô hình dự đoán tử vong trong bệnh viện (ai_ready_mortality_24h) -----
+  # ----- v1.2: các cột cho mô hình dự đoán tử vong trong bệnh viện (nay ở ai_ready_encounters) -----
   # Không bắt buộc (nguồn cũ / dữ liệu giả có thể không có) và không đặt min/max: dữ liệu thật có chiều cao
   # 0,3 cm hay 600 cm -> để trống khi chuẩn hóa (standardized_patients.height_cm), không chặn cả lô
   admissionheight:

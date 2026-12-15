@@ -6,7 +6,7 @@ Kịch bản (tài liệu phân công mục 8):
      quyền riêng tư của gate3 -> không có lỗi BREAKING.
   2. Bệnh viện đông bệnh nhân thứ 2 (B của dữ liệu giả, 123 của dữ liệu thật) đổi tên cột
      admissionweight -> weight.
-  3. Hệ thống phát hiện, chặn, ghi violations (BREAKING), chỉ ra ai_ready_icu_mortality bị ảnh hưởng.
+  3. Hệ thống phát hiện, chặn, ghi violations (BREAKING), chỉ ra ai_ready_encounters bị ảnh hưởng.
   4. audit_log có dòng BLOCKED.
 
 Dữ liệu: dùng data/02_staging/hospital_A|B|C nếu có, không thì dùng dữ liệu giả (sample_data).
@@ -31,7 +31,7 @@ from governance.gates import check_gate
 from governance.lineage import record_sample_lineage
 from governance.readiness import evaluate_privacy
 from governance.sample_data import (
-    build_ai_ready,
+    build_encounters,
     make_hospital,
     standardize_patients,
     top_hospitals,
@@ -39,7 +39,7 @@ from governance.sample_data import (
 from governance.violation_engine import get_violations, summarize
 
 STAGING_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "02_staging"))
-AI = "ai_ready_icu_mortality"
+AI = "ai_ready_encounters"
 
 
 def tieu_de(chu: str) -> None:
@@ -123,7 +123,7 @@ def kich_ban_1_du_lieu_sach(raw: dict, db: str) -> bool:
     std_patients = standardize_patients(raw)
 
     print("Tầng AI-READY: gate3, phần quyền riêng tư (phần mức bộ dữ liệu cần Spark - xem pipeline.build_ai_ready)")
-    ai = build_ai_ready(std_patients)
+    ai = build_encounters(std_patients)
     loi, _ = evaluate_privacy(AI, ai.columns, find_contract(AI))
     print(f"  {AI:<26} {len(ai):>6} dòng | gate3 (riêng tư): {'CHẶN' if loi else 'ĐẠT '}")
     return tat_ca_dat and not loi
@@ -158,7 +158,7 @@ def kiem_tra_ket_qua(db: str, vp_dau: int, audit_dau: int, sach_dat: bool, loi_d
         ("Kịch bản 1: dữ liệu sạch đạt ở mọi cổng", sach_dat),
         ("Kịch bản 1: không có vi phạm BREAKING nào", not breaking_ngoai_kich_ban_2),
         (f"Kịch bản 2: dữ liệu viện {vien} bị chặn", not loi_dat),
-        ("violations có dòng BREAKING SCHEMA_COLUMN_RENAMED, ảnh hưởng ai_ready_icu_mortality",
+        ("violations có dòng BREAKING SCHEMA_COLUMN_RENAMED, ảnh hưởng ai_ready_encounters",
          bool(vp_doi_ten)),
         (f"audit_log có dòng BLOCKED cho raw_patient_hospital_{vien}", bool(audit_chan)),
     ]
