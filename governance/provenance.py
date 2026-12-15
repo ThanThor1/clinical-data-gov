@@ -26,6 +26,7 @@ Chạy thử: python -m governance.provenance   (in provenance của bảng AI-r
 """
 
 import hashlib
+import itertools
 import json
 import secrets
 from contextlib import contextmanager
@@ -535,7 +536,7 @@ def delta_history(file_path: str, limit: int = 20) -> list[dict]:
     if not is_delta_table(duong_dan):
         return []
     dong = []
-    for h in lake.delta_table(duong_dan).history()[:limit]:
+    for h in itertools.islice(lake.delta_table(duong_dan).history(), limit):
         luc = h.get("timestamp")
         dong.append({"version": h.get("version"), "operation": h.get("operation"), "engineInfo": h.get("engineInfo"),
                      "timestamp": datetime.fromtimestamp(luc / 1000).strftime("%Y-%m-%d %H:%M:%S") if luc else None})
