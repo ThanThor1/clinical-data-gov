@@ -1,7 +1,7 @@
 # Hợp đồng dữ liệu: bảng bệnh nhân CHUẨN HÓA (mọi bệnh viện cùng một khuôn)
 # Ý nghĩa các trường: xem contracts/raw_patient.yaml
 # v1.1: thêm source_batch (mỗi dòng biết mình đến từ đợt gửi nào -> provenance mức dòng)
-# v1.2: thêm height_cm, icu_los_min, hospitaldischargestatus, gcs (cho ai_ready_mortality_24h).
+# v1.2: thêm height_cm, icu_los_min, hospitaldischargestatus, gcs (cho bảng 24h cũ, nay dùng ở ai_ready_encounters).
 #       min / max của các cột mới là luật LÀM SẠCH: giá trị ngoài khoảng bị để trống khi chuẩn hóa
 # v1.3: thêm person_id (mã NGƯỜI, từ uniquepid) - gate3 kiểm tra một người nằm ICU nhiều lượt (governance/readiness.py)
 

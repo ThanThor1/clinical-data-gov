@@ -15,7 +15,7 @@ BENH_NHAN = [  # patient_id, age, icu_los_min, status, gender, weight_kg, height
     (1, 25, 300, "Alive", "M", 70.0, 175.0, 15),
     (2, 45, 300, "Expired", "F", 350.0, 160.0, 9),     # cân nặng ngoài [20, 300] -> BMI trống
     (3, 70, 300, "Alive", "F", 60.0, 150.0, 14),
-    (4, 85, 100, "Alive", "M", 80.0, 180.0, 15),       # nằm ICU < 240 phút -> ngoài cohort
+    (4, 85, 100, "Alive", "M", 80.0, 180.0, 15),       # nằm ICU ngắn: encounters KHÔNG lọc cohort nên vẫn giữ
 ]
 
 
@@ -24,7 +24,8 @@ def _bang_benh_nhan(spark):
 
     return (spark.createDataFrame(BENH_NHAN, "patient_id long, age int, icu_los_min int, hospitaldischargestatus "
                                              "string, gender string, weight_kg double, height_cm double, gcs int")
-            .withColumn("source_hospital", F.lit("A")))
+            .withColumn("source_hospital", F.lit("A"))
+            .withColumn("unitdischargestatus", F.col("hospitaldischargestatus")))
 
 
 def test_sua_nguong_trong_hop_dong_thi_dau_ra_va_phien_ban_doi(spark, tmp_path, monkeypatch, db_path):
@@ -37,23 +38,22 @@ def test_sua_nguong_trong_hop_dong_thi_dau_ra_va_phien_ban_doi(spark, tmp_path, 
         pass
     phien_ban_cu = pv.get_config_version()
 
-    truoc = build_ai_ready.build_mortality_24h(_bang_benh_nhan(spark)).toPandas()
-    assert sorted(truoc["age"]) == [25, 45, 70]
-    assert truoc["bmi"].isna().sum() == 1
+    truoc = build_ai_ready.build_encounters(_bang_benh_nhan(spark)).toPandas()
+    assert sorted(truoc["age"]) == [25, 45, 70, 85]          # không lọc cohort
+    assert truoc.sort_values("age")["bmi"].isna().tolist() == [False, True, False, False]
 
-    tep = thu_muc / "ai_ready_mortality_24h.yaml"
+    tep = thu_muc / "ai_ready_encounters.yaml"
     noi_dung = tep.read_text(encoding="utf-8")
-    tep.write_text(noi_dung.replace("min_age: 18", "min_age: 40").replace("min_icu_los_min: 240", "min_icu_los_min: 60")
-                   .replace("bmi_weight_kg_max: 300", "bmi_weight_kg_max: 75"), encoding="utf-8")
+    tep.write_text(noi_dung.replace("bmi_weight_kg_max: 300", "bmi_weight_kg_max: 75"), encoding="utf-8")
     hd_khach.lam_moi()              # pipeline giữ hợp đồng trong bộ nhớ vài giây; lần chạy mới thì tải lại
 
-    sau = build_ai_ready.build_mortality_24h(_bang_benh_nhan(spark)).toPandas()
-    assert sorted(sau["age"]) == [45, 70, 85]               # tuổi >= 40, nằm ICU >= 60 phút
-    # cân nặng tối đa 75 kg: BMI của người 350 kg và 80 kg trống, người 60 kg vẫn có
-    assert sau.sort_values("age")["bmi"].isna().tolist() == [True, False, True]
+    sau = build_ai_ready.build_encounters(_bang_benh_nhan(spark)).toPandas()
+    assert sorted(sau["age"]) == [25, 45, 70, 85]
+    # cân nặng tối đa 75 kg: BMI của người 350 kg và 80 kg trống, người 70 kg và 60 kg vẫn có
+    assert sau.sort_values("age")["bmi"].isna().tolist() == [False, True, False, True]
     assert pv.get_config_version() != phien_ban_cu
     assert ly_do_can_chay(db_path, str(raw)) == [
-        f"hợp đồng dữ liệu đổi: ai_ready_mortality_24h.yaml ({phien_ban_cu} -> {pv.get_config_version()})"]
+        f"hợp đồng dữ liệu đổi: ai_ready_encounters.yaml ({phien_ban_cu} -> {pv.get_config_version()})"]
 
 
 def test_nguong_do_f_doc_tu_hop_dong(spark, tmp_path, monkeypatch):

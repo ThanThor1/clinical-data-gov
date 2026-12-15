@@ -124,20 +124,6 @@ def record_sample_lineage(db_path: Optional[str] = None, cac_vien: Optional[Iter
             ghi(bang_raw, bang_std, {"_file": "source_hospital"}, "mã viện lấy từ đường dẫn file: hospital_<mã>/<đợt>/...")
             ghi(bang_raw, bang_std, {"_file": "source_batch"}, "đợt gửi lấy từ đường dẫn file: hospital_<mã>/<đợt>")
 
-    ai = "ai_ready_icu_mortality"
-    ghi("standardized_patients", ai, {"patient_id": "patient_hash"}, "giả danh hóa HMAC-SHA256 (khóa bí mật)")
-    ghi("standardized_patients", ai, {"person_id": "person_hash"}, "giả danh hóa HMAC-SHA256 mã người (khóa bí mật)")
-    ghi("standardized_patients", ai, {"age": "age", "gender": "gender", "weight_kg": "weight_kg",
-                                      "heartrate_mean": "heartrate_mean"}, "chọn biến đầu vào AI")
-    ghi("standardized_patients", ai, {"unitdischargestatus": "icu_mortality"}, "Expired -> 1, Alive -> 0")
-
-    # Đặc trưng xét nghiệm: AI-ready được ghép từ HAI bảng standardized (patients + labs)
-    for cot_ai, mo_ta in (("creatinine_max", "lấy max theo bệnh nhân, lab_name = creatinine"),
-                          ("glucose_mean", "lấy trung bình theo bệnh nhân, lab_name = glucose")):
-        ghi("standardized_labs", ai, {"lab_value": cot_ai}, mo_ta)
-        ghi("standardized_labs", ai, {"lab_name": cot_ai}, "lọc theo loại xét nghiệm", "indirect")
-        ghi("standardized_labs", ai, {"patient_id": cot_ai}, "ghép theo bệnh nhân", "indirect")
-
     record_gold_lineage(db_path, cac_vien, bang_dich)
 
 
@@ -353,7 +339,7 @@ def get_impact_paths(table: str, column: Optional[str] = None,
                      db_path: Optional[str] = None) -> list[str]:
     """
     Các đường đi từ cột/bảng lỗi tới bảng AI-ready, dạng chuỗi dễ đọc, ví dụ:
-    raw_patient_hospital_B.admissionweight -> standardized_patients.weight_kg -> ai_ready_icu_mortality.weight_kg
+    raw_patient_hospital_B.admissionweight -> standardized_patients.weight_kg -> ai_ready_encounters.weight_kg
     (bảng chưa có cạnh, tra theo bảng mẫu cùng loại: đường đi vẫn ghi tên bảng thật).
     """
     do_thi = build_graph(db_path)

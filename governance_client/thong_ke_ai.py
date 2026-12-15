@@ -109,7 +109,7 @@ def _dem_dau_vao(dau_vao: dict, cau_hinh: dict) -> dict:
 
 def _cot_nhan(cau_hinh: dict):
     """
-    (Spark) Cột nhãn dương 0/1 dùng cho B2 và nhóm con. Nhãn số (icu_mortality, mortality): chính cột đó. Nhãn chuỗi
+    (Spark) Cột nhãn dương 0/1 dùng cho B2 và nhóm con. Nhãn số (ví dụ mortality 0/1): chính cột đó. Nhãn chuỗi
     (ai_ready_encounters.hospitaldischargestatus): khai báo readiness.label_positive_value, dòng bằng giá trị đó = 1,
     còn lại = 0 (dòng thiếu nhãn tính 0 ở đây; số dòng thiếu nhãn báo riêng ở B4).
     """

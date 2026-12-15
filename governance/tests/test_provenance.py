@@ -9,7 +9,7 @@ from governance import provenance as pv
 from governance.lineage import record_sample_lineage
 from governance.violation_engine import get_violations, report_violation
 
-AI = "ai_ready_icu_mortality"
+AI = "ai_ready_encounters"
 
 
 def _file(thu_muc, ten, noi_dung):
@@ -134,4 +134,6 @@ def test_cong_provenance(db_path, chuoi_3_tang):
     assert pv.verify_input("standardized_patients", duong_dan, db_path) is None
     v = get_violations(db_path)[0]
     assert (v["error_type"], v["severity"], v["affected_ai_table"]) == ("PROVENANCE_UNVERIFIED", "BREAKING",
-                                                                       f"{AI},ai_ready_mortality_24h")
+                                                                       # standardized_patients đi vào cả ba bảng AI-ready
+                                                                       "ai_ready_encounters,ai_ready_labs,"
+                                                                       "ai_ready_vitals")

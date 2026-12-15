@@ -14,7 +14,7 @@ from catalog_access import (
     resolve_role,
 )
 
-AI = "ai_ready_icu_mortality"
+AI = "ai_ready_encounters"
 
 
 @pytest.mark.parametrize("nguoi_dung, bang, hanh_dong, ky_vong", [

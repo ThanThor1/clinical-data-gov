@@ -7,6 +7,6 @@ Các bước:
 - split_snapshots  : chia dữ liệu mỗi viện thành 3 đợt gửi (data/raw/hospital_X/<thời điểm>/)
 - ingest_raw       : chạy split_snapshots và đăng ký 9 bảng raw vào catalog
 - standardize      : raw -> standardized (gate1 + gate2 trên từng lô raw, ghi provenance từng lô)
-- build_ai_ready   : standardized -> ai_ready_icu_mortality (giả danh HMAC, đặc trưng xét nghiệm)
+- build_ai_ready   : standardized -> ai_ready_encounters / ai_ready_vitals / ai_ready_labs (giả danh HMAC, gate3)
 - inject_errors    : gây lỗi giả lập cho đợt 3 để thử hệ thống governance
 """

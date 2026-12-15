@@ -33,6 +33,16 @@ def mt(du_lieu):
     return du_lieu
 
 
+@pytest.fixture(autouse=True)
+def go_nguon_token_sau_test():
+    """app.py đặt nguồn token theo phiên Streamlit cho CẢ tiến trình (ket_noi.dat_nguon_token): gỡ ra sau mỗi test,
+    nếu không các test chạy sau trong cùng phiên pytest (pipeline, simulator) gửi token người dùng cũ -> 401."""
+    from governance_client import ket_noi
+
+    yield
+    ket_noi.dat_nguon_token(None)
+
+
 @pytest.fixture
 def app(du_lieu, monkeypatch):
     import catalog_access.init_db as init_db
@@ -88,7 +98,7 @@ def test_tong_quan_bao_du_lieu_hong_da_bi_chan(app):
     assert "Đã chặn dữ liệu hỏng, cần xử lý" in _tieu_de(at.warning)
     noi_dung = " ".join(m.value for m in at.markdown)
     assert "Bệnh viện đổi tên cột" in noi_dung                       # việc cần xử lý, tên dễ hiểu
-    assert "ai_ready_mortality_24h" in noi_dung                      # trạng thái gate3
+    assert "ai_ready_encounters" in noi_dung                         # trạng thái gate3
 
 
 def test_nha_nghien_cuu_doc_raw_bi_tu_choi_va_ghi_audit(app, mt):
@@ -216,6 +226,10 @@ def test_chuyen_vien_phan_tich_khong_duyet_duoc(app):
 def test_trang_du_lieu_ai_hien_ket_luan_va_datasheet(app):
     at = _mo_trang(app, "du_lieu_ai")
     assert any(t.endswith("dùng được cho AI") for t in _tieu_de(at.success))
+    # Bảng mặc định (ai_ready_vitals) là bảng sự kiện: không có kiểm tra nhãn (grain: event)
+    assert "Nhãn" not in set(at.dataframe[0].value["nhom"])
+    at.segmented_control(key="ai_bang").set_value("ai_ready_encounters").run()
+    assert not at.exception, at.exception
     kiem_tra = at.dataframe[0].value
     assert {"Nhãn", "Học máy", "Danh tính"} <= set(kiem_tra["nhom"])
     assert any(m.label == "Số dòng" for m in at.metric)

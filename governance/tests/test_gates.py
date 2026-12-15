@@ -14,9 +14,11 @@ from governance.sample_data import make_hospital, make_patient, make_vital, stan
 from governance.schema_registry import get_schema_history
 from governance.violation_engine import get_violations
 
-AI = "ai_ready_icu_mortality"
-# Cân nặng, nhịp tim, xét nghiệm chảy vào CẢ HAI bảng AI-ready (bảng 24h của mô hình XGBoost: bmi, heartrate_*, ...)
-AI_CA_HAI = "ai_ready_icu_mortality,ai_ready_mortality_24h"
+# Mỗi loại dữ liệu raw chảy vào đúng một bảng gold tổng quát:
+#   cân nặng -> ai_ready_encounters (weight_kg, bmi); nhịp tim -> ai_ready_vitals; xét nghiệm -> ai_ready_labs
+AI_BENH_NHAN = "ai_ready_encounters"
+AI_SINH_HIEU = "ai_ready_vitals"
+AI_XET_NGHIEM = "ai_ready_labs"
 BN_B = "raw_patient_hospital_B"
 
 
@@ -75,7 +77,7 @@ def test_loi_doi_ten_cot_bi_chan(db):
 
     v = get_violations(db)[0]
     assert (v["error_type"], v["severity"], v["hospital"]) == ("SCHEMA_COLUMN_RENAMED", "BREAKING", "Bệnh viện B")
-    assert v["affected_ai_table"] == AI_CA_HAI and v["action"] == "đã chặn"
+    assert v["affected_ai_table"] == AI_BENH_NHAN and v["action"] == "đã chặn"
 
     audit = get_audit_logs(db_path=db)
     assert any(a["ai"] == "governance_gate" and a["bang_nao"] == BN_B and a["ket_qua"] == "BLOCKED" for a in audit)
@@ -91,7 +93,7 @@ def test_doi_ten_ngay_dot_dau_van_bi_chan(db):
     dat, loi = check_gate(BN_B, make_patient("B").rename(columns={"admissionweight": "weight"}), "gate1", db)
     assert dat is False
     assert _loai_loi(db) == ["MISSING_REQUIRED_COLUMN"]
-    assert get_violations(db)[0]["affected_ai_table"] == AI_CA_HAI
+    assert get_violations(db)[0]["affected_ai_table"] == AI_BENH_NHAN
 
 
 def test_vien_B_sua_loi_thi_lai_dat(db):
@@ -147,7 +149,7 @@ def test_loi_nhip_tim_500_nhieu_dong_bi_chan(db):
     assert dat is False
     v = get_violations(db)[0]
     assert (v["error_type"], v["severity"]) == ("PLAUSIBILITY", "BREAKING")
-    assert v["affected_ai_table"] == AI_CA_HAI    # heartrate -> heartrate_mean -> AI (và heartrate_* của bảng 24h)
+    assert v["affected_ai_table"] == AI_SINH_HIEU  # heartrate -> ai_ready_vitals.heartrate
 
 
 def test_nhip_tim_500_mot_dong_chi_canh_bao(db):
@@ -186,8 +188,8 @@ def test_dot_sach_thieu_30_8_phan_tram_can_nang_van_dat(db):
 # Các trường hợp khác
 # ---------------------------------------------------------------------------
 
-def test_loi_o_raw_lab_anh_huong_ai_qua_dac_trung_xet_nghiem(db, capsys):
-    """labresult -> standardized_labs.lab_value -> creatinine_max / glucose_mean của AI-ready."""
+def test_loi_o_raw_lab_anh_huong_ai_ready_labs(db, capsys):
+    """labresult -> standardized_labs.lab_value -> ai_ready_labs.lab_value."""
     bang = "raw_lab_hospital_A"
     df = make_hospital("A")["lab"]
     check_gate(bang, df, "gate1", db)
@@ -195,8 +197,8 @@ def test_loi_o_raw_lab_anh_huong_ai_qua_dac_trung_xet_nghiem(db, capsys):
     assert dat is False
     v = get_violations(db)[0]
     assert (v["error_type"], v["severity"], v["affected_table"]) == ("SCHEMA_COLUMN_REMOVED", "BREAKING", bang)
-    assert v["affected_ai_table"] == AI_CA_HAI
-    assert f"{AI}.creatinine_max" in capsys.readouterr().out
+    assert v["affected_ai_table"] == AI_XET_NGHIEM
+    assert f"{AI_XET_NGHIEM}.lab_value" in capsys.readouterr().out
     audit = get_audit_logs(db_path=db)
     assert any(a["ai"] == "governance_gate" and a["bang_nao"] == bang and a["ket_qua"] == "BLOCKED" for a in audit)
 
@@ -245,7 +247,7 @@ def test_detailed_tra_ve_dict_day_du(db):
     van_de = check_gate_detailed("raw_patient_hospital_A", df, "gate2", db)
     assert {"rule", "column", "severity", "message", "observed", "expected"} <= set(van_de[0])
     assert van_de[0]["rule"] == "completeness.max_null_pct"
-    assert van_de[0]["affected_ai_tables"] == AI_CA_HAI.split(",")
+    assert van_de[0]["affected_ai_tables"] == AI_BENH_NHAN.split(",")
 
 
 def test_chay_thu_khong_ghi_db(db):

@@ -51,8 +51,8 @@ Dữ liệu này có thể có các lỗi sau:
 
 #### Đầu ra: được gì, đảm bảo gì
 
-**Kết quả hiện hành:** ba bảng tổng quát `ai_ready_encounters`, `ai_ready_vitals` và `ai_ready_labs`, cùng bảng mẫu
-cũ `ai_ready_icu_mortality`. Các bảng mới không phải bộ đặc trưng của một bài toán: người dùng ghép bảng theo
+**Kết quả hiện hành:** ba bảng tổng quát `ai_ready_encounters`, `ai_ready_vitals` và `ai_ready_labs` (bảng nháp
+`ai_ready_icu_mortality` và bảng `ai_ready_mortality_24h` đã bỏ). Các bảng này không phải bộ đặc trưng của một bài toán: người dùng ghép bảng theo
 `patient_hash`, tự lọc cohort/thời gian, tự tổng hợp đặc trưng và tự xác định nhãn phù hợp. Mỗi bảng được kiểm định,
 đăng ký catalog, ghi phiên bản/lineage và có báo cáo gate3/datasheet trong metadata.
 
@@ -163,10 +163,6 @@ vitals/labs. `person_hash` (chỉ có ở encounters) là mã người giả dan
 AI tự quyết định cohort, cắt cửa sổ (ví dụ 24/48 giờ), cách gom sự kiện thành đặc trưng và định nghĩa nhãn. Khi chia
 train/test, cần xét các lượt trùng người qua `person_hash` nếu nguồn có mã này.
 
-**`ai_ready_icu_mortality`** là bảng mẫu cũ được giữ lại: một dòng cho mỗi lượt, gồm `patient_hash`, `person_hash`,
-`age`, `gender`, `weight_kg`, `heartrate_mean`, `creatinine_max`, `glucose_mean` và `icu_mortality`. Đây là ví dụ
-đặc thù về tử vong lúc ra ICU, không thay thế ba bảng tổng quát và không phải định nghĩa chung về cách trích đặc trưng.
-
 #### Đầu ra phụ (metadata, trong metadata DB của nền tảng quản trị)
 
 Metadata nằm ở PostgreSQL (`metadata-db`, docker-compose) hoặc SQLite `../../metadata.db` khi chạy một máy, và **chỉ
@@ -252,8 +248,7 @@ Sơ đồ dưới đây là cùng luồng ở mục 0.4, nhưng ghi bằng tên 
  STANDARDIZED   standardized/{patients, labs, vitals}                 (bảng Delta Lake)
       │  Spark: xác minh provenance → HMAC → drift + gate3 theo grain
       ▼
- AI-READY       ai_ready/{ai_ready_encounters, ai_ready_vitals, ai_ready_labs,
-                         ai_ready_icu_mortality}                             (bảng Delta Lake)
+ AI-READY       ai_ready/{ai_ready_encounters, ai_ready_vitals, ai_ready_labs}       (bảng Delta Lake)
       │
       ▼
  Người dùng AI đọc theo quyền → tự chọn task, cohort, cửa sổ thời gian, features, labels
@@ -708,17 +703,7 @@ train/validation/test thuộc bước phân tích/mô hình downstream, không t
 Khi phân tách train/test, `person_hash` cho phép gom các lượt cùng người về một phía, tránh cùng người xuất hiện ở cả
 hai tập. Nếu `person_hash` trống, dữ liệu không cung cấp đủ thông tin để áp dụng biện pháp đó cho nguồn tương ứng.
 
-### 4.5. Bảng mẫu cũ `ai_ready_icu_mortality`
-
-Code vẫn tạo `ai_ready_icu_mortality` để duy trì ví dụ nhỏ cũ: mỗi lượt có `patient_hash`, `person_hash`, `age`,
-`gender`, `weight_kg`, `heartrate_mean`, `creatinine_max`, `glucose_mean`, `icu_mortality`. Bảng này gộp một số
-xét nghiệm (creatinine max, glucose mean) và tạo nhãn từ `unitdischargestatus == Expired`; vì vậy nó gắn với một
-ví dụ tử vong ICU, không phải đầu ra tổng quát hay cách làm chuẩn cho mọi task. Không nhầm `icu_mortality` với
-`hospitaldischargestatus`/tử vong trong bệnh viện. Ở Challenge 2012, nguồn chỉ có nhãn tử vong bệnh viện nhưng adapter
-đưa nó vào cả hai trường trạng thái; vì vậy cột `icu_mortality` của bảng mẫu không có cùng ý nghĩa giữa hai nguồn và
-phát sinh `SEMANTIC_MISMATCH`. Nên dùng ba bảng tổng quát và đọc limitations trước khi phân tích đa nguồn.
-
-### 4.6. Pipeline drift và gate3 – cổng cuối trước khi ghi
+### 4.5. Pipeline drift và gate3 – cổng cuối trước khi ghi
 
 Trước gate3, pipeline lập hồ sơ đầu ra và kiểm `pipeline_drift`: nếu code đổi nhưng cùng đầu vào tạo phân phối đầu ra
 khác bất thường, bảng bị chặn thay vì ghi đè phiên bản trước. Sau đó `check_readiness()` chạy gate3 độc lập trên từng
@@ -742,7 +727,7 @@ A0 và phân phối B1; không chạy A1/B2–B6 như bảng encounters. Riêng 
 `readiness_reports`, kể cả trường hợp bị chặn. Gate3 cho biết các rủi ro đã kiểm tra, không chứng nhận dữ liệu phù
 hợp cho mọi câu hỏi nghiên cứu.
 
-### 4.7. Ghi bảng, lineage và đọc dữ liệu
+### 4.6. Ghi bảng, lineage và đọc dữ liệu
 
 Khi một bảng qua drift check và gate3, `write_table_spark()` ghi nó thành Delta tại `data/ai_ready/<table>` hoặc lake
 được cấu hình; pipeline ghi `dataset_versions`, đăng ký catalog và thu lineage standardized → AI-ready từ sự kiện
@@ -755,7 +740,7 @@ downstream theo khái niệm là: đọc encounters để chọn lượt và tar
 `patient_hash` và offset; tự tổng hợp ra ma trận đặc trưng. Mã thực hiện mô hình/feature engineering thuộc dự án sử
 dụng dữ liệu, không nằm trong `../../pipeline/build_ai_ready.py`.
 
-### 4.8. Tóm tắt standardized → AI-ready
+### 4.7. Tóm tắt standardized → AI-ready
 
 ```
 ① Xác minh standardized   Delta/provenance phải khớp phiên bản pipeline đã ghi
@@ -846,7 +831,7 @@ Tài liệu này bao quát các module xử lý pipeline; theo phạm vi đã th
 | `../../pipeline/split_snapshots.py` | Chia ID lượt ICU của mỗi viện thành ba mảng bằng `numpy.array_split`, đưa patient và các event liên quan vào cùng đợt; tạo tên thư mục giả lập cách nhau 6 giờ và ghi qua `../../lake`. Xóa các thư mục `hospital_*` raw cũ trước khi chạy. |
 | `../../pipeline/ingest_raw.py` | Kích hoạt chia staging thành raw, đếm dòng và đăng ký bảng raw theo cặp loại dữ liệu × bệnh viện vào catalog; lấy metadata từ hợp đồng và sổ nguồn. `apacheApsVar.csv` là tùy chọn. |
 | `../../pipeline/standardize.py` | Spark đọc raw, profile theo lô/checksum, chạy gate1 + gate2, chỉ xử lý lô được nhận, chuẩn hóa ba bảng Delta, kiểm pipeline drift và ghi provenance/catalog/lineage. |
-| `../../pipeline/build_ai_ready.py` | Spark xác minh nguồn standardized, giả danh hóa, dựng ba bảng tổng quát và bảng `ai_ready_icu_mortality` mẫu; chạy drift/gate3 theo từng bảng rồi ghi Delta/version/catalog/lineage. |
+| `../../pipeline/build_ai_ready.py` | Spark xác minh nguồn standardized, giả danh hóa, dựng ba bảng tổng quát; chạy drift/gate3 theo từng bảng rồi ghi Delta/version/catalog/lineage. |
 | `../../pipeline/tung_buoc.py` | Adapter CLI cho DAG Airflow chạy mỗi bước ở tiến trình riêng nhưng chung `run_id`: `bat-dau`, `standardize`, `ai-ready`, `hoan-tat`, `ket-thuc`, `tom-tat`. Lỗi (kể cả SIGTERM) đóng run `FAILED`; không có việc thì trả mã 99 để DAG skip. |
 | `../../simulator/benh_vien.py` (ngoài `pipeline/`) | Mô phỏng bệnh viện gửi incremental vào raw qua `governance_client.tiep_nhan.gui_dot`; mỗi viện có token riêng, gửi theo trạng thái lưu bền, có thể cố ý làm hỏng batch và gửi lại bản sửa. Không xử lý Spark. |
 | `../../pipeline/spark_session.py` | Cấu hình Spark/Delta, local hoặc standalone, S3A/MinIO và OpenLineage; mặc định `local[*]`, Java 17+ cần cho Spark. |

@@ -3,7 +3,7 @@
 # tier: ai_ready -> gate1 áp luật quyền riêng tư: không cột định danh, không cột ngoài hợp đồng.
 # Tầng quản trị CHỈ giả danh hóa, kiểm định (gate3) và ghi datasheet; KHÔNG gom đặc trưng, KHÔNG lọc cửa sổ thời gian,
 # KHÔNG định nghĩa nhãn cho bài toán nào. Người dùng AI tự làm các việc đó.
-# Thay cho contracts/ai_ready_mortality_24h.yaml (v1.x, 23 đặc trưng 24 giờ đầu).
+# Thay cho bảng ai_ready_mortality_24h cũ (v1.x, 23 đặc trưng 24 giờ đầu; đã bỏ cả bảng lẫn hợp đồng).
 
 name: ai_ready_vitals
 description: Chuỗi thời gian sinh hiệu theo patient_hash, giữ nguyên mốc thời gian đo

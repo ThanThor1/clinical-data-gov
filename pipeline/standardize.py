@@ -300,7 +300,7 @@ def chuan_hoa_benh_nhan(p, hop_dong_raw, hop_dong_std=None):
         can_nang.alias("weight_kg"),
         F.trim(p["unitdischargestatus"]).alias("unitdischargestatus"),
         *_nguon(p),
-        # Cột không bắt buộc cho bảng ai_ready_mortality_24h (nguồn không gửi -> trống)
+        # Cột không bắt buộc của ai_ready_encounters (nguồn không gửi -> trống)
         _lam_sach(_cot(p, "admissionheight").try_cast("double"), luat_std["height_cm"]).alias("height_cm"),
         _cot(p, "unitdischargeoffset").try_cast("int").alias("icu_los_min"),
         F.trim(_cot(p, "hospitaldischargestatus")).alias("hospitaldischargestatus"),

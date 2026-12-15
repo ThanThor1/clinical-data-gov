@@ -72,8 +72,7 @@ def _chay_buoc(ten: str, run_id: str) -> int:
                     print(f"Lô theo kết quả cổng: {kq['trang_thai_lo']} | bị chặn: {len(kq['bi_chan'])}")
                 else:
                     kq = run_pipeline.buoc_ai_ready(spark)
-                    bang = {"ai_ready_icu_mortality": kq["ai_icu"],
-                            **{f"ai_ready_{k}": v for k, v in (kq.get("ai_gold") or {}).items()}}
+                    bang = {f"ai_ready_{k}": v for k, v in (kq.get("ai_gold") or {}).items()}
                     print("AI-ready: " + ", ".join(f"{k} {_so_dong(v)}" for k, v in bang.items()))
     except BaseException as loi:
         print(f"Bước {ten} lỗi: {type(loi).__name__}: {loi}", file=sys.stderr)

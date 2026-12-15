@@ -1,13 +1,31 @@
-vai_tro,tang,doc,ghi,dung_ky_vong
-data_engineer,raw,True,True,True
-data_engineer,standardized,True,True,True
-data_engineer,ai_ready,True,True,True
-analyst,raw,False,False,True
-analyst,standardized,True,False,True
-analyst,ai_ready,True,False,True
-researcher,raw,False,False,True
-researcher,standardized,False,False,True
-researcher,ai_ready,True,False,True
-guest,raw,False,False,True
-guest,standardized,False,False,True
-guest,ai_ready,False,False,True
+vai_tro,tai_khoan,thao_tac,bang,mong_doi,thuc_te,dung_ky_vong
+data_engineer,engineer_alice,read raw,raw_patient_hospital_123,cho phép,cho phép,True
+data_engineer,engineer_alice,write raw,raw_patient_hospital_123,cho phép,cho phép,True
+data_engineer,engineer_alice,read standardized,standardized_patients,cho phép,cho phép,True
+data_engineer,engineer_alice,write standardized,standardized_patients,cho phép,cho phép,True
+data_engineer,engineer_alice,read ai_ready,ai_ready_encounters,cho phép,cho phép,True
+data_engineer,engineer_alice,write ai_ready,ai_ready_encounters,cho phép,cho phép,True
+analyst,analyst_dave,read raw,raw_patient_hospital_123,từ chối,từ chối,True
+analyst,analyst_dave,write raw,raw_patient_hospital_123,từ chối,từ chối,True
+analyst,analyst_dave,read standardized,standardized_patients,cho phép,cho phép,True
+analyst,analyst_dave,write standardized,standardized_patients,từ chối,từ chối,True
+analyst,analyst_dave,read ai_ready,ai_ready_encounters,cho phép,cho phép,True
+analyst,analyst_dave,write ai_ready,ai_ready_encounters,từ chối,từ chối,True
+researcher,researcher_bob,read raw,raw_patient_hospital_123,từ chối,từ chối,True
+researcher,researcher_bob,write raw,raw_patient_hospital_123,từ chối,từ chối,True
+researcher,researcher_bob,read standardized,standardized_patients,từ chối,từ chối,True
+researcher,researcher_bob,write standardized,standardized_patients,từ chối,từ chối,True
+researcher,researcher_bob,read ai_ready,ai_ready_encounters,cho phép,cho phép,True
+researcher,researcher_bob,write ai_ready,ai_ready_encounters,từ chối,từ chối,True
+guest,guest_charlie,read raw,raw_patient_hospital_123,từ chối,từ chối,True
+guest,guest_charlie,write raw,raw_patient_hospital_123,từ chối,từ chối,True
+guest,guest_charlie,read standardized,standardized_patients,từ chối,từ chối,True
+guest,guest_charlie,write standardized,standardized_patients,từ chối,từ chối,True
+guest,guest_charlie,read ai_ready,ai_ready_encounters,từ chối,từ chối,True
+guest,guest_charlie,write ai_ready,ai_ready_encounters,từ chối,từ chối,True
+hospital_submitter,benh_vien_123,read raw,raw_patient_hospital_123,từ chối,từ chối,True
+hospital_submitter,benh_vien_123,write raw,raw_patient_hospital_123,cho phép,cho phép,True
+hospital_submitter,benh_vien_123,read standardized,standardized_patients,từ chối,từ chối,True
+hospital_submitter,benh_vien_123,write standardized,standardized_patients,từ chối,từ chối,True
+hospital_submitter,benh_vien_123,read ai_ready,ai_ready_encounters,từ chối,từ chối,True
+hospital_submitter,benh_vien_123,write ai_ready,ai_ready_encounters,từ chối,từ chối,True

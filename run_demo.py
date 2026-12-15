@@ -33,7 +33,7 @@ Kịch bản:
   9. gate3 - AI readiness (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU trước khi lên AI-ready (phân phối
      nhất quán giữa các lô, nhãn, một người nhiều lượt, k-anonymity) + datasheet. Viện hạng 1 gửi glucose
      theo mmol/L ở đợt 3 (inject_errors --loi glucose_mmol): giá trị vẫn hợp lệ từng dòng nên gate1 / gate2 cho
-     qua, gate3 chặn các bảng AI-ready có glucose (icu_mortality, labs; DISTRIBUTION_INCONSISTENCY) và chỉ đúng lô; viện gửi lại -> RESOLVED.
+     qua, gate3 chặn bảng AI-ready có glucose (ai_ready_labs; DISTRIBUTION_INCONSISTENCY), encounters vẫn ghi, chỉ đúng lô; viện gửi lại -> RESOLVED.
 """
 
 import argparse
@@ -61,7 +61,7 @@ from pipeline import (build_ai_ready, ingest_raw, inject_errors, run_pipeline, s
                       standardize)
 from pipeline.spark_session import get_spark  # noqa: E402
 
-AI = "ai_ready_icu_mortality"
+AI = "ai_ready_encounters"      # bảng AI-ready chính của các kịch bản (mỗi lượt nằm ICU một dòng)
 AI_ENC, AI_VIT, AI_LAB = build_ai_ready.AI_ENC, build_ai_ready.AI_VIT, build_ai_ready.AI_LAB
 ACTOR = "pipeline_service"
 
@@ -92,7 +92,7 @@ def chay_pipeline(spark, ghi_chu):
     """Một lần chạy pipeline (cùng luồng với vận hành: run_pipeline.chay_mot_lan). Trả về (kq standardize, AI-ready df, run_id)."""
     tieu_de(f"Một lần chạy pipeline: raw -> standardized -> AI-ready (Spark) | {ghi_chu}")
     kq = run_pipeline.chay_mot_lan(spark, ghi_chu=ghi_chu)
-    return kq["standardize"], kq["ai_icu"], kq["run_id"]
+    return kq["standardize"], kq["ai_enc"], kq["run_id"]
 
 
 def in_tom_tat(kq_std, ai_df, run_id, vi_pham_breaking):
@@ -350,7 +350,7 @@ def kich_ban_audit():
 
 def kich_ban_ai_readiness(spark, lo_kem_co_san):
     """Kịch bản 9. Trả về True nếu mọi kỳ vọng đều đúng."""
-    cac_bang = (AI, AI_ENC, AI_VIT, AI_LAB)
+    cac_bang = (AI_ENC, AI_VIT, AI_LAB)
     print("  a) Báo cáo gate3 của lần chạy sạch gần nhất (dashboard: trang Dữ liệu AI-ready):")
     sach = True
     for bang in cac_bang:
@@ -367,7 +367,8 @@ def kich_ban_ai_readiness(spark, lo_kem_co_san):
                 print(f"       [{KET_QUA[k['ket_qua']]:<9}] {k['ten']}: {k['chi_tiet'][:110]}")
 
     def _glucose_ai():
-        return lake.delta_table(lake.join(build_ai_ready.AI_DIR, AI)).to_pandas(columns=["glucose_mean"])["glucose_mean"].mean()
+        lab = lake.delta_table(lake.join(build_ai_ready.AI_DIR, AI_LAB)).to_pandas(columns=["lab_name", "lab_value"])
+        return lab.loc[lab["lab_name"].str.strip().str.lower().isin(inject_errors.TEN_GLUCOSE), "lab_value"].mean()
 
     vien = inject_errors.xep_hang_vien()[inject_errors.MAPPING_HANG["glucose_mmol"] - 1]
     print(f"\n  b) Viện {vien} gửi glucose theo mmol/L ở đợt 3 (inject_errors --loi glucose_mmol):")
@@ -382,7 +383,7 @@ def kich_ban_ai_readiness(spark, lo_kem_co_san):
         print(f"     ⛔ [{v['severity']}] {v['error_type']} tại {v['affected_table']}\n        {v['details']}")
     sau = _glucose_ai()
     print(f"     gate1 / gate2 trên các lô raw: {'cho qua (giá trị vẫn hợp lệ từng dòng)' if qua_gate12 else 'có chặn'}"
-          f" | glucose_mean tầng AI-ready {truoc:.1f} -> {sau:.1f} mg/dL")
+          f" | glucose trung bình của {AI_LAB} {truoc:.1f} -> {sau:.1f} mg/dL")
     # Vi phạm ghi vào bảng nguồn (standardized_labs) một lần, kèm các bảng AI-ready bị ảnh hưởng (qua lineage)
     bang_bi_chan = {b for v in dung_lo for b in v["affected_ai_table"].split(",") if b}
 
@@ -392,7 +393,7 @@ def kich_ban_ai_readiness(spark, lo_kem_co_san):
     da_dong = all(v["status"] == "RESOLVED" for v in get_violations() if v["id"] in {x["id"] for x in lech})
     print(f"     -> {'✅' if da_dong and ai_df_sua is not None else '❌'} AI-ready được tạo lại, vi phạm gate3 "
           f"{'đã RESOLVED' if da_dong else 'vẫn mở'} ({run_sua})")
-    return (sach and qua_gate12 and ai_df is None and AI_LAB in bang_bi_chan and AI_ENC not in bang_bi_chan and abs(sau - truoc) < 1e-9
+    return (sach and qua_gate12 and ai_df is not None and AI_LAB in bang_bi_chan and AI_ENC not in bang_bi_chan and abs(sau - truoc) < 1e-9
             and da_dong and ai_df_sua is not None)
 
 

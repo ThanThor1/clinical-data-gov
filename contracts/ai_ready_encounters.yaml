@@ -3,7 +3,7 @@
 # tier: ai_ready -> gate1 áp luật quyền riêng tư: không cột định danh, không cột ngoài hợp đồng.
 # Tầng quản trị CHỈ giả danh hóa, kiểm định (gate3) và ghi datasheet; KHÔNG gom đặc trưng, KHÔNG lọc cửa sổ thời gian,
 # KHÔNG định nghĩa nhãn cho bài toán nào. Người dùng AI tự làm các việc đó.
-# Thay cho contracts/ai_ready_mortality_24h.yaml (v1.x, 23 đặc trưng 24 giờ đầu).
+# Thay cho bảng ai_ready_mortality_24h cũ (v1.x, 23 đặc trưng 24 giờ đầu; đã bỏ cả bảng lẫn hợp đồng).
 
 name: ai_ready_encounters
 description: Thông tin hành chính / nhân khẩu từng lượt nằm ICU, đã giả danh hóa, không lọc cohort
@@ -126,7 +126,10 @@ columns:
     description: Tình trạng lúc ra viện (Alive / Expired); trống = không có nhãn, KHÔNG gán 0
 
 # ---------------------------------------------------------------------------------------------------------------
-# gate3 - AI READINESS (governance/readiness.py). Bảng sự kiện: xem grain bên dưới.
+# gate3 - AI READINESS (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU, sau gate1 / gate2 (mức dòng).
+# Hai mục tiêu: che danh tính và dùng tốt cho học máy (chưa xét feature). Dựa trên METRIC (npj Digit Med 2024), Bridge2AI,
+# Datasheets for Datasets (Gebru et al.). Kết quả + datasheet lưu ở bảng readiness_reports, xem trên dashboard.
+# Bảng sự kiện: xem grain bên dưới.
 # ---------------------------------------------------------------------------------------------------------------
 readiness:
   grain: encounter                   # mỗi dòng một lượt nằm ICU: chạy đủ A0, A1, B1 - B6

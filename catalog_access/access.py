@@ -186,7 +186,7 @@ def check_access(
 
     Tham số:
         nguoi_dung (str): Tên tài khoản trong policies.yaml (e.g. 'researcher_bob'); tài khoản lạ -> guest.
-        bang (str): Tên bảng dữ liệu cần truy cập (e.g. 'raw_patient_hospital_B', 'ai_ready_icu_mortality').
+        bang (str): Tên bảng dữ liệu cần truy cập (e.g. 'raw_patient_hospital_B', 'ai_ready_encounters').
         action (str): Hành động yêu cầu ('read', 'write', 'view_catalog'). Mặc định là 'read'.
         policy_path (str, optional): Đường dẫn policies.yaml.
         db_path (str, optional): Đường dẫn metadata.db.
@@ -263,8 +263,8 @@ if __name__ == "__main__":
     print(f"Kỹ sư dữ liệu đọc raw_patient_hospital_A: {'ĐƯỢC PHÉP' if r1 else 'TỪ CHỐI'}")
 
     # 2. Nhà nghiên cứu đọc dữ liệu AI-ready -> ALLOWED
-    r2 = check_access("researcher_bob", "ai_ready_icu_mortality")
-    print(f"Nhà nghiên cứu đọc ai_ready_icu_mortality: {'ĐƯỢC PHÉP' if r2 else 'TỪ CHỐI'}")
+    r2 = check_access("researcher_bob", "ai_ready_encounters")
+    print(f"Nhà nghiên cứu đọc ai_ready_encounters: {'ĐƯỢC PHÉP' if r2 else 'TỪ CHỐI'}")
 
     # 3. Nhà nghiên cứu đọc dữ liệu thô (raw) -> DENIED (Đúng tiêu chí nghiệm thu)
     r3 = check_access("researcher_bob", "raw_patient_hospital_B")

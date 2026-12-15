@@ -228,7 +228,11 @@ def standardize_patients(raw: dict[str, dict[str, pd.DataFrame]], dot: str = "do
             "weight_kg": pd.to_numeric(p["admissionweight"], errors="coerce"),
             "source_hospital": f"Bệnh viện {vien}",
             "source_batch": f"hospital_{vien}/{dot}",
+            "height_cm": pd.to_numeric(p["admissionheight"], errors="coerce") if "admissionheight" in p else np.nan,
+            "icu_los_min": pd.to_numeric(p["unitdischargeoffset"], errors="coerce").astype("Int64")
+            if "unitdischargeoffset" in p else pd.NA,
             "unitdischargestatus": p["unitdischargestatus"],
+            "hospitaldischargestatus": p["hospitaldischargestatus"] if "hospitaldischargestatus" in p else pd.NA,
             # Mã NGƯỜI (một người có thể nằm ICU nhiều lượt); nguồn không ghi -> trống
             "person_id": p["uniquepid"].astype("string") if "uniquepid" in p else pd.NA,
         })
@@ -258,18 +262,33 @@ def standardize_labs(raw: dict[str, dict[str, pd.DataFrame]], dot: str = "dot_ma
     return pd.concat(phan, ignore_index=True)
 
 
-def build_ai_ready(std_patients: pd.DataFrame) -> pd.DataFrame:
-    """Tạo ai_ready_icu_mortality: giả danh hóa patient_id, person_id (HMAC-SHA256) và tạo nhãn tử vong 0/1."""
+def build_encounters(std_patients: pd.DataFrame, source_system: str = "eicu_demo") -> pd.DataFrame:
+    """
+    Bản pandas (cho demo / test, không cần Spark) của ai_ready_encounters (pipeline/build_ai_ready.build_encounters):
+    giả danh hóa patient_id, person_id (HMAC-SHA256), tính BMI; không lọc cohort, không tạo nhãn mới.
+    """
     ma_nguoi = std_patients["person_id"] if "person_id" in std_patients else pd.Series(pd.NA, index=std_patients.index)
     co_ma = ma_nguoi.notna()
     person_hash = pd.Series(None, index=std_patients.index, dtype="object")
     person_hash[co_ma] = pseudonymize_series(ma_nguoi[co_ma])
+
+    def cot(ten, mac_dinh=pd.NA):
+        return std_patients[ten] if ten in std_patients else pd.Series(mac_dinh, index=std_patients.index)
+
+    can_nang = pd.to_numeric(cot("weight_kg", np.nan), errors="coerce").astype(float)
+    chieu_cao = pd.to_numeric(cot("height_cm", np.nan), errors="coerce").astype(float)
+    bmi = can_nang.where(can_nang.between(20, 300)) / (chieu_cao / 100) ** 2
     return pd.DataFrame({
         "patient_hash": pseudonymize_series(std_patients["patient_id"]),
         "person_hash": person_hash,
-        "age": std_patients["age"],
-        "gender": std_patients["gender"],
-        "weight_kg": std_patients["weight_kg"],
-        "heartrate_mean": std_patients["heartrate_mean"],
-        "icu_mortality": (std_patients["unitdischargestatus"] == "Expired").astype(int),
+        "source_system": source_system,
+        "age": cot("age"),
+        "gender": cot("gender"),
+        "weight_kg": can_nang,
+        "height_cm": chieu_cao,
+        "bmi": bmi.where(bmi.between(10, 80)).round(2),
+        "gcs": pd.to_numeric(cot("gcs"), errors="coerce").astype("Int64"),
+        "icu_los_min": pd.to_numeric(cot("icu_los_min"), errors="coerce").astype("Int64"),
+        "unitdischargestatus": cot("unitdischargestatus"),
+        "hospitaldischargestatus": cot("hospitaldischargestatus"),
     })
