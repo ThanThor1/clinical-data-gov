@@ -1,6 +1,5 @@
 """
 Module Metadata Catalog (Danh bạ dữ liệu)
-Phụ trách bởi: Người 3 (Catalog, Phân quyền, Audit & Báo cáo)
 
 Nhiệm vụ:
 - Đăng ký mỗi bảng dữ liệu vào danh mục với thông tin:

@@ -1,6 +1,5 @@
 """
 Module khởi tạo cơ sở dữ liệu siêu dữ liệu dùng chung (metadata.db)
-Phụ trách bởi: Người 3 (Quản lý, Catalog, Phân quyền, Audit & Báo cáo)
 
 Nhiệm vụ:
 - Tạo các bảng: datasets, schema_versions, lineage_edges, violations, audit_log,
@@ -125,11 +124,11 @@ def _nang_cap_audit_log(conn) -> None:
 def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) -> str:
     """
     Khởi tạo cấu trúc các bảng dùng chung cho hệ thống Quản trị Dữ liệu Lâm sàng:
-    1. datasets: Danh bạ metadata các bảng dữ liệu (Người 3)
-    2. schema_versions: Lịch sử schema và phát hiện thay đổi (Người 2 ghi, Người 3 hiển thị)
-    3. lineage_edges: Quan hệ nguồn gốc dữ liệu giữa các cột/bảng (Người 2 ghi, Người 3 hiển thị)
-    4. violations: Danh sách vi phạm chất lượng / schema (Người 2 ghi, Người 3 hiển thị)
-    5. audit_log: Sổ ghi chép toàn bộ hoạt động truy cập và kiểm định, có chuỗi băm chống sửa (Người 3)
+    1. datasets: Danh bạ metadata các bảng dữ liệu
+    2. schema_versions: Lịch sử schema và phát hiện thay đổi
+    3. lineage_edges: Quan hệ nguồn gốc dữ liệu giữa các cột/bảng
+    4. violations: Danh sách vi phạm chất lượng / schema
+    5. audit_log: Sổ ghi chép toàn bộ hoạt động truy cập và kiểm định, có chuỗi băm chống sửa
     6. pipeline_runs, batch_ingestions, dataset_versions, dataset_version_inputs:
        provenance theo từng lần chạy và từng lô dữ liệu (governance/provenance.py)
 

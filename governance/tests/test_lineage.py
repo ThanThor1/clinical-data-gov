@@ -28,7 +28,7 @@ def test_ghi_lineage_khong_trung(db_path):
 
 
 def test_goi_dung_3_tham_so_khong_truyen_db(db_path, monkeypatch):
-    """Người 1 gọi record_lineage(nguon, dich, anh_xa_cot) không truyền db_path."""
+    """Pipeline gọi record_lineage(nguon, dich, anh_xa_cot) không truyền db_path."""
     import catalog_access.init_db as init_db
     monkeypatch.setattr(init_db, "DEFAULT_DB_PATH", db_path)
     record_lineage("raw_patient_hospital_A", "standardized_patients", {"age": "age"})

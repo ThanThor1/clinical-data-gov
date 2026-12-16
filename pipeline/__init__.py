@@ -1,6 +1,5 @@
 """
-Package pipeline
-Phụ trách bởi: Người 1 (Pipeline dữ liệu)
+Package pipeline: xử lý dữ liệu raw -> standardized -> AI-ready bằng Spark
 
 Các bước:
 - split_hospitals  : tách 3 bệnh viện đông bệnh nhân nhất từ dữ liệu eICU (data/01_landing -> 02_staging)

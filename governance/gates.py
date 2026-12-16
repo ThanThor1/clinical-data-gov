@@ -14,7 +14,7 @@ Mức độ:
     WARNING  -> cho qua nhưng ghi lại vào violations
     INFO     -> chỉ để biết (ví dụ thêm cột mới), không ghi violations
 
-Ngưỡng 1% (tài liệu phân công mục 7): lỗi giá trị (sai định dạng / ngoài khoảng) chỉ BREAKING khi
+Ngưỡng 1%: lỗi giá trị (sai định dạng / ngoài khoảng) chỉ BREAKING khi
 > 1% số dòng bị lỗi; ít hơn thì WARNING.
 Số dòng lỗi tối thiểu (min_bad_rows trong hợp đồng, mặc định 5): lỗi theo tỷ lệ (kể cả % ô trống)
 chỉ BREAKING khi có ít nhất chừng ấy dòng lỗi -> lô vài bệnh nhân không bị chặn oan vì 1-2 ô trống.
@@ -27,7 +27,7 @@ Cổng đọc HỒ SƠ dữ liệu (governance/profiling.py) chứ không đọc
     check_gate(ten_bang, df_pandas, cong)        -> tự tính hồ sơ bằng pandas
     check_gate(ten_bang, ho_so, cong)            -> hồ sơ đã tính sẵn bằng Spark (pipeline thật)
 
-Hàm dùng chung (tài liệu phân công mục 4): check_gate(ten_bang, du_lieu, cong) -> (dat, danh_sach_loi)
+Hàm dùng chung: check_gate(ten_bang, du_lieu, cong) -> (dat, danh_sach_loi)
 
 Chạy thử: python -m governance.gates
 """
@@ -311,7 +311,7 @@ def format_issue(v: dict) -> str:
 def check_gate(ten_bang: str, du_lieu: Union[pd.DataFrame, dict], cong: str,
                db_path: Optional[str] = None) -> tuple[bool, list[str]]:
     """
-    Hàm dùng chung cho Người 1. cong ∈ {"gate1", "gate2"}.
+    Hàm dùng chung cho pipeline. cong ∈ {"gate1", "gate2"}.
     Trả về (đạt?, danh sách lỗi/cảnh báo dạng chuỗi tiếng Việt).
     Đạt = không có lỗi BREAKING nào (WARNING vẫn đạt nhưng được ghi vào violations).
     """

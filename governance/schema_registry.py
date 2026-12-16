@@ -35,7 +35,7 @@ NGUONG_LECH_TRUNG_BINH = 0.20
 # Độ giống tên cột (0..1, theo difflib) để coi là cùng một cột bị đổi tên
 NGUONG_GIONG_TEN = 0.5
 
-# Dữ liệu mẫu của Người 3 lưu kiểu theo kiểu SQL -> đổi về kiểu logic của ta
+# Dữ liệu mẫu cũ lưu kiểu theo kiểu SQL -> đổi về kiểu logic của ta
 KIEU_SQL_CU = {"INTEGER": "int", "REAL": "float", "TEXT": "string", "BOOLEAN": "bool"}
 
 

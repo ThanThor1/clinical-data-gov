@@ -1,9 +1,8 @@
 """
 Module Kiểm soát Phân quyền Truy cập (RBAC - Role-Based Access Control)
-Phụ trách bởi: Người 3 (Catalog, Phân quyền, Audit & Báo cáo)
 
 Nhiệm vụ:
-- Cung cấp hàm check_access(nguoi_dung, bang) cho cả nhóm gọi.
+- Cung cấp hàm check_access(nguoi_dung, bang) dùng chung.
 - Xác thực quyền truy cập dựa trên các vai trò cấu hình trong policies.yaml:
   1. Kỹ sư dữ liệu (data_engineer): đọc/ghi mọi tầng (raw, standardized, ai_ready).
   2. Chuyên viên phân tích (analyst): đọc standardized + ai_ready, cột nhạy cảm bị ẩn.
@@ -182,7 +181,6 @@ def check_access(
 ) -> bool:
     """
     Kiểm tra quyền truy cập của người dùng trên bảng dữ liệu.
-    Đây là hàm chuẩn dùng chung cho cả nhóm theo phân công trong PDF.
 
     Tham số:
         nguoi_dung (str): Tên tài khoản trong policies.yaml (e.g. 'researcher_bob'); tài khoản lạ -> guest.

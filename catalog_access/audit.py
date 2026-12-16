@@ -1,8 +1,7 @@
 """
 Module Sổ Audit (audit_log)
-Phụ trách bởi: Người 3 (Catalog, Phân quyền, Audit & Báo cáo)
 
-Nhiệm vụ theo phân công trong PDF (Mục 7 & 4):
+Nhiệm vụ:
 - Cung cấp hàm log_event(...) ghi một dòng vào sổ audit gồm 5 thông tin:
   1. thời gian (thoi_gian)
   2. ai (ai)

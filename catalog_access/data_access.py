@@ -1,6 +1,5 @@
 """
 Lớp đọc/ghi dữ liệu CÓ KIỂM SOÁT QUYỀN
-Phụ trách bởi: Người 3 (Catalog, Phân quyền, Audit & Báo cáo)
 
 Mọi lần đọc/ghi bảng dữ liệu (pipeline, dashboard, script phân tích) đều đi qua các hàm:
 - read_table(nguoi_dung, bang)                 : pandas - kiểm tra quyền đọc -> đọc (CSV / Parquet / Delta)

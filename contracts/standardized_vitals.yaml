@@ -7,7 +7,7 @@ name: standardized_vitals
 description: Sinh hiệu đo định kỳ của mọi nguồn sau khi chuẩn hóa tên cột, đơn vị và làm sạch
 applies_to:
   - standardized_vitals
-owner: Nhóm Kỹ thuật dữ liệu (Người 1)
+owner: Nhóm Kỹ thuật dữ liệu
 version: "1.0"
 tier: standardized
 

@@ -1,4 +1,4 @@
-# Governance – Cổng kiểm tra, phát hiện vi phạm, lineage (Người 2)
+# Governance – Cổng kiểm tra, phát hiện vi phạm, lineage
 
 > **Vị trí trong kiến trúc.** `governance/` (cùng `catalog_access/`) là phần lõi của NỀN TẢNG QUẢN TRỊ: chỉ chạy bên
 > trong `governance-api` (`governance_api/`), đọc / ghi metadata DB (PostgreSQL hoặc SQLite). Pipeline và dashboard
@@ -17,7 +17,7 @@ số dòng sai kiểu / ngoài khoảng / ngoài tập giá trị của từng c
   Hồ sơ được lưu theo checksum file (`batch_profiles`) nên lần chạy sau chỉ tính cho file mới / bị sửa.
 
 ```
-Người 1 gọi check_gate(ten_bang, df | ho_so, "gate1" | "gate2")   - CHỈ cho lô raw (bảng tầng khác -> ValueError)
+Pipeline gọi check_gate(ten_bang, df | ho_so, "gate1" | "gate2")   - CHỈ cho lô raw (bảng tầng khác -> ValueError)
    │
    ├─ contracts.find_contract(ten_bang)        tìm file contracts/*.yaml khớp tên bảng (hỗ trợ mẫu *)
    ├─ profiling.profile_pandas(df)             (nếu truyền DataFrame) hồ sơ dữ liệu
@@ -138,7 +138,7 @@ cùng code chuẩn hóa; đường đi vẫn ghi tên bảng thật). (b) Bướ
 `violation_engine.update_affected_ai_tables` tra lại "bảng AI-ready bị ảnh hưởng" cho các vi phạm của lần chạy đang
 có danh sách rỗng.
 
-**Hạn chế đã biết của OpenLineage 1.55** (đo trên dữ liệu thật, xem README mục 8):
+**Hạn chế đã biết của OpenLineage 1.55** (đo trên dữ liệu thật, xem docs/HUONG_DAN_CHI_TIET.md mục 8):
 - Khóa nối là biểu thức (`try_cast(patientunitstayid)`) thì phụ thuộc vào khóa nối bị gắn DIRECT thay vì
   INDIRECT/JOIN, nên mọi cột của `standardized_patients` có cạnh `direct` từ `patientunitstayid`. Tra tác động không
   sai (dùng cả hai loại cạnh); chỉ nhãn loại cạnh chưa chính xác.
@@ -182,7 +182,7 @@ Có luật này, trên dữ liệu thật chỉ còn 6 lô vital bị chặn, đ
 
 `check_gate` trả `False` khi có ít nhất một lỗi BREAKING. Thêm cột mới chỉ là INFO (không ghi violations).
 
-## 3. Người 1 gọi thế nào
+## 3. Pipeline gọi thế nào
 
 Từ pipeline (phía hệ sinh thái) – qua governance-api, không mở metadata DB:
 

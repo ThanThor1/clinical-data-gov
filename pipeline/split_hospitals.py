@@ -1,6 +1,6 @@
 """
 Mô phỏng nhiều bệnh viện: tách dữ liệu eICU demo (data/01_landing) thành từng bệnh viện
--> data/02_staging/hospital_<hospitalid>/{patient,lab,vitalPeriodic}.csv (+ apacheApsVar.csv nếu đã tải, xem README)
+-> data/02_staging/hospital_<hospitalid>/{patient,lab,vitalPeriodic}.csv (+ apacheApsVar.csv nếu đã tải, xem docs/HUONG_DAN_CHI_TIET.md mục 3)
 
 Mặc định lấy TẤT CẢ bệnh viện (eICU demo có 186 viện, 2.520 bệnh nhân, khoảng 2 triệu dòng).
 Đây là bước giả lập phía bệnh viện (nằm ngoài hệ thống governance) nên dùng pandas cho đơn giản.

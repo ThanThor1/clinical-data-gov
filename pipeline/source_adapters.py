@@ -170,7 +170,7 @@ def main(staging_dir=None, sources_dir=None):
             continue
         landing = os.path.join(ROOT, nguon["landing"])
         if not all(os.path.isfile(os.path.join(landing, f)) for f in nguon["files"].values()):
-            print(f"  Bỏ qua nguồn {nguon['name']}: chưa có dữ liệu ở {landing} (xem README mục 3)")
+            print(f"  Bỏ qua nguồn {nguon['name']}: chưa có dữ liệu ở {landing} (xem docs/HUONG_DAN_CHI_TIET.md mục 3)")
             continue
         so_dong = BO_CHUYEN[nguon["format"]](nguon, landing, staging_dir)
         print(f"  ✅ {nguon['name']} ({nguon['format']}) -> hospital_{nguon['hospitals'][0]}: "

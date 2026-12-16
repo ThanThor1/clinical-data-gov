@@ -860,7 +860,7 @@ Tài liệu này bao quát các module xử lý pipeline; theo phạm vi đã th
 
 Ở cấu hình hiện tại, `../../requirements.txt` ghim `pyspark==4.2.0` và `delta-spark==4.4.1`; `spark_session.py` khai báo
 OpenLineage Spark `1.55.0`. Biến môi trường như `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `SPARK_SHUFFLE_PARTITIONS`,
-`OPENLINEAGE_ENABLED` và cấu hình S3 quyết định cách chạy; xem `pipeline/spark_session.py`/README để biết đủ tham số.
+`OPENLINEAGE_ENABLED` và cấu hình S3 quyết định cách chạy; xem `pipeline/spark_session.py` / `docs/HUONG_DAN_CHI_TIET.md` (mục 6.1) để biết đủ tham số.
 
 ### Lệnh chạy từng chặng
 

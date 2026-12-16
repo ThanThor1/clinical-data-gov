@@ -6,7 +6,7 @@ Bộ lập lịch gọn (không cần cài thêm gì): cứ N phút kiểm tra m
     python -m pipeline.lich_chay --so-lan 1      # kiểm tra một lần rồi thoát (thử nhanh)
 
 Trong Docker: dịch vụ "scheduler" của docker-compose.yml (profile "scheduler").
-Muốn dùng cron hay Airflow thay cho bộ này: xem README mục "Chạy định kỳ".
+Muốn dùng cron hay Airflow thay cho bộ này: xem docs/HUONG_DAN_CHI_TIET.md mục 4.5 "Chạy định kỳ".
 
 Mỗi lần kiểm tra chỉ đọc metadata.db và tính checksum file raw (nhẹ); Spark chỉ khởi động khi có việc và được tắt
 ngay sau đó để trả RAM. Lỗi của một lần chạy được ghi lại (lần chạy FAILED trong provenance) và không làm dừng lịch.

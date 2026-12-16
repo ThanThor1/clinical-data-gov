@@ -135,7 +135,7 @@ def test_save_false_khong_ghi_db(db_path):
 
 
 def test_doc_duoc_dinh_dang_cu_cua_du_lieu_mau(db_path):
-    """Dữ liệu mẫu của Người 3 lưu {"cot": "REAL"} -> vẫn so sánh được."""
+    """Dữ liệu mẫu cũ lưu {"cot": "REAL"} -> vẫn so sánh được."""
     conn = get_db_connection(db_path)
     conn.execute(
         "INSERT INTO schema_versions (table_name, version, columns_json, change_type, is_breaking) "
