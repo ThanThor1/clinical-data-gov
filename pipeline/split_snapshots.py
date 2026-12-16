@@ -12,7 +12,7 @@ if ROOT not in sys.path:
 import lake  # noqa: E402
 
 STAGING_DIR = os.path.join(ROOT, "data", "02_staging")   # đầu vào, luôn nằm trên đĩa local
-SAVE_DIR = lake.tier_dir("raw")                          # tầng RAW: bucket MinIO (LAKE_URI) hoặc data/raw
+SAVE_DIR = lake.tier_dir("raw")                          # tầng RAW: bucket MinIO (mặc định) hoặc data/raw (LAKE_URI=local)
 
 # File không bắt buộc của mỗi viện (có thì chia đợt cùng các file kia): bảng APACHE (thành phần GCS)
 FILE_TUY_CHON = ("apacheApsVar.csv",)

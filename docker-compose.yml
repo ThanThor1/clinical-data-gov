@@ -45,7 +45,7 @@
 # MinIO (kho đối tượng tương thích S3) chứa 3 tầng raw / standardized / ai_ready trong bucket "lakehouse":
 #   docker compose up -d minio        # API http://localhost:9000, giao diện web http://localhost:9001
 #   Chạy pipeline từ máy (ngoài Docker): đặt LAKE_URI=s3://lakehouse và S3_ENDPOINT=http://localhost:9000
-#   (xem .env.example). Không đặt LAKE_URI thì dữ liệu nằm trong thư mục data/ như cũ.
+#   (xem .env.example). Không đặt LAKE_URI cũng mặc định s3://lakehouse; LAKE_URI=local -> thư mục data/.
 x-goi-api: &goi-api
   # Phía hệ sinh thái gọi nền tảng qua mạng bằng token dịch vụ (đặt GOVERNANCE_SERVICE_TOKEN trong .env)
   GOVERNANCE_API_URL: http://governance-api:8000

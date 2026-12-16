@@ -68,8 +68,8 @@ from pipeline.split_snapshots import danh_sach_vien
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
-RAW_DIR = lake.tier_dir("raw")                  # tầng RAW và STANDARDIZED nằm trên MinIO khi có LAKE_URI,
-STD_DIR = lake.tier_dir("standardized")         # không thì trong data/
+RAW_DIR = lake.tier_dir("raw")                  # tầng RAW và STANDARDIZED nằm trên MinIO (mặc định),
+STD_DIR = lake.tier_dir("standardized")         # LAKE_URI=local thì trong data/
 
 # Tài khoản dịch vụ của pipeline (vai trò data_engineer trong catalog_access/policies.yaml)
 ACTOR = "pipeline_service"

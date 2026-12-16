@@ -36,12 +36,16 @@ def main(argv=None) -> None:
         if os.path.exists(db_file):
             os.remove(db_file)
 
-    for rel in ("data/raw", "data/standardized", "data/ai_ready", "data/_backup_inject", ".dashboard"):
-        target = ROOT / rel
-        if target.exists():
-            for item in target.rglob("*"):
-                if (item.is_file() or item.is_symlink()) and item.name != ".gitkeep":
-                    item.unlink()
+    # 3 tầng + bản sao lưu lỗi giả lập nằm trên kho (MinIO hoặc data/ khi LAKE_URI=local)
+    for ten in ("raw", "standardized", "ai_ready", "_backup_inject"):
+        thu_muc = lake.join(lake.lake_root(), ten)
+        if lake.exists(thu_muc):
+            lake.rmtree(thu_muc)
+    dashboard_dir = ROOT / ".dashboard"
+    if dashboard_dir.exists():
+        for item in dashboard_dir.rglob("*"):
+            if item.is_file() or item.is_symlink():
+                item.unlink()
 
     print("2. Khởi tạo metadata.db sạch...")
     init_database(seed_sample_data=False)

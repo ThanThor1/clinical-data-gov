@@ -1,5 +1,0 @@
-kieu_can_thiep,csdl,so_goc_toan_ven,phat_hien,dong_loi,chi_tiet
-sửa 1 dòng DENIED thành ALLOWED,PostgreSQL,True,True,138548,Dòng #138548: nội dung bị sửa hoặc dòng không do hệ thống ghi
-xóa 1 dòng ở giữa,PostgreSQL,True,True,69277,Dòng #69277: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm)
-chèn dòng giả cuối sổ (không có khóa),PostgreSQL,True,True,138553,Dòng #138553: nội dung bị sửa hoặc dòng không do hệ thống ghi
-xóa 5 dòng cuối sổ,PostgreSQL,True,True,138548,Mất 5 dòng cuối sổ (id 138548..138552 đã từng được ghi)

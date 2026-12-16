@@ -37,7 +37,7 @@ if ROOT not in sys.path:
 
 import lake  # noqa: E402
 
-RAW_DIR = lake.tier_dir("raw")                              # trên MinIO khi có LAKE_URI
+RAW_DIR = lake.tier_dir("raw")                              # trên MinIO (mặc định)
 BACKUP_DIR = lake.join(lake.lake_root(), "_backup_inject")
 
 
