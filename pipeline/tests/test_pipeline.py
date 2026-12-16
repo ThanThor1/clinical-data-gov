@@ -5,10 +5,10 @@ Mọi thứ nằm trong thư mục tạm và metadata.db tạm (fixture `mt`, `s
 Máy chưa có Spark / Java thì các test cần Spark tự bỏ qua.
 """
 
-import os
-
 import pandas as pd
 import pytest
+
+import lake
 
 from catalog_access import AccessDenied, get_audit_logs, get_dataset, read_table
 from governance import provenance as pv
@@ -30,7 +30,8 @@ def _chay(mt, spark):
 
 
 def _dot_3(mt, vien):
-    return pd.read_csv(f"{inject_errors.get_batch_3_dir(vien, mt['raw'])}/patient.csv")
+    with lake.open(lake.join(inject_errors.get_batch_3_dir(vien, mt["raw"]), "patient.csv"), "rb") as f:
+        return pd.read_csv(f)
 
 
 def _trang_thai(mt, run_id):
@@ -73,7 +74,7 @@ def test_du_lieu_sach_di_qua_3_tang(mt, spark):
                                 *((b, "ai_ready", mt["ai"]) for b in (AI_ENC, AI_VIT, AI_LAB))):
         ds = get_dataset(bang, mt["db"])
         assert ds["tier"] == tang and ds["row_count"] > 0 and ds["file_path"].endswith(bang)
-        assert os.path.isdir(os.path.join(thu_muc, bang, "_delta_log"))          # bảng Delta Lake
+        assert lake.isdir(lake.join(thu_muc, bang, "_delta_log"))                # bảng Delta Lake
     std = read_table("engineer_alice", "standardized_patients", db_path=mt["db"])
     assert std["source_batch"].str.match(r"hospital_[ABC]/").all() and std["source_batch"].nunique() == 9
     assert {r["status"] for r in pv.get_runs(db_path=mt["db"])} == {"SUCCESS"}
@@ -135,7 +136,7 @@ def test_tai_khoan_khong_co_quyen_thi_pipeline_dung(mt, spark, monkeypatch):
         standardize.main(mt["db"], mt["raw"], mt["std"], spark)
     assert pv.get_runs(db_path=mt["db"])[0]["status"] == "FAILED"
     assert get_audit_logs(ket_qua="DENIED", db_path=mt["db"])[0]["ai"] == "researcher_bob"
-    assert not os.path.exists(os.path.join(mt["std"], "standardized_patients"))
+    assert not lake.exists(lake.join(mt["std"], "standardized_patients"))
 
 
 def test_sau_khi_chay_nguoi_dung_doc_theo_quyen(mt, spark):
@@ -203,7 +204,7 @@ def test_bang_standardized_ghi_ngoai_pipeline_bi_chan(mt, spark):
     from pyspark.sql import functions as F
 
     _chay(mt, spark)
-    duong_dan = os.path.join(mt["std"], "standardized_patients")
+    duong_dan = lake.spark_uri(lake.join(mt["std"], "standardized_patients"))
     goc = spark.read.format("delta").load(duong_dan)
     (goc.withColumn("weight_kg", F.when(F.col("patient_id") == 140000, F.lit(999.0)).otherwise(F.col("weight_kg")))
      .write.format("delta").mode("overwrite").save(duong_dan))
@@ -263,8 +264,7 @@ def test_chuan_hoa_benh_nhan(tmp_path, spark):
 # ---------------------------------------------------------------------------
 
 def _bang_tren_dia(mt, ten):
-    from deltalake import DeltaTable
-    df = DeltaTable(os.path.join(mt["ai"], ten)).to_pandas()
+    df = lake.delta_table(lake.join(mt["ai"], ten)).to_pandas()
     return df.sort_values(list(df.columns)).reset_index(drop=True)
 
 
@@ -458,20 +458,18 @@ def F_lit(gia_tri):
 
 def _them_apache(mt, vien="A"):
     """Thêm file apacheApsVar.csv (dữ liệu giả) vào mọi đợt của viện `vien` ở tầng raw rồi đăng ký lại catalog."""
-    import glob
-
     from governance.sample_data import make_apache
     from pipeline import ingest_raw
 
-    for thu_muc in glob.glob(os.path.join(mt["raw"], f"hospital_{vien}", "*")):
-        make_apache(pd.read_csv(os.path.join(thu_muc, "patient.csv"))).to_csv(
-            os.path.join(thu_muc, "apacheApsVar.csv"), index=False)
+    for thu_muc in lake.glob(lake.join(mt["raw"], f"hospital_{vien}", "*")):
+        with lake.open(lake.join(thu_muc, "patient.csv"), "rb") as f:
+            apache = make_apache(pd.read_csv(f))
+        with lake.open(lake.join(thu_muc, "apacheApsVar.csv"), "wb") as f:
+            apache.to_csv(f, index=False)
     ingest_raw.register_raw_tables(mt["db"], mt["raw"])
 
 
-def test_bang_gold_qua_3_tang_va_cohort_loc_tu_encounters(mt, spark):
-    from deltalake import DeltaTable
-
+def test_bang_gold_qua_3_tang(mt, spark):
     from governance.lineage import get_impact_paths
 
     _them_apache(mt, "A")
@@ -491,28 +489,23 @@ def test_bang_gold_qua_3_tang_va_cohort_loc_tu_encounters(mt, spark):
     assert enc["patient_hash"].str.fullmatch(r"[0-9a-f]{64}").all() and enc["patient_hash"].is_unique
     assert set(enc["source_system"]) == {"eicu_demo"}
 
-    # Người dùng AI tự lọc cohort của mô hình tử vong 24h: phải ra đúng số liệu của bảng 24h cũ
-    coh = enc[(enc["age"] >= 18) & (enc["icu_los_min"].isna() | (enc["icu_los_min"] >= 240))
-              & enc["hospitaldischargestatus"].isin(["Alive", "Expired"])]
-    assert len(coh) == 95 - 3 * 4 and (coh["age"] >= 18).all()
-    assert int((coh["hospitaldischargestatus"] == "Expired").sum()) == 6
-    # Chỉ viện A có GCS (36 người trong cohort); mỗi đợt có 1 người eyes = -1 -> GCS trống (2 người còn trong cohort)
-    assert coh["gcs"].notna().sum() == 36 - 2 and coh["bmi"].between(10, 80).sum() > 0
+    # Chỉ viện A gửi APACHE nên chỉ một phần lượt nằm ICU có GCS; BMI được tính
+    assert 0 < enc["gcs"].notna().sum() < len(enc) and enc["bmi"].between(10, 80).sum() > 0
 
     # vitals / labs: chuỗi thời gian nguyên vẹn, mọi patient_hash đều thuộc encounters
     cot_mong_doi = {AI_VIT: COT_VIT, AI_LAB: COT_LAB}
     for ten, so_dong in ((AI_VIT, gold["vitals"]), (AI_LAB, gold["labs"])):
-        df = DeltaTable(os.path.join(mt["ai"], ten)).to_pandas()
+        df = lake.delta_table(lake.join(mt["ai"], ten)).to_pandas()
         assert list(df.columns) == cot_mong_doi[ten] and len(df) == so_dong > 0
         assert set(df["patient_hash"]) <= set(enc["patient_hash"])
-    vit = DeltaTable(os.path.join(mt["ai"], AI_VIT)).to_pandas()
+    vit = lake.delta_table(lake.join(mt["ai"], AI_VIT)).to_pandas()
     assert vit["respiration"].notna().sum() > 0 and vit["observation_offset"].notna().all()
 
     # Catalog, Delta Lake, provenance: truy ngược về đủ các lô nguồn (cả lô APACHE ở encounters)
     for ten, so_dong in ((AI_ENC, len(enc)), (AI_VIT, gold["vitals"]), (AI_LAB, gold["labs"])):
         ds = get_dataset(ten, mt["db"])
         assert ds["tier"] == "ai_ready" and ds["row_count"] == so_dong and ds["contract"] == f"{ten} v2.0"
-        assert os.path.isdir(os.path.join(mt["ai"], ten, "_delta_log"))
+        assert lake.isdir(lake.join(mt["ai"], ten, "_delta_log"))
         phien_ban = pv.get_latest_version(ten, mt["db"])
         assert pv.source_batches(phien_ban["id"], mt["db"]) and pv.verify_version(phien_ban["id"], mt["db"])["ok"]
     phien_ban = pv.get_latest_version(AI_ENC, mt["db"])
@@ -561,10 +554,8 @@ def test_glucose_sai_don_vi_qua_gate12_nhung_bi_gate3_chan(mt, spark, monkeypatc
 
 
 def test_bang_standardized_co_ma_nguoi_nhung_ai_ready_khong_co(mt, spark):
-    from deltalake import DeltaTable
-
     _chay(mt, spark)
-    std = DeltaTable(os.path.join(mt["std"], "standardized_patients")).to_pandas()
+    std = lake.delta_table(lake.join(mt["std"], "standardized_patients")).to_pandas()
     assert std["person_id"].notna().all() and std["person_id"].str.startswith("00").all()
     assert "person_id" not in _ai_tren_dia(mt).columns
     assert "person_id" not in read_table("analyst_dave", "standardized_patients", db_path=mt["db"]).columns
@@ -657,10 +648,10 @@ def test_chi_dung_lai_vien_co_thay_doi_va_giong_dung_lai_toan_bo(mt, spark, monk
 
 
 def _dot_3_cua(mt, vien):
-    return f"hospital_{vien}/" + os.path.basename(inject_errors.get_batch_3_dir(vien, mt["raw"]).rstrip("/"))
+    return f"hospital_{vien}/" + lake.basename(inject_errors.get_batch_3_dir(vien, mt["raw"]))
 
 
 def dataset_partition(mt):
     from catalog_access.data_access import partition_columns
 
-    return partition_columns(os.path.join(mt["std"], "standardized_patients"))
+    return partition_columns(lake.join(mt["std"], "standardized_patients"))

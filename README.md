@@ -8,8 +8,8 @@ nhãn khác) – tổng khoảng 2,5 triệu dòng. Dữ liệu được xử l�
 thành bảng **Delta Lake**, và được kiểm soát ở mọi bước trước khi dùng cho AI. Tầng AI-ready gồm ba bảng **tổng quát,
 không gắn với bài toán nào** (task-agnostic): `ai_ready_encounters` (mỗi lượt nằm ICU một dòng: nhân khẩu, BMI, GCS,
 trạng thái ra ICU / ra viện), `ai_ready_vitals` (mỗi lần đo sinh hiệu một dòng) và `ai_ready_labs` (mỗi kết quả xét
-nghiệm một dòng) – đã giả danh hóa, không lọc cohort, không gom đặc trưng, không định nghĩa nhãn. Người dùng AI tự
-lọc cohort, gom đặc trưng và định nghĩa nhãn từ ba bảng tổng quát (ví dụ mô hình XGBoost + SHAP của nhóm AI, mục 7.1).
+nghiệm một dòng) – đã giả danh hóa, không lọc cohort, không gom đặc trưng, không định nghĩa nhãn. Hệ thống dừng ở tầng
+AI-ready, không huấn luyện mô hình: lọc cohort, gom đặc trưng, định nghĩa nhãn là việc của người dùng (mục 7.1).
 
 | Mục tiêu của đề | Làm ở đâu |
 |---|---|
@@ -143,8 +143,6 @@ bộ dữ liệu) và gom thành 1 file Parquet; Delta Lake vẫn lưu thống k
 ## 2. Cấu trúc thư mục
 
 ```
-intelligence/     mô hình dự đoán tử vong (XGBoost + SHAP) của nhóm AI – ngoài phạm vi nền tảng: người dùng AI tự
-                  lọc cohort, gom đặc trưng và định nghĩa nhãn từ ba bảng AI-ready tổng quát
 governance_api/   NỀN TẢNG – dịch vụ FastAPI: đăng ký thao tác, xác thực (token dịch vụ / token người dùng)
 catalog_access/   NỀN TẢNG – lớp DB (SQLite / PostgreSQL), catalog, phân quyền, sổ audit, đăng nhập
 governance/       NỀN TẢNG – kho cấu hình có phiên bản, hợp đồng, schema registry, cổng kiểm tra, lineage,
@@ -235,8 +233,9 @@ set -a; source .env; set +a          # chạy pipeline từ máy: nạp biến m
 python run_demo.py --reset           # bucket được tạo tự động
 ```
 
-Không đặt `LAKE_URI` thì dữ liệu nằm trong `data/raw`, `data/standardized`, `data/ai_ready` như trước (kiểm thử
-luôn chạy ở chế độ này). Lần đầu chạy với MinIO, Spark tải thêm jar `hadoop-aws` + AWS SDK (khoảng 40 MB).
+Không đặt `LAKE_URI` thì mặc định là MinIO `s3://lakehouse` (endpoint `http://localhost:9000`, tài khoản
+`minioadmin`), nên phải bật `docker compose up -d minio minio-init` trước khi chạy. Đặt `LAKE_URI=local` để dữ liệu
+nằm trong `data/raw`, `data/standardized`, `data/ai_ready` (kiểm thử luôn chạy ở chế độ này). Lần đầu chạy với MinIO, Spark tải thêm jar `hadoop-aws` + AWS SDK (khoảng 40 MB).
 
 ## 4. Chạy
 
@@ -272,9 +271,9 @@ Chạy 10 kịch bản và in ✅ / ❌ cho từng kịch bản:
 7. Pipeline đổi code (giả lập lỗi: chuẩn hóa cân nặng sang pound). Dữ liệu sai vẫn gần như nằm trong khoảng hợp lý
    nên cổng hợp đồng không chặn; bộ phát hiện lệch đầu ra thấy cùng đầu vào mà cân nặng trung bình +120% → chặn
    (`PIPELINE_OUTPUT_DRIFT`), tầng AI-ready giữ nguyên; sửa code chạy lại → vi phạm RESOLVED.
-8. Dữ liệu cho mô hình của nhóm AI: nhà nghiên cứu đọc ba bảng tổng quát qua lớp phân quyền rồi tự lọc cohort,
-   gom đặc trưng 24 giờ đầu và định nghĩa nhãn (mục 7.1); truy được lô nguồn và lineage của GCS (bảng APACHE của
-   eICU, tham số `GCS` gốc của Challenge 2012).
+8. Ba bảng AI-ready tổng quát: đúng hợp đồng (không gom đặc trưng, không định nghĩa nhãn), nhà nghiên cứu đọc qua
+   lớp phân quyền; truy được lô nguồn và lineage của GCS (bảng APACHE của eICU, tham số `GCS` gốc của Challenge 2012).
+   Hệ thống dừng ở tầng AI-ready, không huấn luyện mô hình.
 
 9. **gate3 – AI readiness**: báo cáo kiểm tra mức bộ dữ liệu + datasheet của hai bảng AI-ready (dữ liệu thật qua
    cổng, kèm cảnh báo: 5 lượt chết ở ICU nhưng ra viện còn sống, 416 người eICU nằm ICU nhiều lượt,
@@ -376,7 +375,7 @@ và dòng audit giống hệt khi đọc từ code. Dashboard đọc bảng Delt
 python run_eval.py                        # đầy đủ (API trong tiến trình, khoảng 1,5 giờ vì E3 đo 3 lần mỗi phép)
 python run_eval.py --nhanh                # bỏ phép đo theo số core / số viện
 python run_eval.py --out ket_qua_eval     # ghi thêm CSV + tong_hop.json
-python run_eval.py --api-rieng postgresql://gov:gov@127.0.0.1:55432/postgres --out docs/bao_cao/so_lieu
+python run_eval.py --api-rieng postgresql://gov:gov@127.0.0.1:55432/postgres --out ket_qua_eval
                                           # API chạy tiến trình riêng trên PostgreSQL, OpenLineage gửi qua http
 ```
 
@@ -681,7 +680,7 @@ sdf = read_table_spark(get_spark(), "analyst_dave", "standardized_patients")
 
 Nền tảng giao cho người dùng AI ba bảng tổng quát, đã qua gate1 / gate2 / gate3, đã giả danh hóa và truy được nguồn
 gốc. Việc lọc cohort, chọn cửa sổ thời gian, gom đặc trưng và định nghĩa nhãn cho một bài toán cụ thể (ví dụ mô hình
-XGBoost + SHAP ở `intelligence/ml_mortality/`) là việc của người dùng, nằm ngoài phạm vi nền tảng. Ghép ba bảng theo
+dự đoán tử vong) là việc của người dùng, nằm ngoài phạm vi nền tảng. Ghép ba bảng theo
 `patient_hash`:
 
 ```python
@@ -739,7 +738,7 @@ Không chạy `VACUUM` trên bảng Delta nếu còn muốn kiểm tra lại phi
 Đo ngày 14–15/12/2026 trên toàn bộ dữ liệu: 186 bệnh viện eICU + nguồn Challenge 2012 (187 nguồn gửi), 561 đợt gửi,
 2.244 lô; laptop AMD Ryzen 5 6600H (6 nhân / 12 luồng, 14 GiB RAM), Spark `local[*]`; governance-api chạy tiến trình
 riêng trên PostgreSQL 16, OpenLineage gửi sự kiện qua http (`--api-rieng`); cả lần đánh giá 4.659,3 s. Kết quả chi
-tiết (CSV + `tong_hop.json`): `docs/bao_cao/so_lieu/`. Mỗi phép đo E3 chạy 3 lần, báo trung vị.
+tiết (CSV + `tong_hop.json`): ghi vào thư mục `--out`, ví dụ `ket_qua_eval/`. Mỗi phép đo E3 chạy 3 lần, báo trung vị.
 
 | Phép đo | Kết quả |
 |---|---|

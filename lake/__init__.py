@@ -2,8 +2,10 @@
 Lớp lưu trữ dùng chung: dữ liệu nằm trên MinIO (S3) hoặc trên đĩa local, code phía trên không cần biết.
 
 Công tắc là biến môi trường LAKE_URI:
-    (không đặt)       -> dữ liệu 3 tầng nằm trong thư mục data/ của repo như trước (chạy không cần Docker)
-    s3://lakehouse    -> 3 tầng raw / standardized / ai_ready nằm trong bucket "lakehouse" trên MinIO
+    (không đặt)       -> mặc định s3://lakehouse: 3 tầng raw / standardized / ai_ready nằm trong bucket "lakehouse"
+                         trên MinIO (cần `docker compose up -d minio minio-init`)
+    s3://<bucket>     -> bucket khác trên MinIO
+    local             -> 3 tầng nằm trong thư mục data/ của repo (kiểm thử dùng chế độ này, không cần Docker)
 
 Kết nối MinIO (chỉ dùng khi LAKE_URI bắt đầu bằng s3://):
     S3_ENDPOINT     http://localhost:9000 (mặc định); trong Docker compose là http://minio:9000
@@ -28,10 +30,15 @@ _S3_SCHEMES = ("s3://", "s3a://", "s3n://")
 
 # ----- cấu hình -----
 
+DEFAULT_LAKE_URI = "s3://lakehouse"
+
+
 def lake_uri() -> Optional[str]:
-    """LAKE_URI (đã chuẩn hóa về s3://) hoặc None nếu dùng đĩa local."""
-    uri = os.environ.get("LAKE_URI", "").strip().rstrip("/")
-    return normalize(uri) if uri else None
+    """LAKE_URI (đã chuẩn hóa về s3://), mặc định MinIO s3://lakehouse; None nếu LAKE_URI=local (đĩa local)."""
+    uri = os.environ.get("LAKE_URI", "").strip().rstrip("/") or DEFAULT_LAKE_URI
+    if uri.lower() in ("local", "file", "disk"):
+        return None
+    return normalize(uri)
 
 
 def lake_root() -> str:

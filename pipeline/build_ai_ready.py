@@ -43,7 +43,7 @@ from pipeline.spark_session import get_spark
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
-STD_DIR = lake.tier_dir("standardized")       # MinIO khi có LAKE_URI, không thì data/standardized
+STD_DIR = lake.tier_dir("standardized")       # MinIO (mặc định), LAKE_URI=local thì data/standardized
 AI_DIR = lake.tier_dir("ai_ready")
 
 ACTOR = "pipeline_service"

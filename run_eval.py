@@ -10,7 +10,7 @@ phát hiện lệch) - vì vậy không chạy khi đặt GOVERNANCE_API_URL:
     python run_eval.py                    # đầy đủ (khoảng 10-15 phút)
     python run_eval.py --nhanh            # bỏ phép đo theo số core / số viện (khoảng 4 phút)
     python run_eval.py --out ket_qua_eval  # ghi thêm các bảng ra file CSV + tong_hop.json
-    python run_eval.py --api-rieng postgresql://gov:gov@localhost:5432/postgres --out docs/bao_cao/so_lieu
+    python run_eval.py --api-rieng postgresql://gov:gov@localhost:5432/postgres --out ket_qua_eval
         # governance-api chạy THÀNH TIẾN TRÌNH RIÊNG (python -m governance_api) trên một database PostgreSQL mới tạo
         # cho lần đánh giá (xóa khi xong); pipeline gọi API qua HTTP, OpenLineage gửi sự kiện qua http transport tới
         # POST /api/v1/lineage. E5 can thiệp sổ audit trên bản sao bảng audit_log trong PostgreSQL. Mỗi môi trường mới
@@ -72,6 +72,7 @@ os.environ.setdefault("PATIENT_HASH_SECRET", secrets.token_hex(16))
 os.environ.setdefault("AUDIT_LOG_SECRET", secrets.token_hex(16))
 os.environ.setdefault("GOVERNANCE_API_SECRET", secrets.token_hex(16))      # ký token người dùng (E4: tài khoản viện)
 
+import lake  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
@@ -144,8 +145,18 @@ def im_lang():
 
 
 def _dem_dong(duong_dan):
-    with open(duong_dan, "rb") as f:
+    with lake.open(duong_dan, "rb") as f:
         return max(sum(1 for _ in f) - 1, 0)
+
+
+def _chuyen(nguon, dich):
+    """Chuyển cả một thư mục / tiền tố (local hoặc MinIO) sang chỗ khác."""
+    if not lake.is_remote(nguon):
+        shutil.move(nguon, dich)
+        return
+    for tuong_doi in lake.walk_files(nguon):
+        lake.copy(lake.join(nguon, tuong_doi), lake.join(dich, tuong_doi))
+    lake.rmtree(nguon)
 
 
 def xep_hang_staging():
@@ -227,10 +238,19 @@ class MoiTruong:
 
     def __init__(self, thu_muc, cac_vien=None, pg_goc=None):
         self.thu_muc = thu_muc
-        self.raw = os.path.join(thu_muc, "raw")
-        self.std = os.path.join(thu_muc, "standardized")
-        self.ai = os.path.join(thu_muc, "ai_ready")
-        self.backup = os.path.join(thu_muc, "backup")
+        # Các tầng dữ liệu nằm trên kho (MinIO mặc định: tiền tố riêng danh_gia/<mã> trong bucket; LAKE_URI=local:
+        # thư mục tạm); metadata DB, log vẫn ở thư mục tạm local
+        if lake.lake_uri():
+            import uuid
+
+            self.kho = lake.join(lake.lake_root(), "danh_gia", uuid.uuid4().hex[:12])
+            lake.ensure_bucket(self.kho)
+        else:
+            self.kho = thu_muc
+        self.raw = lake.join(self.kho, "raw")
+        self.std = lake.join(self.kho, "standardized")
+        self.ai = lake.join(self.kho, "ai_ready")
+        self.backup = lake.join(self.kho, "backup")
         self.api = None
         if pg_goc:
             self.api = ApiRieng(pg_goc, os.path.join(thu_muc, "governance_api.log"))
@@ -257,6 +277,8 @@ class MoiTruong:
     def don_dep(self):
         if self.api is not None:
             self.api.xoa()
+        if lake.is_remote(self.kho):
+            lake.rmtree(self.kho)
 
     def chay(self, spark, ghi_chu):
         """
@@ -289,7 +311,7 @@ def ai_ready_khong_governance(spark, raw_dir):
     cac_vien = [v for v in danh_sach_vien(raw_dir) if source_of_hospital(v)["hospitals"] == "default"]
 
     def _doc(loai):
-        cac_mau = [os.path.join(raw_dir, f"hospital_{v}", "*", FILE_THEO_LOAI[loai]) for v in cac_vien]
+        cac_mau = [lake.spark_uri(lake.join(raw_dir, f"hospital_{v}", "*", FILE_THEO_LOAI[loai])) for v in cac_vien]
         return spark.read.option("header", True).csv(cac_mau).withColumn("_file", F.col("_metadata.file_path"))
 
     khong_gioi_han = {"min": None, "max": None}
@@ -509,7 +531,7 @@ def danh_gia_loi(spark, mt, sach):
 
 def _ai_tren_dia(mt, bang=AI):
     import lake
-    return lake.delta_table(os.path.join(mt.ai, bang)).to_pandas()
+    return lake.delta_table(lake.join(mt.ai, bang)).to_pandas()
 
 
 def so_dong_khac(goc, moi, khoa="patient_hash"):
@@ -764,7 +786,8 @@ def danh_gia_hieu_nang(spark, mt, nhanh, pg_goc=None, theo_so_vien=False):
     for lan in range(LAN_DO):
         bat_dau = time.perf_counter()
         for f in cac_file:
-            profile_pandas(pd.read_csv(f.duong_dan), find_contract(f.bang))
+            with lake.open(f.duong_dan, "rb") as tep:
+                profile_pandas(pd.read_csv(tep), find_contract(f.bang))
         t_pandas.append(time.perf_counter() - bat_dau)
         if mt.api is None:
             db_tam = init_database(os.path.join(mt.thu_muc, f"ho_so_tam_{lan}.db"), seed_sample_data=False)
@@ -797,12 +820,12 @@ def danh_gia_hieu_nang(spark, mt, nhanh, pg_goc=None, theo_so_vien=False):
     # (d) Chỉ 1 bệnh viện có lô mới: bỏ đợt 3 của viện đó ra (chạy, không tính giờ) rồi gửi lại (chạy, tính giờ)
     vien = inject_errors.xep_hang_vien(mt.raw)[1]
     dot3 = inject_errors.get_batch_3_dir(vien, mt.raw)
-    cho_tam = os.path.join(mt.thu_muc, "dot_tam_ngoai")
+    cho_tam = lake.join(mt.kho, "dot_tam_ngoai")
     t_mot, pham_vi = [], []
     for lan in range(LAN_DO):
-        shutil.move(dot3, cho_tam)
+        _chuyen(dot3, cho_tam)
         mt.chay(spark, f"đánh giá: viện {vien} chưa gửi đợt 3 ({lan + 1})")
-        shutil.move(cho_tam, dot3)
+        _chuyen(cho_tam, dot3)
         kq, _, _, giay = mt.chay(spark, f"đánh giá: chỉ viện {vien} có lô mới ({lan + 1})")
         t_mot.append(giay)
         pham_vi.append(kq.get("dung_lai"))
@@ -886,7 +909,7 @@ def _vien_ghi_ho_vien_khac(mt, vien_a, vien_b):
     nhat_ky = [d for d in get_audit_logs(limit=50, db_path=mt.db)
                if d["ai"] == tai_khoan and d["bang_nao"] == f"raw_patient_hospital_{vien_b}"]
     return {"tai_khoan": tai_khoan, "ghi_vao_vien": vien_b, "bi_tu_choi": bi_tu_choi, "ly_do": ly_do,
-            "khong_tao_thu_muc_dot": not os.path.exists(os.path.join(mt.raw, f"hospital_{vien_b}", dot)),
+            "khong_tao_thu_muc_dot": not lake.exists(lake.join(mt.raw, f"hospital_{vien_b}", dot)),
             "dong_audit": [f"{d['thoi_gian']} | {d['ai']} | {d['lam_gi']} | {d['bang_nao']} | {d['ket_qua']}"
                            for d in nhat_ky],
             "co_dong_audit_DENIED": any(d["ket_qua"] == "DENIED" for d in nhat_ky)}
@@ -1031,9 +1054,9 @@ def danh_gia_provenance(spark, mt):
 
     # Truy MỘT dòng AI-ready về lô gốc: patient_hash -> (bên giữ khóa giả danh) standardized_patients.source_batch ->
     # lô raw_patient trong provenance của chính phiên bản ai_ready_encounters đó, checksum lô khớp
-    enc = lake.delta_table(os.path.join(mt.ai, ENC)).to_pandas()
+    enc = lake.delta_table(lake.join(mt.ai, ENC)).to_pandas()
     dong_ai = enc.sort_values("patient_hash").iloc[len(enc) // 2]
-    std = lake.delta_table(os.path.join(mt.std, "standardized_patients")).to_pandas(
+    std = lake.delta_table(lake.join(mt.std, "standardized_patients")).to_pandas(
         columns=["patient_id", "source_hospital", "source_batch"])
     std["patient_hash"] = pseudonymize_series(std["patient_id"])
     khop = std[std["patient_hash"] == dong_ai["patient_hash"]]
@@ -1052,7 +1075,7 @@ def danh_gia_provenance(spark, mt):
     print("Truy một dòng AI-ready về lô gốc:", truy_dong)
 
     # Ghi đè bảng standardized bằng một job Spark ngoài pipeline rồi tạo lại AI-ready
-    duong_dan = os.path.join(mt.std, "standardized_patients")
+    duong_dan = lake.spark_uri(lake.join(mt.std, "standardized_patients"))
     goc = spark.read.format("delta").load(duong_dan)
     ma_dau = goc.select(F.min("patient_id")).first()[0]
     (goc.withColumn("weight_kg", F.when(F.col("patient_id") == ma_dau, F.lit(999.0)).otherwise(F.col("weight_kg")))
@@ -1068,8 +1091,11 @@ def danh_gia_provenance(spark, mt):
 
     # Sửa một file raw SAU khi đã nạp -> verify_version phải chỉ ra đúng file đó
     lo = lo_enc[0]
-    with open(provenance.from_catalog_path(lo["source_file"]), "a", encoding="utf-8") as f:
-        f.write("\n")
+    file_raw = provenance.from_catalog_path(lo["source_file"])
+    with lake.open(file_raw, "rb") as f:
+        noi_dung = f.read()
+    with lake.open(file_raw, "wb") as f:
+        f.write(noi_dung + b"\n")
     kiem_tra_sau = provenance.verify_version(phien_ban["id"], mt.db)
     chi_ra_file = any(lo["source_file"] in v for v in kiem_tra_sau["van_de"])
 

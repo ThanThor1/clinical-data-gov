@@ -27,9 +27,8 @@ Kịch bản:
      được, bộ phát hiện lệch đầu ra chặn (PIPELINE_OUTPUT_DRIFT) -> tầng AI-ready không bị nhiễm bẩn;
      sửa code (tắt lỗi) chạy lại -> vi phạm RESOLVED.
   8. Ba bảng gold tổng quát (task-agnostic): ai_ready_encounters / ai_ready_vitals / ai_ready_labs giữ nguyên
-     chuỗi thời gian, không đặc trưng hóa. Người dùng AI tự lọc cohort từ encounters: phần eICU tái tạo ĐÚNG cohort
-     của notebook nhóm AI (2.326 bệnh nhân, 191 ca tử vong); nhà nghiên cứu đọc qua lớp phân quyền; truy được lô
-     nguồn; GCS truy được về bảng APACHE (eICU) và tham số GCS gốc (Challenge 2012).
+     chuỗi thời gian, không đặc trưng hóa (hệ thống dừng ở tầng AI-ready, không huấn luyện mô hình); nhà nghiên cứu
+     đọc qua lớp phân quyền; truy được lô nguồn; GCS truy được về bảng APACHE (eICU) và tham số GCS gốc (Challenge 2012).
   9. gate3 - AI readiness (governance/readiness.py): kiểm tra MỨC BỘ DỮ LIỆU trước khi lên AI-ready (phân phối
      nhất quán giữa các lô, nhãn, một người nhiều lượt, k-anonymity) + datasheet. Viện hạng 1 gửi glucose
      theo mmol/L ở đợt 3 (inject_errors --loi glucose_mmol): giá trị vẫn hợp lệ từng dòng nên gate1 / gate2 cho
@@ -166,10 +165,6 @@ def kich_ban_loi_pipeline(spark):
     return bool(lech) and not hop_dong and not da_ghi and abs(sau - truoc) < 1e-9 and da_dong
 
 
-# Cohort của notebook process_patient (README của nhóm AI): eICU demo, tuổi >= 18, nằm ICU >= 4 giờ, có nhãn
-COHORT_NOTEBOOK_EICU = {"so_benh_nhan": 2326, "so_tu_vong": 191}
-
-
 def kich_ban_du_lieu_mo_hinh():
     """Kịch bản 8: ba bảng gold tổng quát. Trả về True nếu mọi kỳ vọng đều đúng."""
     bang = {}
@@ -192,19 +187,8 @@ def kich_ban_du_lieu_mo_hinh():
     print(f"  Cột đúng hợp đồng, patient_hash duy nhất ở encounters, vitals / labs không dòng mồ côi: "
           f"{'✅' if dat else '❌'}")
 
-    # Người dùng AI tự lọc cohort của notebook (tuổi >= 18, nằm ICU >= 4 giờ hoặc nguồn không ghi, có nhãn)
     for nguon, phan in enc.groupby("source_system"):
         print(f"    {nguon:<14} {len(phan):>5} lượt nằm ICU")
-    eicu = enc[(enc["source_system"] == "eicu_demo") & (enc["age"] >= 18)
-               & (enc["icu_los_min"].isna() | (enc["icu_los_min"] >= 240))
-               & enc["hospitaldischargestatus"].isin(["Alive", "Expired"])]
-    khop = {"so_benh_nhan": len(eicu), "so_tu_vong": int((eicu["hospitaldischargestatus"] == "Expired").sum())}
-    dat &= khop == COHORT_NOTEBOOK_EICU
-    print(f"  Cohort eICU lọc từ encounters so với notebook của nhóm AI: {khop} | notebook {COHORT_NOTEBOOK_EICU} "
-          f"{'✅ khớp' if khop == COHORT_NOTEBOOK_EICU else '❌ lệch'}")
-    vit24 = vit[vit["observation_offset"].between(0, 24 * 60) & vit["patient_hash"].isin(eicu["patient_hash"])]
-    print(f"  Cửa sổ 24 giờ đầu do người dùng AI tự lọc: {vit24['patient_hash'].nunique()}/{len(eicu)} bệnh nhân "
-          f"cohort có sinh hiệu ({len(vit24)} lần đo)")
 
     for ten in (AI_ENC, AI_VIT, AI_LAB):
         phien_ban = provenance.get_latest_version(ten)
@@ -544,9 +528,9 @@ def main(argv=None):
                     "sửa code thì vi phạm RESOLVED", kich_ban_loi_pipeline(spark)))
 
     # -----------------------------------------------------------------------
-    tieu_de("KỊCH BẢN 8: Ba bảng AI-ready tổng quát (encounters / vitals / labs), người dùng AI tự lọc cohort")
-    ket_qua.append(("Kịch bản 8: ba bảng gold tổng quát, cohort eICU lọc từ encounters khớp notebook "
-                    "(2.326 bệnh nhân, 191 ca tử vong), truy được nguồn gốc", kich_ban_du_lieu_mo_hinh()))
+    tieu_de("KỊCH BẢN 8: Ba bảng AI-ready tổng quát (encounters / vitals / labs)")
+    ket_qua.append(("Kịch bản 8: ba bảng gold tổng quát đúng hợp đồng, nhà nghiên cứu đọc được, truy được nguồn gốc",
+                    kich_ban_du_lieu_mo_hinh()))
 
     # -----------------------------------------------------------------------
     tieu_de("KỊCH BẢN 9: gate3 – AI readiness: dữ liệu sạch từng dòng nhưng sai đơn vị đo ở một viện")

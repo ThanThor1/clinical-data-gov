@@ -2,9 +2,9 @@
 
 import os
 
-# Test chạy trên đĩa local (thư mục tạm), không phụ thuộc MinIO: bỏ LAKE_URI của shell trước khi import pipeline
-# (hằng RAW_DIR / STD_DIR / AI_DIR được tính lúc import). Test MinIO thật: đặt TEST_LAKE_URI.
-os.environ.pop("LAKE_URI", None)
+# Test chạy trên đĩa local (thư mục tạm), không phụ thuộc MinIO: ép LAKE_URI=local trước khi import pipeline
+# (hằng RAW_DIR / STD_DIR / AI_DIR được tính lúc import; mặc định của hệ thống là MinIO). Test MinIO thật: đặt TEST_LAKE_URI.
+os.environ["LAKE_URI"] = "local"
 if os.environ.get("TEST_LAKE_URI"):
     os.environ["LAKE_URI"] = os.environ["TEST_LAKE_URI"]
 
@@ -84,6 +84,12 @@ def db_path(tmp_path):
     return duong_dan
 
 
+def lake_join(*phan) -> str:
+    import lake
+
+    return lake.join(*phan)
+
+
 def tao_moi_truong_mau(goc, db_path):
     """
     Môi trường pipeline tạm trên dữ liệu GIẢ (governance/sample_data.py) trong thư mục `goc`: staging của
@@ -100,8 +106,17 @@ def tao_moi_truong_mau(goc, db_path):
         bang["patient"].to_csv(thu_muc / "patient.csv", index=False)
         bang["lab"].to_csv(thu_muc / "lab.csv", index=False)
         bang["vital"].to_csv(thu_muc / "vitalPeriodic.csv", index=False)
-    duong_dan = {"db": db_path, "raw": str(goc / "raw"), "std": str(goc / "std"),
-                 "ai": str(goc / "ai"), "backup": str(goc / "backup")}
+    kho = str(goc)
+    if os.environ.get("TEST_LAKE_URI"):
+        # Kiểm thử trên MinIO thật: mỗi môi trường một tiền tố riêng trong bucket của TEST_LAKE_URI
+        import uuid
+
+        import lake
+
+        kho = lake.join(lake.lake_root(), "kiem_thu", uuid.uuid4().hex[:12])
+        lake.ensure_bucket(kho)
+    duong_dan = {"db": db_path, "raw": lake_join(kho, "raw"), "std": lake_join(kho, "std"),
+                 "ai": lake_join(kho, "ai"), "backup": lake_join(kho, "backup")}
     ingest_raw.main(db_path, str(staging), duong_dan["raw"])
     return duong_dan
 

@@ -1,7 +1,6 @@
 # Hợp đồng dữ liệu: bảng sinh hiệu CHUẨN HÓA (dạng dài: mỗi lần đo một dòng, mọi nguồn cùng một khuôn)
 # Ý nghĩa các trường: xem contracts/raw_patient.yaml
 # min / max ở đây là luật LÀM SẠCH (pipeline/standardize.py): giá trị ngoài khoảng bị để trống, không xóa dòng
-# (cùng luật với notebook xử lý dữ liệu của mô hình, intelligence/ml_mortality/data_processing/process_vital.ipynb).
 # Nhiệt độ > transform_rules.temperature_fahrenheit_above được coi là °F và đổi sang °C TRƯỚC khi làm sạch.
 
 name: standardized_vitals

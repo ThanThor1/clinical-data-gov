@@ -39,15 +39,12 @@ _delta_log/
 # Sự kiện OpenLineage (lineage tự động từ Spark) cạnh metadata.db, xem governance/openlineage_ingest.py
 .lineage/
 
-
-intelligence/ml_mortality/models/*
-!intelligence/ml_mortality/models/.gitkeep
-
 *.pdf
 
 # Trạng thái bộ giả lập bệnh viện, khóa chạy pipeline
 .simulator/
 .pipeline.lock
 
-docs/bao_cao/KICH_BAN_DEMO_UI.md
-docs/bao_cao/GIAI_THICH_CAC_TRANG_UI.md
+
+# Kết quả run_eval.py --out
+ket_qua_eval/
