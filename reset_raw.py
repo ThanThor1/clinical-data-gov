@@ -2,6 +2,9 @@
 Đặt lại hệ thống về trạng thái CHỈ CÓ dữ liệu tầng Raw (chưa chạy Standardized / AI-ready),
 để mở dashboard (`streamlit run dashboard/app.py`) và bấm "Chạy pipeline" trực tiếp trên UI.
 
+Mặc định dùng kho MinIO (`s3://lakehouse`, cần `docker compose up -d minio minio-init`);
+đặt `LAKE_URI=local` nếu muốn chạy trên thư mục `data/` cục bộ mà không cần Docker.
+
 Cách dùng:
     python reset_raw.py            # mặc định 3 bệnh viện đông bệnh nhân nhất + Challenge 2012
     python reset_raw.py --top 5    # chọn số bệnh viện eICU khác
@@ -18,7 +21,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import lake  # noqa: E402
-from catalog_access.init_db import DEFAULT_DB_PATH, init_database  # noqa: E402
+from catalog_access.init_db import DEFAULT_DB_PATH, init_database, is_postgres  # noqa: E402
+from governance_client import ket_noi  # noqa: E402
 from pipeline import ingest_raw, source_adapters, split_hospitals  # noqa: E402
 
 
@@ -30,30 +34,44 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     top_k = None if args.all else args.top
 
+    kho_mo_ta = f"MinIO {lake.s3_endpoint()}" if lake.lake_uri() else "đĩa local"
+    print(f"Kho dữ liệu: {lake.lake_root()} ({kho_mo_ta})")
+    lake.ensure_bucket()
+
     print("1. Xóa metadata.db và dữ liệu các tầng cũ...")
-    for suffix in ("", "-wal", "-shm"):
-        db_file = DEFAULT_DB_PATH + suffix
-        if os.path.exists(db_file):
-            os.remove(db_file)
+    if ket_noi.la_tu_xa():
+        print("   CẢNH BÁO: đang dùng governance-api ở xa; bỏ qua xóa metadata DB cục bộ.")
+    elif not is_postgres():
+        for suffix in ("", "-wal", "-shm"):
+            db_file = DEFAULT_DB_PATH + suffix
+            if os.path.exists(db_file):
+                os.remove(db_file)
 
     # 3 tầng + bản sao lưu lỗi giả lập nằm trên kho (MinIO hoặc data/ khi LAKE_URI=local)
     for ten in ("raw", "standardized", "ai_ready", "_backup_inject"):
         thu_muc = lake.join(lake.lake_root(), ten)
         if lake.exists(thu_muc):
             lake.rmtree(thu_muc)
-    dashboard_dir = ROOT / ".dashboard"
+            if not lake.lake_uri() and ten != "_backup_inject":
+                os.makedirs(thu_muc, exist_ok=True)
+                (Path(thu_muc) / ".gitkeep").touch()
+
+    dashboard_dir = Path(os.environ.get("DASHBOARD_STATE_DIR") or (ROOT / ".dashboard"))
     if dashboard_dir.exists():
         for item in dashboard_dir.rglob("*"):
             if item.is_file() or item.is_symlink():
                 item.unlink()
 
-    print("2. Khởi tạo metadata.db sạch...")
-    init_database(seed_sample_data=False)
-    lake.ensure_bucket()
+    print("2. Khởi tạo metadata DB sạch...")
+    if not ket_noi.la_tu_xa():
+        init_database(seed_sample_data=False)
+    print(f"   governance-api: {ket_noi.api_url() or 'trong tiến trình'} | metadata DB: {ket_noi.suc_khoe().get('db')}")
 
     print(f"3. Tách dữ liệu eICU ({'toàn bộ' if top_k is None else f'top {top_k} viện'}) và Challenge 2012...")
     split_hospitals.main(top_k)
-    source_adapters.main()
+    nguon_khac = source_adapters.main()
+    if not nguon_khac:
+        print("   (Bỏ qua Challenge 2012: chưa có dữ liệu nguồn trong data/01_landing)")
 
     print("4. Nạp dữ liệu vào tầng Raw...")
     ingest_raw.main()

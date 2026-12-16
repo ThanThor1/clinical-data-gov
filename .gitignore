@@ -48,3 +48,8 @@ _delta_log/
 
 # Kết quả run_eval.py --out
 ket_qua_eval/
+
+# Tài liệu giải thích và kịch bản demo UI nội bộ
+docs/bao_cao/GIAI_THICH_CAC_TRANG_UI.md
+docs/bao_cao/KICH_BAN_DEMO_UI.md
+
