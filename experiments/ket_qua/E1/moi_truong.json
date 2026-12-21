@@ -1,13 +1,13 @@
 {
-  "thoi_diem": "2026-12-21 14:42:14",
-  "commit": "ade3e98e29f2edb423acc48f572c835c82ed6d5d",
-  "tag": "ade3e98",
+  "thoi_diem": "2026-12-21 15:02:35",
+  "commit": "c0fc070db39c134bcca6d351e776e1ae20ccd256",
+  "tag": "c0fc070-dirty",
   "cpu": "AMD Ryzen 5 6600H with Radeon Graphics",
   "so_core_vat_ly": 6,
   "so_luong": 12,
   "ram_gb": 14.3,
-  "ram_trong_gb": 7.4,
-  "dia_trong_gb": 48.2,
+  "ram_trong_gb": 8.3,
+  "dia_trong_gb": 47.9,
   "he_dieu_hanh": "Ubuntu 26.04 LTS (7.0.0-48-generic)",
   "java": [
     "openjdk version \"25.0.5.1\" 2026-11-17"
@@ -23,5 +23,14 @@
   "governance_api": "trong tiến trình (TestClient)",
   "kho": "MinIO http://localhost:9100",
   "bien_moi_truong": {},
-  "cac_lan_truoc": []
+  "cac_lan_truoc": [
+    {
+      "thoi_diem": "2026-12-21 14:42:14",
+      "commit": "ade3e98e29f2edb423acc48f572c835c82ed6d5d",
+      "tag": "ade3e98",
+      "cpu": "AMD Ryzen 5 6600H with Radeon Graphics",
+      "ram_trong_gb": 7.4,
+      "dia_trong_gb": 48.2
+    }
+  ]
 }

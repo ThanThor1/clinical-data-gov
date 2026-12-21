@@ -1,0 +1,5 @@
+don_vi,lan_chay,run_id,loai,so_luot_tiem,so_lo_sach_da_kiem,so_lo_sach_bi_chan,so_lo_sach_bi_canh_bao,so_lo_bi_keo_theo,thoi_gian_s,trang_thai_run,ai_ready
+HC_day_du,HC_day_du,run_20261221_150336_53dea0,tham_chieu,0,2026,0,0,0,298.9,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+HC_tang_dan_1,HC_tang_dan_1,run_20261221_150840_a97f21,tang_dan,0,2026,0,36,0,171.8,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+HC_tang_dan_2,HC_tang_dan_2,run_20261221_151132_c83557,tang_dan,0,2026,0,36,0,171.9,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+HC_tang_dan_3,HC_tang_dan_3,run_20261221_151425_9bb381,tang_dan,0,2026,0,36,0,171.4,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"

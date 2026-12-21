@@ -1,0 +1,38 @@
+{
+  "so_vien": 10,
+  "seeds": [
+    42,
+    43
+  ],
+  "cac_vien": [
+    "403",
+    "428",
+    "197",
+    "95",
+    "337",
+    "181",
+    "281",
+    "383",
+    "183",
+    "206"
+  ],
+  "dieu_kien_chon_vien": "không lô nào của đợt 3 (patient, vital, lab) bị chặn / cảnh báo tự nhiên",
+  "so_vien_du_dieu_kien": 112,
+  "nguong": {
+    "ty_le_dong_pct": 1.0,
+    "toi_thieu": 5,
+    "max_null_pct": 40.0
+  },
+  "nhom_cua_vien": {
+    "403": "vua",
+    "428": "nho",
+    "197": "lon",
+    "95": "vua",
+    "337": "nho",
+    "181": "lon",
+    "281": "vua",
+    "383": "nho",
+    "183": "lon",
+    "206": "vua"
+  }
+}

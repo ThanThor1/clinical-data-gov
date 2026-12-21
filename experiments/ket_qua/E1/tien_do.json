@@ -4,8 +4,76 @@
     "HC_day_du",
     "HC_tang_dan_1",
     "HC_tang_dan_2",
-    "HC_tang_dan_3"
+    "HC_tang_dan_3",
+    "T001",
+    "T002",
+    "T003",
+    "T004",
+    "T005",
+    "T006",
+    "T007",
+    "T008",
+    "T009",
+    "T010",
+    "T011",
+    "T012",
+    "T013",
+    "T014",
+    "T015",
+    "T016",
+    "T017",
+    "T018",
+    "T019",
+    "T020",
+    "T021",
+    "T022",
+    "T023",
+    "T024",
+    "T025",
+    "T026",
+    "T027",
+    "T028",
+    "T029",
+    "T030",
+    "T031",
+    "T032",
+    "T033",
+    "T034",
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10",
+    "C11",
+    "C12",
+    "PHAN_BO_DOT3"
   ],
-  "don_vi": {},
-  "cap_nhat": "2026-12-21 14:42:14"
+  "don_vi": {
+    "HC_day_du": {
+      "trang_thai": "XONG",
+      "giay": 359.1,
+      "lan_thu": 1
+    },
+    "HC_tang_dan_1": {
+      "trang_thai": "XONG",
+      "giay": 172.5,
+      "lan_thu": 1
+    },
+    "HC_tang_dan_2": {
+      "trang_thai": "XONG",
+      "giay": 172.3,
+      "lan_thu": 1
+    },
+    "HC_tang_dan_3": {
+      "trang_thai": "XONG",
+      "giay": 171.9,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-21 15:17:18"
 }
