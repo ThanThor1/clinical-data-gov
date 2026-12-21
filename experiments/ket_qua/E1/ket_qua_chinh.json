@@ -1,0 +1,815 @@
+{
+  "so_luot": {
+    "thiet_ke": 174,
+    "bi_loai_that_bai": 0,
+    "chua_chay": 0,
+    "lan_that_bai": []
+  },
+  "tham_so": {
+    "so_vien": 10,
+    "seeds": [
+      42,
+      43
+    ],
+    "cac_vien": [
+      "403",
+      "428",
+      "197",
+      "95",
+      "337",
+      "181",
+      "281",
+      "383",
+      "183",
+      "206"
+    ],
+    "dieu_kien_chon_vien": "không lô nào của đợt 3 (patient, vital, lab) bị chặn / cảnh báo tự nhiên",
+    "so_vien_du_dieu_kien": 112,
+    "nguong": {
+      "ty_le_dong_pct": 1.0,
+      "toi_thieu": 5,
+      "max_null_pct": 40.0
+    },
+    "nhom_cua_vien": {
+      "403": "vua",
+      "428": "nho",
+      "197": "lon",
+      "95": "vua",
+      "337": "nho",
+      "181": "lon",
+      "281": "vua",
+      "383": "nho",
+      "183": "lon",
+      "206": "vua"
+    },
+    "doi_loi_code": {
+      "thoi_diem": "2026-12-21 16:12:00",
+      "truoc": 12,
+      "sau": 4,
+      "ly_do": "lỗi giả lập là tất định: lặp lại cùng code trên cùng dữ liệu không cho thêm thông tin; bớt số lần dựng lại toàn bộ",
+      "quy_tac": "chạy code đã sửa khi bảng sai được ghi (lọt), ở đơn vị cuối của mỗi loại lỗi, hoặc khi có viện gửi lại"
+    }
+  },
+  "fpr": {
+    "so_lan_chay": 44,
+    "lan_x_lo_chan": {
+      "so": 0,
+      "tren": 88860,
+      "fpr": 0.0,
+      "ktc_duoi": 0.0,
+      "ktc_tren": 4.322859284081533e-05
+    },
+    "lan_x_lo_chan_hoac_canh_bao": {
+      "so": 1584,
+      "tren": 88860,
+      "fpr": 0.017825793382849425,
+      "ktc_duoi": 0.016976417494267766,
+      "ktc_tren": 0.018716856696343473
+    },
+    "theo_lo_chan": {
+      "so": 0,
+      "tren": 2026,
+      "fpr": 0.0,
+      "ktc_duoi": 0.0,
+      "ktc_tren": 0.0018924920485789824
+    },
+    "theo_lo_chan_hoac_canh_bao": {
+      "so": 36,
+      "tren": 2026,
+      "fpr": 0.017769002961500493,
+      "ktc_duoi": 0.012862425607168285,
+      "ktc_tren": 0.02450081697078005
+    },
+    "lo_bi_keo_theo": 114
+  },
+  "so_lo_tu_nhien": 218,
+  "so_lo": 2244,
+  "phan_bo_dot3": {
+    "min_bn_lo": 10,
+    "bang": [
+      {
+        "nhom": "mọi viện",
+        "dem": "bệnh nhân",
+        "so_vien": 187,
+        "min": 3,
+        "p25": 3.0,
+        "trung_vi": 4.0,
+        "p75": 4.5,
+        "max": 1333,
+        "duoi_nguong": 184,
+        "ty_le_duoi_nguong": 0.983957219251337
+      },
+      {
+        "nhom": "mọi viện",
+        "dem": "có cân nặng",
+        "so_vien": 187,
+        "min": 1,
+        "p25": 3.0,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 1226,
+        "duoi_nguong": 186,
+        "ty_le_duoi_nguong": 0.9946524064171123
+      },
+      {
+        "nhom": "mọi viện",
+        "dem": "có glucose",
+        "so_vien": 187,
+        "min": 1,
+        "p25": 3.0,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 1287,
+        "duoi_nguong": 185,
+        "ty_le_duoi_nguong": 0.9893048128342246
+      },
+      {
+        "nhom": "nguồn challenge2012",
+        "dem": "bệnh nhân",
+        "so_vien": 1,
+        "min": 1333,
+        "p25": 1333.0,
+        "trung_vi": 1333.0,
+        "p75": 1333.0,
+        "max": 1333,
+        "duoi_nguong": 0,
+        "ty_le_duoi_nguong": 0.0
+      },
+      {
+        "nhom": "nguồn challenge2012",
+        "dem": "có cân nặng",
+        "so_vien": 1,
+        "min": 1226,
+        "p25": 1226.0,
+        "trung_vi": 1226.0,
+        "p75": 1226.0,
+        "max": 1226,
+        "duoi_nguong": 0,
+        "ty_le_duoi_nguong": 0.0
+      },
+      {
+        "nhom": "nguồn challenge2012",
+        "dem": "có glucose",
+        "so_vien": 1,
+        "min": 1287,
+        "p25": 1287.0,
+        "trung_vi": 1287.0,
+        "p75": 1287.0,
+        "max": 1287,
+        "duoi_nguong": 0,
+        "ty_le_duoi_nguong": 0.0
+      },
+      {
+        "nhom": "nguồn eicu_demo",
+        "dem": "bệnh nhân",
+        "so_vien": 186,
+        "min": 3,
+        "p25": 3.0,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 13,
+        "duoi_nguong": 184,
+        "ty_le_duoi_nguong": 0.989247311827957
+      },
+      {
+        "nhom": "nguồn eicu_demo",
+        "dem": "có cân nặng",
+        "so_vien": 186,
+        "min": 1,
+        "p25": 3.0,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 9,
+        "duoi_nguong": 186,
+        "ty_le_duoi_nguong": 1.0
+      },
+      {
+        "nhom": "nguồn eicu_demo",
+        "dem": "có glucose",
+        "so_vien": 186,
+        "min": 1,
+        "p25": 3.0,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 10,
+        "duoi_nguong": 185,
+        "ty_le_duoi_nguong": 0.9946236559139785
+      },
+      {
+        "nhom": "các viện được tiêm ở nhóm chính",
+        "dem": "bệnh nhân",
+        "so_vien": 10,
+        "min": 3,
+        "p25": 3.25,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 5,
+        "duoi_nguong": 10,
+        "ty_le_duoi_nguong": 1.0
+      },
+      {
+        "nhom": "các viện được tiêm ở nhóm chính",
+        "dem": "có cân nặng",
+        "so_vien": 10,
+        "min": 3,
+        "p25": 3.0,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 5,
+        "duoi_nguong": 10,
+        "ty_le_duoi_nguong": 1.0
+      },
+      {
+        "nhom": "các viện được tiêm ở nhóm chính",
+        "dem": "có glucose",
+        "so_vien": 10,
+        "min": 3,
+        "p25": 3.25,
+        "trung_vi": 4.0,
+        "p75": 4.0,
+        "max": 5,
+        "duoi_nguong": 10,
+        "ty_le_duoi_nguong": 1.0
+      }
+    ]
+  },
+  "e1b": {
+    "theo_loai": {
+      "glucose_mmol": {
+        "n_du_dieu_kien": 2,
+        "n_chon": 2,
+        "n": 2,
+        "chan": 2,
+        "canh_bao": 0,
+        "lot": 0,
+        "recall": 1.0,
+        "ktc_duoi": 0.34238022750665303,
+        "ktc_tren": 1.0,
+        "recall_ke_canh_bao": 1.0,
+        "ktc_duoi_ke_canh_bao": 0.34238022750665303,
+        "ktc_tren_ke_canh_bao": 1.0
+      },
+      "can_nang_pound_nguon": {
+        "n_du_dieu_kien": 1,
+        "n_chon": 1,
+        "n": 1,
+        "chan": 0,
+        "canh_bao": 1,
+        "lot": 0,
+        "recall": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.7934506856227626,
+        "recall_ke_canh_bao": 1.0,
+        "ktc_duoi_ke_canh_bao": 0.20654931437723745,
+        "ktc_tren_ke_canh_bao": 1.0
+      }
+    },
+    "min_bn_lo": 10,
+    "that_bai": []
+  },
+  "theo_loai": [
+    {
+      "loai_loi": "doi_ten",
+      "n": 10,
+      "chan": 10,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.7224672001371107,
+      "ktc_tren": 0.9999999999999999,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.7224672001371107,
+      "ktc_tren_ke_canh_bao": 0.9999999999999999,
+      "cong_bat_chinh": "gate1 (10)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "doi_kieu",
+      "n": 10,
+      "chan": 10,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.7224672001371107,
+      "ktc_tren": 0.9999999999999999,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.7224672001371107,
+      "ktc_tren_ke_canh_bao": 0.9999999999999999,
+      "cong_bat_chinh": "gate1 (10)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "xoa_cot",
+      "n": 10,
+      "chan": 10,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.7224672001371107,
+      "ktc_tren": 0.9999999999999999,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.7224672001371107,
+      "ktc_tren_ke_canh_bao": 0.9999999999999999,
+      "cong_bat_chinh": "gate1 (10)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "nhip_tim_500",
+      "n": 60,
+      "chan": 40,
+      "canh_bao": 20,
+      "lot": 0,
+      "recall": 0.6666666666666666,
+      "ktc_duoi": 0.5405686645211968,
+      "ktc_tren": 0.7727073847647731,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.93982814785791,
+      "ktc_tren_ke_canh_bao": 0.9999999999999998,
+      "cong_bat_chinh": "gate2 (60)",
+      "so_dong_lot_ai": 58318
+    },
+    {
+      "loai_loi": "thieu_can_nang",
+      "n": 60,
+      "chan": 8,
+      "canh_bao": 34,
+      "lot": 18,
+      "recall": 0.13333333333333333,
+      "ktc_duoi": 0.06914109480586972,
+      "ktc_tren": 0.24165159676499615,
+      "recall_ke_canh_bao": 0.7,
+      "ktc_duoi_ke_canh_bao": 0.5749129205308552,
+      "ktc_tren_ke_canh_bao": 0.8010183386123089,
+      "cong_bat_chinh": "gate2 (42)",
+      "so_dong_lot_ai": 194
+    },
+    {
+      "loai_loi": "glucose_mmol",
+      "n": 10,
+      "chan": 0,
+      "canh_bao": 0,
+      "lot": 10,
+      "recall": 0.0,
+      "ktc_duoi": 0.0,
+      "ktc_tren": 0.2775327998628892,
+      "recall_ke_canh_bao": 0.0,
+      "ktc_duoi_ke_canh_bao": 0.0,
+      "ktc_tren_ke_canh_bao": 0.2775327998628892,
+      "cong_bat_chinh": "-",
+      "so_dong_lot_ai": 8123
+    },
+    {
+      "loai_loi": "can_nang_pound_nguon",
+      "n": 10,
+      "chan": 0,
+      "canh_bao": 0,
+      "lot": 10,
+      "recall": 0.0,
+      "ktc_duoi": 0.0,
+      "ktc_tren": 0.2775327998628892,
+      "recall_ke_canh_bao": 0.0,
+      "ktc_duoi_ke_canh_bao": 0.0,
+      "ktc_tren_ke_canh_bao": 0.2775327998628892,
+      "cong_bat_chinh": "-",
+      "so_dong_lot_ai": 39
+    },
+    {
+      "loai_loi": "can_nang_pound",
+      "n": 2,
+      "chan": 2,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.34238022750665303,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.34238022750665303,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "drift (2)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "dao_nhan_ra_vien",
+      "n": 2,
+      "chan": 2,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.34238022750665303,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.34238022750665303,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate3 (2)",
+      "so_dong_lot_ai": 0
+    }
+  ],
+  "theo_nhom": [
+    {
+      "nhom_loi": "cau_truc",
+      "n": 30,
+      "chan": 30,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.8864866068260312,
+      "ktc_tren": 0.9999999999999999,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.8864866068260312,
+      "ktc_tren_ke_canh_bao": 0.9999999999999999,
+      "cong_bat_chinh": "gate1 (30)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "nhom_loi": "gia_tri",
+      "n": 120,
+      "chan": 48,
+      "canh_bao": 54,
+      "lot": 18,
+      "recall": 0.4,
+      "ktc_duoi": 0.31676408120837146,
+      "ktc_tren": 0.4894397520753693,
+      "recall_ke_canh_bao": 0.85,
+      "ktc_duoi_ke_canh_bao": 0.775324706432755,
+      "ktc_tren_ke_canh_bao": 0.9029618770741527,
+      "cong_bat_chinh": "gate2 (102)",
+      "so_dong_lot_ai": 58512
+    },
+    {
+      "nhom_loi": "don_vi",
+      "n": 20,
+      "chan": 0,
+      "canh_bao": 0,
+      "lot": 20,
+      "recall": 0.0,
+      "ktc_duoi": 0.0,
+      "ktc_tren": 0.16112515805281938,
+      "recall_ke_canh_bao": 0.0,
+      "ktc_duoi_ke_canh_bao": 0.0,
+      "ktc_tren_ke_canh_bao": 0.16112515805281938,
+      "cong_bat_chinh": "-",
+      "so_dong_lot_ai": 8162
+    },
+    {
+      "nhom_loi": "code",
+      "n": 4,
+      "chan": 4,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.5101091635454027,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.5101091635454027,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "drift (2), gate3 (2)",
+      "so_dong_lot_ai": 0
+    }
+  ],
+  "theo_cuong_do": [
+    {
+      "loai_loi": "nhip_tim_500",
+      "cuong_do": "duoi",
+      "n": 20,
+      "chan": 0,
+      "canh_bao": 20,
+      "lot": 0,
+      "recall": 0.0,
+      "ktc_duoi": 0.0,
+      "ktc_tren": 0.16112515805281938,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.8388748419471806,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate2 (20)",
+      "so_dong_lot_ai": 58318
+    },
+    {
+      "loai_loi": "nhip_tim_500",
+      "cuong_do": "vua",
+      "n": 20,
+      "chan": 20,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.8388748419471806,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.8388748419471806,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate2 (20)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "nhip_tim_500",
+      "cuong_do": "xa",
+      "n": 20,
+      "chan": 20,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.8388748419471806,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.8388748419471806,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate2 (20)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "thieu_can_nang",
+      "cuong_do": "duoi",
+      "n": 20,
+      "chan": 0,
+      "canh_bao": 2,
+      "lot": 18,
+      "recall": 0.0,
+      "ktc_duoi": 0.0,
+      "ktc_tren": 0.16112515805281938,
+      "recall_ke_canh_bao": 0.1,
+      "ktc_duoi_ke_canh_bao": 0.027866481213768224,
+      "ktc_tren_ke_canh_bao": 0.3010336452284873,
+      "cong_bat_chinh": "gate2 (2)",
+      "so_dong_lot_ai": 78
+    },
+    {
+      "loai_loi": "thieu_can_nang",
+      "cuong_do": "vua",
+      "n": 20,
+      "chan": 4,
+      "canh_bao": 16,
+      "lot": 0,
+      "recall": 0.2,
+      "ktc_duoi": 0.08065766257979806,
+      "ktc_tren": 0.41601743225189364,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.8388748419471806,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate2 (20)",
+      "so_dong_lot_ai": 58
+    },
+    {
+      "loai_loi": "thieu_can_nang",
+      "cuong_do": "xa",
+      "n": 20,
+      "chan": 4,
+      "canh_bao": 16,
+      "lot": 0,
+      "recall": 0.2,
+      "ktc_duoi": 0.08065766257979806,
+      "ktc_tren": 0.41601743225189364,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.8388748419471806,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate2 (20)",
+      "so_dong_lot_ai": 58
+    }
+  ],
+  "theo_nhom_vien": [
+    {
+      "nhom_vien": "nho",
+      "n": 51,
+      "chan": 21,
+      "canh_bao": 18,
+      "lot": 12,
+      "recall": 0.4117647058823529,
+      "ktc_duoi": 0.2875439520458094,
+      "ktc_tren": 0.5483466279362843,
+      "recall_ke_canh_bao": 0.7647058823529411,
+      "ktc_duoi_ke_canh_bao": 0.632377748398347,
+      "ktc_tren_ke_canh_bao": 0.8599505116553716,
+      "cong_bat_chinh": "gate2 (30), gate1 (9)",
+      "so_dong_lot_ai": 5800
+    },
+    {
+      "nhom_vien": "vua",
+      "n": 68,
+      "chan": 28,
+      "canh_bao": 26,
+      "lot": 14,
+      "recall": 0.4117647058823529,
+      "ktc_duoi": 0.302580197505184,
+      "ktc_tren": 0.5303853324689461,
+      "recall_ke_canh_bao": 0.7941176470588235,
+      "ktc_duoi_ke_canh_bao": 0.683577175548106,
+      "ktc_tren_ke_canh_bao": 0.8732043912047937,
+      "cong_bat_chinh": "gate2 (42), gate1 (12)",
+      "so_dong_lot_ai": 38505
+    },
+    {
+      "nhom_vien": "lon",
+      "n": 51,
+      "chan": 29,
+      "canh_bao": 10,
+      "lot": 12,
+      "recall": 0.5686274509803921,
+      "ktc_duoi": 0.43265302109302245,
+      "ktc_tren": 0.6949876389209046,
+      "recall_ke_canh_bao": 0.7647058823529411,
+      "ktc_duoi_ke_canh_bao": 0.632377748398347,
+      "ktc_tren_ke_canh_bao": 0.8599505116553716,
+      "cong_bat_chinh": "gate2 (30), gate1 (9)",
+      "so_dong_lot_ai": 22369
+    }
+  ],
+  "code_theo_dieu_kien": [
+    {
+      "loai_loi": "can_nang_pound",
+      "cuong_do": "chi_code",
+      "n": 1,
+      "chan": 1,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.20654931437723745,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.20654931437723745,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "drift (1)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "can_nang_pound",
+      "cuong_do": "code_va_du_lieu",
+      "n": 1,
+      "chan": 1,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.20654931437723745,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.20654931437723745,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "drift (1)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "dao_nhan_ra_vien",
+      "cuong_do": "chi_code",
+      "n": 1,
+      "chan": 1,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.20654931437723745,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.20654931437723745,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate3 (1)",
+      "so_dong_lot_ai": 0
+    },
+    {
+      "loai_loi": "dao_nhan_ra_vien",
+      "cuong_do": "code_va_du_lieu",
+      "n": 1,
+      "chan": 1,
+      "canh_bao": 0,
+      "lot": 0,
+      "recall": 1.0,
+      "ktc_duoi": 0.20654931437723745,
+      "ktc_tren": 1.0,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.20654931437723745,
+      "ktc_tren_ke_canh_bao": 1.0,
+      "cong_bat_chinh": "gate3 (1)",
+      "so_dong_lot_ai": 0
+    }
+  ],
+  "khong_ke_duoi": {
+    "du_lieu": {
+      "n": 130,
+      "chan": 78,
+      "canh_bao": 32,
+      "lot": 20,
+      "recall": 0.6,
+      "ktc_duoi": 0.5140839982119533,
+      "ktc_tren": 0.6801756895491603,
+      "recall_ke_canh_bao": 0.8461538461538461,
+      "ktc_duoi_ke_canh_bao": 0.7742912713259178,
+      "ktc_tren_ke_canh_bao": 0.8981461093856298
+    },
+    "du_lieu_va_code": {
+      "n": 134,
+      "chan": 82,
+      "canh_bao": 32,
+      "lot": 20,
+      "recall": 0.6119402985074627,
+      "ktc_duoi": 0.5274100524412393,
+      "ktc_tren": 0.6902312889713205,
+      "recall_ke_canh_bao": 0.8507462686567164,
+      "ktc_duoi_ke_canh_bao": 0.7806868625803948,
+      "ktc_tren_ke_canh_bao": 0.9012560071789596
+    },
+    "gia_tri": {
+      "n": 80,
+      "chan": 48,
+      "canh_bao": 32,
+      "lot": 0,
+      "recall": 0.6,
+      "ktc_duoi": 0.4904546500516039,
+      "ktc_tren": 0.7003817240412906,
+      "recall_ke_canh_bao": 1.0,
+      "ktc_duoi_ke_canh_bao": 0.9541818704644728,
+      "ktc_tren_ke_canh_bao": 0.9999999999999999
+    }
+  },
+  "toan_cuc": {
+    "du_lieu__chan": {
+      "tp": 78,
+      "fp": 0,
+      "fn": 92,
+      "tn": 88860,
+      "precision": 1.0,
+      "recall": 0.4588235294117647,
+      "f1": 0.6290322580645161,
+      "fpr": 0.0,
+      "recall_ktc95": [
+        0.38565419429890624,
+        0.5338126573084535
+      ],
+      "precision_ktc95": [
+        0.9530621902878059,
+        1.0
+      ],
+      "fpr_ktc95": [
+        0.0,
+        4.322859284081533e-05
+      ]
+    },
+    "du_lieu__chan_hoac_canh_bao": {
+      "tp": 132,
+      "fp": 1584,
+      "fn": 38,
+      "tn": 87276,
+      "precision": 0.07692307692307693,
+      "recall": 0.7764705882352941,
+      "f1": 0.13997879109225875,
+      "fpr": 0.017825793382849425,
+      "recall_ktc95": [
+        0.7081306516869896,
+        0.8325919160921655
+      ],
+      "precision_ktc95": [
+        0.06523902528893488,
+        0.09049710808951891
+      ],
+      "fpr_ktc95": [
+        0.016976417494267766,
+        0.018716856696343473
+      ]
+    },
+    "du_lieu_va_code__chan": {
+      "tp": 82,
+      "fp": 0,
+      "fn": 92,
+      "tn": 88860,
+      "precision": 1.0,
+      "recall": 0.47126436781609193,
+      "f1": 0.640625,
+      "fpr": 0.0,
+      "recall_ktc95": [
+        0.3985184157758299,
+        0.5452517260892211
+      ],
+      "precision_ktc95": [
+        0.9552493763098998,
+        1.0
+      ],
+      "fpr_ktc95": [
+        0.0,
+        4.322859284081533e-05
+      ]
+    },
+    "du_lieu_va_code__chan_hoac_canh_bao": {
+      "tp": 136,
+      "fp": 1584,
+      "fn": 38,
+      "tn": 87276,
+      "precision": 0.07906976744186046,
+      "recall": 0.7816091954022989,
+      "f1": 0.1436114044350581,
+      "fpr": 0.017825793382849425,
+      "recall_ktc95": [
+        0.7145007302279758,
+        0.8365518794945244
+      ],
+      "precision_ktc95": [
+        0.06723479934103653,
+        0.09278076207225112
+      ],
+      "fpr_ktc95": [
+        0.016976417494267766,
+        0.018716856696343473
+      ]
+    }
+  },
+  "contam": {
+    "tong": 66674,
+    "du_lieu": 66674,
+    "luot_khong_chan": 92,
+    "luot_khong_chan_nhung_0_dong": 0
+  },
+  "so_ca_khong_chan": 92
+}

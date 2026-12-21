@@ -8,3 +8,15 @@
 - 2026-12-21 15:02:36 - Khởi động: khôi phục không viện nào; tắt lỗi code giả lập
 - 2026-12-21 15:17:18 - Ước tính với 10 viện: 4.7 giờ (t_day_du 299s, t_tang_dan 172s)
 - 2026-12-21 15:17:18 - Thiết kế: 182 lượt, 46 đơn vị, viện 403, 428, 197, 95, 337, 181, 281, 383, 183, 206, seed [42, 43]
+- 2026-12-21 16:04:46 - T017: LỖI lần thử 1: RuntimeError: release unlocked lock
+- 2026-12-21 16:04:48 - T017: khôi phục sau lỗi: ['181', '183', '188', '197', '206', '281', '337', '383', '403', '428', '95']
+- 2026-12-21 16:11:53 - Bắt đầu --tn E1
+- 2026-12-21 16:11:54 - Dùng tiếp môi trường của lần trước
+- 2026-12-21 16:11:56 - Khởi động: khôi phục 181, 183, 188, 197, 206, 281, 337, 383, 403, 428, 95; tắt lỗi code giả lập
+- 2026-12-21 16:12:00 - Đổi thiết kế lỗi code TRƯỚC khi đơn vị C nào chạy: 12 -> 4 đơn vị (C01 can_nang_pound/chi_code, C02 can_nang_pound/code_va_du_lieu viện 428, C03 dao_nhan_ra_vien/chi_code, C04 dao_nhan_ra_vien/code_va_du_lieu viện 95). Lý do: lỗi giả lập là tất định: lặp lại cùng code trên cùng dữ liệu không cho thêm thông tin; bớt số lần dựng lại toàn bộ. Bản cũ: thiet_ke_truoc_doi_loi_code.csv
+- 2026-12-21 17:49:30 - Bắt đầu --tn E1
+- 2026-12-21 17:49:31 - Dùng tiếp môi trường của lần trước
+- 2026-12-21 17:49:33 - Khởi động: khôi phục 181, 183, 188, 197, 206, 281, 337, 383, 403, 428, 95; tắt lỗi code giả lập
+- 2026-12-21 18:12:05 - E1b (đủ điều kiện gate3, >= 10 bệnh nhân có biến ở đợt 3): glucose_mmol n = 2 (146, c2012); can_nang_pound_nguon n = 1 (c2012)
+- 2026-12-21 18:20:15 - Kết thúc: khôi phục 146, 181, 183, 188, 197, 206, 281, 337, 383, 403, 428, 95, c2012
+- 2026-12-21 18:20:16 - Xong sau 30.8 phút: 46/46 phần XONG, 0 THAT_BAI

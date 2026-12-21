@@ -34,5 +34,12 @@
     "383": "nho",
     "183": "lon",
     "206": "vua"
+  },
+  "doi_loi_code": {
+    "thoi_diem": "2026-12-21 16:12:00",
+    "truoc": 12,
+    "sau": 4,
+    "ly_do": "lỗi giả lập là tất định: lặp lại cùng code trên cùng dữ liệu không cho thêm thông tin; bớt số lần dựng lại toàn bộ",
+    "quy_tac": "chạy code đã sửa khi bảng sai được ghi (lọt), ở đơn vị cuối của mỗi loại lỗi, hoặc khi có viện gửi lại"
   }
 }

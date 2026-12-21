@@ -1,13 +1,13 @@
 {
-  "thoi_diem": "2026-12-21 15:02:35",
-  "commit": "c0fc070db39c134bcca6d351e776e1ae20ccd256",
-  "tag": "c0fc070-dirty",
+  "thoi_diem": "2026-12-21 17:49:30",
+  "commit": "ea69c1efb89ea10a5d0cbdda275149ed62ab9022",
+  "tag": "ea69c1e-dirty",
   "cpu": "AMD Ryzen 5 6600H with Radeon Graphics",
   "so_core_vat_ly": 6,
   "so_luong": 12,
   "ram_gb": 14.3,
-  "ram_trong_gb": 8.3,
-  "dia_trong_gb": 47.9,
+  "ram_trong_gb": 11.0,
+  "dia_trong_gb": 47.4,
   "he_dieu_hanh": "Ubuntu 26.04 LTS (7.0.0-48-generic)",
   "java": [
     "openjdk version \"25.0.5.1\" 2026-11-17"
@@ -31,6 +31,22 @@
       "cpu": "AMD Ryzen 5 6600H with Radeon Graphics",
       "ram_trong_gb": 7.4,
       "dia_trong_gb": 48.2
+    },
+    {
+      "thoi_diem": "2026-12-21 15:02:35",
+      "commit": "c0fc070db39c134bcca6d351e776e1ae20ccd256",
+      "tag": "c0fc070-dirty",
+      "cpu": "AMD Ryzen 5 6600H with Radeon Graphics",
+      "ram_trong_gb": 8.3,
+      "dia_trong_gb": 47.9
+    },
+    {
+      "thoi_diem": "2026-12-21 16:11:53",
+      "commit": "ea69c1efb89ea10a5d0cbdda275149ed62ab9022",
+      "tag": "ea69c1e-dirty",
+      "cpu": "AMD Ryzen 5 6600H with Radeon Graphics",
+      "ram_trong_gb": 8.8,
+      "dia_trong_gb": 47.5
     }
   ]
 }

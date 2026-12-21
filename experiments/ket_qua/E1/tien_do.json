@@ -43,15 +43,10 @@
     "C02",
     "C03",
     "C04",
-    "C05",
-    "C06",
-    "C07",
-    "C08",
-    "C09",
-    "C10",
-    "C11",
-    "C12",
-    "PHAN_BO_DOT3"
+    "PHAN_BO_DOT3",
+    "G001",
+    "G002",
+    "G003"
   ],
   "don_vi": {
     "HC_day_du": {
@@ -73,7 +68,217 @@
       "trang_thai": "XONG",
       "giay": 171.9,
       "lan_thu": 1
+    },
+    "T001": {
+      "trang_thai": "XONG",
+      "giay": 179.7,
+      "lan_thu": 1
+    },
+    "T002": {
+      "trang_thai": "XONG",
+      "giay": 176.3,
+      "lan_thu": 1
+    },
+    "T003": {
+      "trang_thai": "XONG",
+      "giay": 180.2,
+      "lan_thu": 1
+    },
+    "T004": {
+      "trang_thai": "XONG",
+      "giay": 181.2,
+      "lan_thu": 1
+    },
+    "T005": {
+      "trang_thai": "XONG",
+      "giay": 181.2,
+      "lan_thu": 1
+    },
+    "T006": {
+      "trang_thai": "XONG",
+      "giay": 177.5,
+      "lan_thu": 1
+    },
+    "T007": {
+      "trang_thai": "XONG",
+      "giay": 186.4,
+      "lan_thu": 1
+    },
+    "T008": {
+      "trang_thai": "XONG",
+      "giay": 174.3,
+      "lan_thu": 1
+    },
+    "T009": {
+      "trang_thai": "XONG",
+      "giay": 179.1,
+      "lan_thu": 1
+    },
+    "T010": {
+      "trang_thai": "XONG",
+      "giay": 177.4,
+      "lan_thu": 1
+    },
+    "T011": {
+      "trang_thai": "XONG",
+      "giay": 178.4,
+      "lan_thu": 1
+    },
+    "T012": {
+      "trang_thai": "XONG",
+      "giay": 170.1,
+      "lan_thu": 1
+    },
+    "T013": {
+      "trang_thai": "XONG",
+      "giay": 175.2,
+      "lan_thu": 1
+    },
+    "T014": {
+      "trang_thai": "XONG",
+      "giay": 179.6,
+      "lan_thu": 1
+    },
+    "T015": {
+      "trang_thai": "XONG",
+      "giay": 173.5,
+      "lan_thu": 1
+    },
+    "T016": {
+      "trang_thai": "XONG",
+      "giay": 177.4,
+      "lan_thu": 1
+    },
+    "T017": {
+      "trang_thai": "XONG",
+      "giay": 179.2,
+      "lan_thu": 2
+    },
+    "T018": {
+      "trang_thai": "XONG",
+      "giay": 180.2,
+      "lan_thu": 1
+    },
+    "T019": {
+      "trang_thai": "XONG",
+      "giay": 203.8,
+      "lan_thu": 1
+    },
+    "T020": {
+      "trang_thai": "XONG",
+      "giay": 184.1,
+      "lan_thu": 1
+    },
+    "T021": {
+      "trang_thai": "XONG",
+      "giay": 178.5,
+      "lan_thu": 1
+    },
+    "T022": {
+      "trang_thai": "XONG",
+      "giay": 184.5,
+      "lan_thu": 1
+    },
+    "T023": {
+      "trang_thai": "XONG",
+      "giay": 173.5,
+      "lan_thu": 1
+    },
+    "T024": {
+      "trang_thai": "XONG",
+      "giay": 180.1,
+      "lan_thu": 1
+    },
+    "T025": {
+      "trang_thai": "XONG",
+      "giay": 174.6,
+      "lan_thu": 1
+    },
+    "T026": {
+      "trang_thai": "XONG",
+      "giay": 174.3,
+      "lan_thu": 1
+    },
+    "T027": {
+      "trang_thai": "XONG",
+      "giay": 187.8,
+      "lan_thu": 1
+    },
+    "T028": {
+      "trang_thai": "XONG",
+      "giay": 180.3,
+      "lan_thu": 1
+    },
+    "T029": {
+      "trang_thai": "XONG",
+      "giay": 172.5,
+      "lan_thu": 1
+    },
+    "T030": {
+      "trang_thai": "XONG",
+      "giay": 182.2,
+      "lan_thu": 1
+    },
+    "T031": {
+      "trang_thai": "XONG",
+      "giay": 177.5,
+      "lan_thu": 1
+    },
+    "T032": {
+      "trang_thai": "XONG",
+      "giay": 183.0,
+      "lan_thu": 1
+    },
+    "T033": {
+      "trang_thai": "XONG",
+      "giay": 177.0,
+      "lan_thu": 1
+    },
+    "T034": {
+      "trang_thai": "XONG",
+      "giay": 183.0,
+      "lan_thu": 1
+    },
+    "C01": {
+      "trang_thai": "XONG",
+      "giay": 351.8,
+      "lan_thu": 1
+    },
+    "C02": {
+      "trang_thai": "XONG",
+      "giay": 312.6,
+      "lan_thu": 1
+    },
+    "C03": {
+      "trang_thai": "XONG",
+      "giay": 258.5,
+      "lan_thu": 1
+    },
+    "C04": {
+      "trang_thai": "XONG",
+      "giay": 422.4,
+      "lan_thu": 1
+    },
+    "PHAN_BO_DOT3": {
+      "trang_thai": "XONG",
+      "giay": 2.1,
+      "lan_thu": 1
+    },
+    "G001": {
+      "trang_thai": "XONG",
+      "giay": 160.2,
+      "lan_thu": 1
+    },
+    "G002": {
+      "trang_thai": "XONG",
+      "giay": 162.4,
+      "lan_thu": 1
+    },
+    "G003": {
+      "trang_thai": "XONG",
+      "giay": 165.6,
+      "lan_thu": 1
     }
   },
-  "cap_nhat": "2026-12-21 15:17:18"
+  "cap_nhat": "2026-12-21 18:20:14"
 }
