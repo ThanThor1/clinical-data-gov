@@ -47,6 +47,7 @@ LOAI_LOI = {
     "PROVENANCE_UNVERIFIED": "File đầu vào không khớp checksum với phiên bản nào do pipeline tạo ra",
     "PIPELINE_OUTPUT_DRIFT": "Code pipeline đổi làm đầu ra lệch so với phiên bản trước (governance/pipeline_drift.py)",
     "RAW_BATCH_MODIFIED": "File raw đã được nhận ở lần chạy trước bị gửi lại với nội dung khác (checksum đổi)",
+    "UNSUBMITTED_RAW_FILE": "Tệp nằm trong tầng raw nhưng không được báo gửi (hoặc khác bản đã báo gửi): pipeline bỏ qua",
     "SEMANTIC_MISMATCH": "Nguồn định nghĩa một cột khác với hợp đồng (sổ đăng ký nguồn sources/*.yaml)",
     # gate3 - AI readiness (governance/readiness.py): kiểm tra mức bộ dữ liệu
     "DISTRIBUTION_INCONSISTENCY": "Phân phối của một biến trong một lô gửi lệch so với toàn hệ thống (nghi sai đơn vị đo)",
@@ -201,14 +202,12 @@ def report_violation(error_type: str, severity: str, table: str, details: str,
 def acknowledge_violations(nguoi_duyet: str, ids, ly_do: str, db_path: Optional[str] = None) -> dict:
     """
     Kỹ sư dữ liệu chấp nhận rủi ro cho các CẢNH BÁO đang mở `ids`: đóng chúng (ACKNOWLEDGED) cùng mọi cảnh báo đang mở
-    có cùng chữ ký, và các lần chạy sau ghi lại đúng vấn đề đó sẽ tự đóng. Cần quyền ghi; phải có lý do.
+    có cùng chữ ký, và các lần chạy sau ghi lại đúng vấn đề đó sẽ tự đóng. Chỉ vai trò data_engineer; phải có lý do.
     Lỗi BREAKING / CRITICAL bị bỏ qua (không chấp nhận được). Trả về {"chap_nhan": n, "bo_qua": [(id, lý do)]}.
     """
-    from catalog_access.access import get_role_info
+    from governance.config_admin import yeu_cau_quan_tri
 
-    if not get_role_info(nguoi_duyet).get("can_write"):
-        log_event(ai=nguoi_duyet, hanh_dong="acknowledge_violation", bang="", ket_qua="DENIED", db_path=db_path)
-        raise PermissionError(f"'{nguoi_duyet}' không có quyền ghi nên không được chấp nhận rủi ro")
+    yeu_cau_quan_tri(nguoi_duyet, "acknowledge_violation", db_path, viec="chấp nhận rủi ro")
     if not (ly_do or "").strip():
         raise ValueError("Phải ghi lý do chấp nhận rủi ro")
 
@@ -252,12 +251,10 @@ def acknowledge_violations(nguoi_duyet: str, ids, ly_do: str, db_path: Optional[
 
 
 def revoke_acknowledgement(nguoi_duyet: str, ma_chap_nhan: int, db_path: Optional[str] = None) -> None:
-    """Bỏ một lần chấp nhận rủi ro: lần chạy sau, cảnh báo cùng chữ ký mở lại (OPEN). Cần quyền ghi, ghi audit."""
-    from catalog_access.access import get_role_info
+    """Bỏ một lần chấp nhận rủi ro: lần chạy sau, cảnh báo cùng chữ ký mở lại (OPEN). Chỉ vai trò data_engineer, ghi audit."""
+    from governance.config_admin import yeu_cau_quan_tri
 
-    if not get_role_info(nguoi_duyet).get("can_write"):
-        log_event(ai=nguoi_duyet, hanh_dong="revoke_acknowledgement", bang="", ket_qua="DENIED", db_path=db_path)
-        raise PermissionError(f"'{nguoi_duyet}' không có quyền ghi nên không được bỏ chấp nhận rủi ro")
+    yeu_cau_quan_tri(nguoi_duyet, "revoke_acknowledgement", db_path, viec="bỏ chấp nhận rủi ro")
     conn = get_db_connection(db_path)
     dong = conn.execute("SELECT * FROM violation_acknowledgements WHERE id = ?", (ma_chap_nhan,)).fetchone()
     if dong is None:

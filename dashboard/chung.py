@@ -45,6 +45,8 @@ LOI = {
     "RAW_BATCH_MODIFIED": ("File đã nhận bị gửi lại với nội dung khác",
                            "Xác nhận với viện đây là bản sửa có chủ đích. Bảng AI-ready đã dựng từ bản cũ: "
                            "mô hình đã huấn luyện trên đó cần đánh giá lại."),
+    "UNSUBMITTED_RAW_FILE": ("Tệp raw không được báo gửi",
+                             "Pipeline đã bỏ qua tệp. Xác minh ai ghi tệp; dữ liệu thật thì viện gửi lại qua API."),
     "SEMANTIC_MISMATCH": ("Nguồn định nghĩa cột khác hợp đồng", "Không cần sửa dữ liệu; người dùng phải biết khi phân tích."),
     "DISTRIBUTION_INCONSISTENCY": ("Phân phối lệch giữa các lô gửi",
                                    "Lệch nhiều (nghi sai đơn vị đo): liên hệ viện xác nhận đơn vị và gửi lại."),

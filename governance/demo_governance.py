@@ -1,7 +1,7 @@
 """
-Demo phần Governance (chạy độc lập với pipeline của Người 1).
+Demo phần Governance (chạy độc lập với pipeline Spark).
 
-Kịch bản (tài liệu phân công mục 8):
+Kịch bản:
   1. Dữ liệu sạch của 3 bệnh viện: từng lô raw qua gate1 (cấu trúc) + gate2 (giá trị), bảng AI-ready qua phần
      quyền riêng tư của gate3 -> không có lỗi BREAKING.
   2. Bệnh viện đông bệnh nhân thứ 2 (B của dữ liệu giả, 123 của dữ liệu thật) đổi tên cột
@@ -73,7 +73,7 @@ def doc_du_lieu(dung_du_lieu_gia: bool) -> tuple[dict, str]:
 
 
 def dang_ky_catalog(db: str, cac_vien) -> None:
-    """Đăng ký 12 bảng vào catalog (hàm register_dataset của Người 3), cột nhạy cảm lấy từ hợp đồng."""
+    """Đăng ký 12 bảng vào catalog (hàm register_dataset của catalog_access), cột nhạy cảm lấy từ hợp đồng."""
     def _nhay_cam(ten):
         hop_dong = find_contract(ten)
         return ",".join(get_sensitive_columns(hop_dong)) if hop_dong else ""

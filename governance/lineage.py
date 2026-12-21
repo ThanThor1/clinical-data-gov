@@ -13,7 +13,7 @@ Lineage (truy vết nguồn gốc dữ liệu): cột nào của bảng nào ch�
 - Từ đồ thị, tìm mọi bảng phía sau (downstream) và lọc ra bảng tầng AI-ready. Bảng raw của một viện chưa có cạnh
   nào (lần chạy đầu, hoặc mọi lô của viện bị chặn) -> tra theo cạnh của một viện khác cùng loại bảng.
 
-Hàm dùng chung (tài liệu phân công mục 4): record_lineage(nguon, dich, anh_xa_cot)
+Hàm dùng chung: record_lineage(nguon, dich, anh_xa_cot)
 
 Chạy thử: python -m governance.lineage
 """

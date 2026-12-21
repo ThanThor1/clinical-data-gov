@@ -1,6 +1,5 @@
 """
-Package governance
-Phụ trách bởi: Người 2 (Governance lead)
+Package governance: lõi của nền tảng quản trị
 
 Các module:
 - contracts        : đọc hợp đồng dữ liệu YAML trong thư mục contracts/
@@ -14,7 +13,7 @@ Các module:
 - sources          : sổ đăng ký nguồn, ánh xạ về schema chuẩn, cảnh báo nguồn định nghĩa khác
 - readiness        : gate3 - cổng duy nhất của tầng AI-ready: quyền riêng tư + mức bộ dữ liệu (học máy) + datasheet
 
-Hàm dùng chung cho cả nhóm (tài liệu phân công mục 4):
+Hàm dùng chung:
     from governance.gates import check_gate
     from governance.lineage import record_lineage
 """

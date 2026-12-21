@@ -13,7 +13,7 @@ Kịch bản:
      (ví dụ viện 246 thiếu 64-100% nhịp tim) bị chặn đúng lô, phần còn lại lên tới AI-ready.
   1b. Nguồn KHÔNG đồng nhất: Challenge 2012 (dạng dài EAV, mã 0/1, -1 là thiếu, nhãn tử vong trong bệnh viện)
      được bộ chuyển đưa về schema chuẩn theo sources/challenge2012.yaml, lên AI-ready cùng eICU; lineage từ
-     tham số gốc; cảnh báo SEMANTIC_MISMATCH vì nhãn định nghĩa khác (nếu đã tải dữ liệu, xem README).
+     tham số gốc; cảnh báo SEMANTIC_MISMATCH vì nhãn định nghĩa khác (nếu đã tải dữ liệu, xem docs/HUONG_DAN_CHI_TIET.md mục 3).
   2. Viện hạng 2 (đông bệnh nhân thứ 2) đổi tên cột admissionweight -> weight ở đợt 3 -> bị chặn,
      in vi phạm và bảng AI-ready bị ảnh hưởng, audit_log có dòng BLOCKED, provenance ghi lô BLOCKED.
   3. Kỹ sư dữ liệu DUYỆT thay đổi đó ('weight' chính là 'admissionweight') -> chạy lại -> lô qua cổng mà
@@ -441,7 +441,7 @@ def main(argv=None):
         ket_qua.append(("Kịch bản 1b: hai hệ thống nguồn khác định dạng cùng lên AI-ready, lineage từ tham số gốc, "
                         "cảnh báo nhãn khác định nghĩa", kich_ban_nguon_khac(run_id)))
     else:
-        print("\n(Bỏ qua kịch bản 1b: chưa tải dữ liệu Challenge 2012, xem README mục 3)")
+        print("\n(Bỏ qua kịch bản 1b: chưa tải dữ liệu Challenge 2012, xem docs/HUONG_DAN_CHI_TIET.md mục 3)")
 
     # -----------------------------------------------------------------------
     vien = inject_errors.xep_hang_vien()[inject_errors.MAPPING_HANG["doi_ten"] - 1]

@@ -40,11 +40,15 @@ _CHU_THICH_MAT_KHAU = ("# Mật khẩu đăng nhập: CHỈ lưu băm PBKDF2 (ca
 # Quyền
 # ---------------------------------------------------------------------------
 
-def yeu_cau_quan_tri(nguoi: str, hanh_dong: str, db_path: Optional[str] = None) -> None:
-    """Chỉ `data_engineer` được quản trị cấu hình; người khác -> ghi audit DENIED rồi PermissionError."""
+def yeu_cau_quan_tri(nguoi: str, hanh_dong: str, db_path: Optional[str] = None, viec: str = "quản trị cấu hình",
+                     bang: str = "") -> None:
+    """
+    Chỉ `data_engineer` được làm `viec` (quản trị cấu hình, duyệt phiên bản code / cấu hình, chấp nhận rủi ro, duyệt
+    đổi tên cột); người khác -> ghi audit DENIED rồi PermissionError.
+    """
     if access.get_role_info(nguoi).get("role") != VAI_TRO_QUAN_TRI:
-        audit.log_event(ai=nguoi, hanh_dong=hanh_dong, bang="", ket_qua="DENIED", db_path=db_path)
-        raise PermissionError(f"'{nguoi}' không có quyền quản trị cấu hình (cần vai trò {VAI_TRO_QUAN_TRI})")
+        audit.log_event(ai=nguoi, hanh_dong=hanh_dong, bang=bang, ket_qua="DENIED", db_path=db_path)
+        raise PermissionError(f"'{nguoi}' không có quyền {viec} (cần vai trò {VAI_TRO_QUAN_TRI})")
 
 
 # ---------------------------------------------------------------------------

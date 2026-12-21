@@ -77,11 +77,9 @@ def compare_outputs(cu: dict, moi: dict, cung_dau_vao: bool) -> list[tuple[Optio
 
 def _duyet(bang: str, hanh_dong: str, ten: str, nguoi_duyet: str, phien_ban: str, ly_do: str,
            db_path: Optional[str]) -> None:
-    from catalog_access.access import get_role_info
+    from governance.config_admin import yeu_cau_quan_tri
 
-    if not get_role_info(nguoi_duyet).get("can_write"):
-        log_event(ai=nguoi_duyet, hanh_dong=hanh_dong, bang="", ket_qua="DENIED", db_path=db_path)
-        raise PermissionError(f"'{nguoi_duyet}' không có quyền ghi dữ liệu nên không được duyệt {ten}")
+    yeu_cau_quan_tri(nguoi_duyet, hanh_dong, db_path, viec=f"duyệt {ten}")
     conn = get_db_connection(db_path)
     cot = "code_version" if bang == "code_approvals" else "config_version"
     conn.execute(f"INSERT INTO {bang} ({cot}, approved_by, reason, approved_at) VALUES (?, ?, ?, ?) "
@@ -219,7 +217,7 @@ if __name__ == "__main__":
     nhom = parser.add_mutually_exclusive_group(required=True)
     nhom.add_argument("--duyet", help="phiên bản code (xem cột code_version trên dashboard)")
     nhom.add_argument("--duyet-cau-hinh", help="phiên bản cấu hình (băm contracts/*.yaml, cột config_version)")
-    parser.add_argument("--nguoi", required=True, help="tài khoản người duyệt (vai trò được ghi dữ liệu)")
+    parser.add_argument("--nguoi", required=True, help="tài khoản người duyệt (vai trò data_engineer)")
     parser.add_argument("--ly-do", default="", help="lý do đổi đầu ra")
     tham_so = parser.parse_args()
     if tham_so.duyet:

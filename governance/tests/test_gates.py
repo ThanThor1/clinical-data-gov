@@ -264,7 +264,7 @@ def test_cong_sai_bao_loi(db):
 
 
 def test_goi_3_tham_so_khong_truyen_db(db, monkeypatch):
-    """Người 1 gọi check_gate(ten_bang, du_lieu, cong) không truyền db_path."""
+    """Pipeline gọi check_gate(ten_bang, du_lieu, cong) không truyền db_path."""
     import catalog_access.init_db as init_db
     monkeypatch.setattr(init_db, "DEFAULT_DB_PATH", db)
     assert check_gate(BN_B, make_patient("B"), "gate1") == (True, [])

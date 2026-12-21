@@ -35,7 +35,7 @@ NGUONG_LECH_TRUNG_BINH = 0.20
 # Độ giống tên cột (0..1, theo difflib) để coi là cùng một cột bị đổi tên
 NGUONG_GIONG_TEN = 0.5
 
-# Dữ liệu mẫu của Người 3 lưu kiểu theo kiểu SQL -> đổi về kiểu logic của ta
+# Dữ liệu mẫu cũ lưu kiểu theo kiểu SQL -> đổi về kiểu logic của ta
 KIEU_SQL_CU = {"INTEGER": "int", "REAL": "float", "TEXT": "string", "BOOLEAN": "bool"}
 
 
@@ -301,11 +301,16 @@ def approve_rename(nguoi_duyet: str, table_name: str, cot_nguon: str, cot_dich: 
                    db_path: Optional[str] = None) -> int:
     """
     Duyệt: cột `cot_nguon` bệnh viện gửi trong bảng `table_name` chính là cột `cot_dich` của hợp đồng.
-    Chỉ tài khoản có quyền GHI bảng đó mới được duyệt (catalog_access.require_access: kiểm tra + ghi audit,
-    không có quyền thì ném AccessDenied). Duyệt lại cùng cột thì cập nhật. Trả về id lần duyệt.
+    Chỉ kỹ sư dữ liệu (vai trò data_engineer; người khác -> audit DENIED, PermissionError) CÓ quyền GHI bảng đó mới
+    được duyệt (catalog_access.require_access: kiểm tra + ghi audit, không có quyền thì ném AccessDenied). Bệnh viện
+    ghi được raw của mình nhưng không tự duyệt đổi tên cột của mình. Duyệt lại cùng cột thì cập nhật. Trả về id.
     """
     from catalog_access.access import require_access
+    from governance.config_admin import yeu_cau_quan_tri
     from governance.contracts import find_contract
+
+    yeu_cau_quan_tri(nguoi_duyet, f"approve_rename:{cot_nguon}->{cot_dich}", db_path, viec="duyệt đổi tên cột",
+                     bang=table_name)
 
     hop_dong = find_contract(table_name)
     if not hop_dong or cot_dich not in hop_dong["columns"]:

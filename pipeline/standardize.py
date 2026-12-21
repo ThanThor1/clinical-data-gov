@@ -3,7 +3,8 @@ Chuẩn hóa: tầng RAW -> tầng STANDARDIZED, chạy bằng Apache Spark.
 
 Dữ liệu thật (eICU demo): 186 bệnh viện x 3 đợt x 3 loại = 1.674 file CSV gửi lên, khoảng 2 triệu dòng.
 
-  1. Tìm mọi file gửi lên, đọc dòng tiêu đề, gắn đổi tên cột đã được kỹ sư dữ liệu duyệt (schema_approvals);
+  1. Tìm mọi file gửi lên CÓ BÁO GỬI (raw_submissions: cùng đường dẫn, cùng checksum với bản báo gửi mới nhất; tệp
+     ai đó ghi thẳng vào raw mà không báo -> bỏ qua, WARNING UNSUBMITTED_RAW_FILE), đọc dòng tiêu đề, gắn đổi tên cột đã được kỹ sư dữ liệu duyệt (schema_approvals);
      ghi lineage (cả tham số gốc của nguồn khác chuẩn, sources/*.yaml) và cảnh báo nguồn khác định nghĩa;
      kiểm tra quyền đọc từng bảng raw bằng tài khoản pipeline_service (ghi audit; không có quyền thì dừng).
   2. Lập hồ sơ chất lượng cho TẤT CẢ các lô bằng một job Spark mỗi loại dữ liệu (groupBy theo file:
@@ -55,6 +56,7 @@ from governance_client.hop_dong import (catalog_metadata, check_source_semantics
 from governance_client.ho_so import empty_profile, profile_spark
 from governance_client.kho import (from_catalog_path, is_delta_table, partition_columns, require_access,
                                    to_catalog_path, write_table_spark)
+from governance_client.tiep_nhan import ban_gui_moi_nhat
 from governance_client.lineage import record_sample_lineage
 from governance_client.provenance import (batch_context, delta_version, direct_input_batches, file_checksum,
                                           get_batches_by_id, get_code_version, get_config_version,
@@ -136,8 +138,41 @@ def _doc_tieu_de(duong_dan):
         return tuple(c.strip() for c in next(csv.reader(f), []))
 
 
-def tim_file_gui(raw_dir=RAW_DIR):
-    """Mọi file gửi lên trong tầng raw: <raw>/hospital_<mã>/<đợt>/<loại>.csv (raw nằm trên MinIO hoặc đĩa local)"""
+def _khoa_bao_gui(duong_dan_catalog):
+    """Đường dẫn catalog trong raw_submissions -> cùng dạng với FileGui.duong_dan (local: tuyệt đối, đã giải symlink)."""
+    duong_dan = from_catalog_path(duong_dan_catalog)
+    return lake.normalize(duong_dan) if lake.is_remote(duong_dan) else os.path.realpath(duong_dan)
+
+
+def tim_file_gui(raw_dir=RAW_DIR, db_path=None, bao_chua_gui=False):
+    """
+    Các file ĐÃ BÁO GỬI trong tầng raw: <raw>/hospital_<mã>/<đợt>/<loại>.csv (raw nằm trên MinIO hoặc đĩa local).
+    Pipeline không tin mọi tệp nằm trong raw: tệp không có dòng raw_submissions cùng đường dẫn, hoặc checksum khác bản
+    báo gửi mới nhất (bị ghi đè mà không báo), bị bỏ qua. bao_chua_gui=True -> mỗi tệp bị bỏ qua ghi một WARNING
+    UNSUBMITTED_RAW_FILE (bên gọi chỉ bật một lần mỗi lần chạy).
+    """
+    da_gui = {_khoa_bao_gui(p): c for p, c in (ban_gui_moi_nhat(db_path) or {}).items()}
+    cac_file, bo_qua = [], []
+    for f in _quet_tang_raw(raw_dir):
+        (cac_file if da_gui.get(f.duong_dan) == f.checksum else bo_qua).append(f)
+    for f in bo_qua:
+        print(f"  Bỏ qua {f.nhan_lo}/{lake.basename(f.duong_dan)}: "
+              + ("chưa được báo gửi" if f.duong_dan not in da_gui else "nội dung khác bản đã báo gửi"))
+        if bao_chua_gui:
+            with batch_context(f.nhan_lo):
+                report_violation(
+                    "UNSUBMITTED_RAW_FILE", "WARNING", f.bang,
+                    f"Tệp {f.nhan_lo}/{lake.basename(f.duong_dan)} nằm trong tầng raw nhưng "
+                    + ("không có lần báo gửi nào (raw_submissions)" if f.duong_dan not in da_gui else
+                       f"SHA-256 {f.checksum[:12]}… khác bản báo gửi mới nhất ({da_gui[f.duong_dan][:12]}…)")
+                    + ": không đưa vào lô. Bệnh viện phải gửi qua API (ingest.submit)",
+                    key=to_catalog_path(f.duong_dan), blocked=False, in_ra=False, mot_lan_moi_lan_chay=True,
+                    db_path=db_path)
+    return cac_file
+
+
+def _quet_tang_raw(raw_dir):
+    """Mọi file nằm trong tầng raw theo mẫu <raw>/hospital_<mã>/<đợt>/<loại>.csv, chưa xét đã báo gửi hay chưa."""
     # Đường dẫn local: tuyệt đối, đã giải symlink một lần cho cả thư mục: Spark trả về đúng chuỗi này trong
     # _metadata.file_path nên so khớp được mà không phải xử lý từng file. Đường dẫn s3:// giữ nguyên.
     raw_dir = lake.normalize(raw_dir) if lake.is_remote(raw_dir) else os.path.realpath(raw_dir)
@@ -698,7 +733,7 @@ def _chuan_hoa(spark, db_path, raw_dir, std_dir):
     """raw -> standardized: metadata, hồ sơ chất lượng, gate1 + gate2 từng lô, chọn viện dựng lại, chuẩn hóa, lệch đầu ra, ghi Delta."""
     ket_qua = {"so_dot": 0, "so_dot_dat": 0, "bi_chan": [], "so_dong": None, "phien_ban": {},
                "trang_thai_lo": {}, "lam_sach": {}, "ho_so_moi_tinh": 0, "dung_lai": None}
-    cac_file = ap_doi_ten_da_duyet(tim_file_gui(raw_dir), db_path)
+    cac_file = ap_doi_ten_da_duyet(tim_file_gui(raw_dir, db_path, bao_chua_gui=True), db_path)
     if not cac_file:
         print("Không có file nào trong tầng raw!")
         return ket_qua

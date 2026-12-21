@@ -1,5 +1,4 @@
 # Cấu hình chính sách phân quyền truy cập theo vai trò (RBAC)
-# Quản lý bởi: Người 3 (Catalog, Phân quyền, Audit & Báo cáo)
 #
 # Ý nghĩa các trường của một vai trò:
 #   allowed_tiers      : các tầng được truy cập (raw, standardized, ai_ready) + catalog (xem danh bạ)

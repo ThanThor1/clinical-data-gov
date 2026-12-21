@@ -1,13 +1,13 @@
 """
 Sinh dữ liệu GIẢ mô phỏng eICU để test và demo khi chưa có dữ liệu thật.
 
-Dữ liệu giả cố ý giống đặc điểm dữ liệu thật (tài liệu phân công mục 7):
+Dữ liệu giả cố ý giống đặc điểm dữ liệu thật :
 - age là chuỗi, có "> 89" và có ô rỗng; gender là Male/Female (có ô rỗng)
 - admissionweight thiếu khoảng 20%
 - Bệnh viện B KHÔNG có dòng vitalPeriodic nào (bảng rỗng nhưng vẫn có tên cột)
 - unitdischargestatus là Alive/Expired
 
-Ngoài ra có vài hàm "chuẩn hóa" đơn giản (thay cho pipeline của Người 1) để demo
+Ngoài ra có vài hàm "chuẩn hóa" đơn giản (thay cho pipeline Spark) để demo
 có đủ 3 tầng raw -> standardized -> ai_ready.
 """
 
@@ -203,7 +203,7 @@ def make_eav_source(thu_muc, so_luot: int = 12, seed: int = 0) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Chuẩn hóa đơn giản (chỉ để demo, pipeline thật do Người 1 viết)
+# Chuẩn hóa đơn giản (chỉ để demo, pipeline thật ở pipeline/)
 # ---------------------------------------------------------------------------
 
 def _tuoi_so(gia_tri) -> float:

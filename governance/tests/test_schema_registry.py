@@ -135,7 +135,7 @@ def test_save_false_khong_ghi_db(db_path):
 
 
 def test_doc_duoc_dinh_dang_cu_cua_du_lieu_mau(db_path):
-    """Dữ liệu mẫu của Người 3 lưu {"cot": "REAL"} -> vẫn so sánh được."""
+    """Dữ liệu mẫu cũ lưu {"cot": "REAL"} -> vẫn so sánh được."""
     conn = get_db_connection(db_path)
     conn.execute(
         "INSERT INTO schema_versions (table_name, version, columns_json, change_type, is_breaking) "
@@ -174,13 +174,14 @@ def test_duyet_doi_ten_cot_va_ghi_audit(db_path):
     assert len(get_schema_approvals(db_path=db_path)) == 1
 
 
-def test_khong_co_quyen_ghi_thi_khong_duoc_duyet(db_path):
-    from catalog_access import AccessDenied
+def test_khong_phai_ky_su_du_lieu_thi_khong_duoc_duyet(db_path):
+    from catalog_access import get_audit_logs
     from governance.schema_registry import approve_rename, get_schema_approvals
 
-    with pytest.raises(AccessDenied):
+    with pytest.raises(PermissionError):
         approve_rename("analyst_dave", "raw_patient_hospital_B", "weight", "admissionweight", db_path=db_path)
     assert get_schema_approvals(db_path=db_path) == []
+    assert get_audit_logs(db_path=db_path)[0]["ket_qua"] == "DENIED"
 
 
 @pytest.mark.parametrize("cot_nguon, cot_dich", [("weight", "khong_co_cot_nay"), ("gender", "admissionweight")])
