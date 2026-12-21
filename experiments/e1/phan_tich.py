@@ -360,6 +360,28 @@ def bao_cao_e1b(thu_muc: str) -> tuple[list[str], dict | None]:
     return doan, {"theo_loai": theo, "min_bn_lo": ts["min_bn_lo"], "that_bai": mat}
 
 
+def _doan_loi_code(thu_muc: str, code: pd.DataFrame) -> str:
+    """Đơn vị nào có / không chạy code đã sửa và vì sao; vòng đời vi phạm theo loại (E1_loi_code.csv)."""
+    lc = doc_xong(thu_muc, "E1_loi_code.csv")
+    if lc.empty:                                    # kết quả chạy theo thiết kế cũ (mỗi đơn vị đều chạy code đã sửa)
+        return (f"Sau khi chạy lại bằng code đã sửa, vi phạm chuyển RESOLVED: {(code['da_resolved'] == 'True').sum()}/"
+                f"{len(code)} lượt có vi phạm.")
+    bang = lc[["lan_chay", "loai_loi", "cuong_do", "vien", "ket_qua", "so_vi_pham", "bang_sai_duoc_ghi", "chay_code_da_sua",
+               "ly_do"]].rename(columns={"lan_chay": "đơn vị", "loai_loi": "lỗi", "cuong_do": "điều kiện", "vien": "viện gửi lại",
+                                         "ket_qua": "kết quả", "so_vi_pham": "số vi phạm", "bang_sai_duoc_ghi": "bảng sai được ghi",
+                                         "chay_code_da_sua": "chạy code đã sửa", "ly_do": "lý do"})
+    cuoi = lc[lc["cuoi_loai"] == "True"]
+    vd = "\n".join(f"- {r.loai_loi} (sau {r.lan_chay}): {r.so_vi_pham_loai or 0} vi phạm, trạng thái {r.trang_thai_vi_pham_loai or '{}'}, "
+                   f"còn OPEN {r.con_open_loai or 0}; "
+                   + ("không có vi phạm nào để đóng (lọt)" if r.da_resolved_loai == "" else
+                      "đã đóng hết (RESOLVED / SUPERSEDED)" if r.da_resolved_loai == "True" else "**CHƯA đóng hết**")
+                   for r in cuoi.itertuples())
+    return ("Mỗi (lỗi x điều kiện) chạy một lần: lỗi giả lập là tất định. Code đã sửa chỉ chạy khi bảng sai được ghi (lọt), ở đơn vị "
+            "cuối của mỗi loại lỗi, hoặc khi có viện gửi lại (thiet_ke.md, \"Lỗi code\").\n\n" + bang_md(bang)
+            + "\n\nVòng đời vi phạm, kiểm sau lần chạy code đã sửa ở đơn vị cuối của mỗi loại (vi phạm của đơn vị trước có thể "
+              "SUPERSEDED vì lần lỗi sau ghi lại đúng lỗi đó):\n\n" + (vd or "- chưa có đơn vị cuối nào chạy xong"))
+
+
 def phan_tich(thu_muc: str, thu_nhanh: bool) -> dict:
     t = tong_hop(thu_muc)
     luot, f, so = t["luot"], t["fpr"], t["so_luot"]
@@ -405,9 +427,7 @@ def phan_tich(thu_muc: str, thu_nhanh: bool) -> dict:
     if t["code_theo_dieu_kien"]:
         cd = [{**d, "khoa": f"{d['loai_loi']} / {TEN_CUONG_DO[d['cuong_do']]}"} for d in t["code_theo_dieu_kien"]]
         code = luot[(luot["nhom_loi"] == "code") & (luot["ket_qua"] != "LOT")]
-        doan.append("## Lỗi code\n\n" + _bang_recall(cd, "khoa", "lỗi / điều kiện")
-                    + f"\n\nSau khi chạy lại bằng code đã sửa, vi phạm chuyển RESOLVED: {(code['da_resolved'] == 'True').sum()}/"
-                    f"{len(code)} lượt có vi phạm. Ba lần lặp chạy cùng code trên cùng dữ liệu nên không độc lập.")
+        doan.append("## Lỗi code\n\n" + _bang_recall(cd, "khoa", "lỗi / điều kiện") + "\n\n" + _doan_loi_code(thu_muc, code))
 
     ten_tc = {"du_lieu__chan": "lỗi dữ liệu, bắt = chặn", "du_lieu__chan_hoac_canh_bao": "lỗi dữ liệu, bắt = chặn hoặc cảnh báo",
               "du_lieu_va_code__chan": "mọi lỗi, bắt = chặn",

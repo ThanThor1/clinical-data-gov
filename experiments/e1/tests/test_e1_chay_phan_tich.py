@@ -110,20 +110,90 @@ def _luot_code(loai, dk, vien=""):
     return {"loai_loi": loai, "nhom_loi": "code", "cuong_do": dk, "seed": "42", "vien": vien, "nhom_vien": ""}
 
 
-def test_loi_code_chay_nen_sach_khi_can_va_doc_resolved(khung, monkeypatch):
+def _chay_don_vi_code(khung, mt, ma, luot, nen, cuoi):
+    """Qua Khung như harness thật: các dòng CSV được ghi, đơn vị sau đọc lại được."""
+    kq = {}
+    assert khung.chay_don_vi(ma, lambda: kq.setdefault("x", chay.chay_loi_code(mt, khung, ma, luot, nen, cuoi)))
+    return kq["x"]
+
+
+def test_loi_code_bi_chan_khong_chay_sua_don_vi_cuoi_kiem_vong_doi(khung, monkeypatch):
     lech = _vpdb(4, "PIPELINE_OUTPUT_DRIFT", "BREAKING", "standardized_patients", "[Cột: weight_kg] lệch")
     _gia_lap_code(monkeypatch, [lech], {"ai_ready_encounters": 900})          # std bị chặn, AI dựng lại từ std cũ đúng
     mt, nen = MtGia(), {"sach": False}
-    kq = chay.chay_loi_code(mt, khung, "C01", _luot_code("can_nang_pound", "chi_code"), nen)
-    assert mt.viec == ["khoi_phuc", "chay", "chay can_nang_pound", "chay"] and nen["sach"]
-    d = kq["E1_luot_thu.csv"][0]
-    assert (d["ket_qua"], d["cong_bat"], d["so_dong_lot_ai"], d["da_resolved"], d["so_dong_lo"]) == ("CHAN", "drift", 0, True, 900)
-    assert [x["loai"] for x in kq["E1_lan_chay.csv"]] == ["nen_sach", "loi_code", "code_da_sua"]
+    kq = _chay_don_vi_code(khung, mt, "C01", _luot_code("can_nang_pound", "chi_code"), nen, False)
+    assert mt.viec == ["khoi_phuc", "chay", "chay can_nang_pound"] and nen["sach"]       # nền sạch, lỗi; KHÔNG chạy sửa
+    d, s = kq["E1_luot_thu.csv"][0], kq["E1_loi_code.csv"][0]
+    assert (d["ket_qua"], d["cong_bat"], d["so_dong_lot_ai"], d["da_resolved"], d["so_dong_lo"]) == ("CHAN", "drift", 0, "", 900)
+    assert (s["bang_sai_duoc_ghi"], s["chay_code_da_sua"], s["run_id_sua"]) == (False, False, "") and "bị chặn" in s["ly_do"]
+    assert [x["loai"] for x in kq["E1_lan_chay.csv"]] == ["nen_sach", "loi_code"]
+    # Đơn vị cuối của loại, có viện gửi lại: gửi lại -> lỗi -> khôi phục viện -> code đã sửa; kiểm vòng đời cả loại (C01 + C02)
     mt.viec.clear()
-    chay.chay_loi_code(mt, khung, "C04", _luot_code("can_nang_pound", "code_va_du_lieu", "146"), nen)
-    assert mt.viec == ["khoi_phuc", "gui_lai 146", "chay can_nang_pound", "chay"]
-    assert not nen["sach"]                                                    # viện 146 sẽ được khôi phục: đầu vào lại khác
+    kq = _chay_don_vi_code(khung, mt, "C02", _luot_code("can_nang_pound", "code_va_du_lieu", "146"), nen, True)
+    assert mt.viec == ["khoi_phuc", "gui_lai 146", "chay can_nang_pound", "khoi_phuc", "chay"] and nen["sach"]
+    s = kq["E1_loi_code.csv"][0]
+    assert s["chay_code_da_sua"] and s["khoi_phuc_vien"] == "146" and "đơn vị cuối" in s["ly_do"] and "viện 146" in s["ly_do"]
+    assert (s["so_vi_pham_loai"], s["con_open_loai"], s["da_resolved_loai"]) == (1, 0, True)
+    assert kq["E1_luot_thu.csv"][0]["da_resolved"] is True
     assert "PIPELINE_LOI_GIA_LAP" not in os.environ
+
+
+def test_loi_code_lot_thi_sua_ngay_du_khong_phai_don_vi_cuoi(khung, monkeypatch):
+    _gia_lap_code(monkeypatch, [], {"ai_ready_encounters": 900, "standardized_patients": 900})
+    mt = MtGia()
+    s = chay.chay_loi_code(mt, khung, "C01", _luot_code("can_nang_pound", "chi_code"), {"sach": True}, False)["E1_loi_code.csv"][0]
+    assert mt.viec == ["khoi_phuc", "chay can_nang_pound", "chay"]
+    assert s["bang_sai_duoc_ghi"] and s["chay_code_da_sua"] and "lọt" in s["ly_do"] and s["da_resolved_loai"] == ""
+
+
+def test_loi_code_vi_pham_con_open_thi_chua_dong(khung, monkeypatch):
+    from governance_client import vi_pham as gc
+
+    lech = _vpdb(4, "PIPELINE_OUTPUT_DRIFT", "BREAKING", "standardized_patients", "[Cột: weight_kg] lệch")
+    _gia_lap_code(monkeypatch, [lech], {})
+    monkeypatch.setattr(gc, "get_violations", lambda run_id=None, **k: [{**lech, "status": "OPEN"}])
+    s = chay.chay_loi_code(MtGia(), khung, "C01", _luot_code("can_nang_pound", "chi_code"), {"sach": True})["E1_loi_code.csv"][0]
+    assert (s["con_open_loai"], s["da_resolved_loai"]) == (1, False)
+
+
+def _thiet_ke_cu(khung):
+    """Thiết kế lập trước khi đổi: 170 lượt dữ liệu + 12 lượt code (3 lần lặp)."""
+    vien = [str(100 + i) for i in range(10)]
+    nhom = {v: g for v, g in zip(vien, ("nho", "vua", "lon") * 4)}
+    tk = thiet_ke.sinh(vien, [42, 43], nhom, so_lap_code=3)
+    ghi_csv(khung.duong("thiet_ke.csv"), tk, thiet_ke.COT)
+    ghi_json(khung.duong("tham_so_thiet_ke.json"), {"so_vien": 10, "cac_vien": vien, "nhom_cua_vien": nhom, "seeds": [42, 43]})
+    khung.dat_ke_hoach([*thiet_ke.theo_lan_chay(tk), "PHAN_BO_DOT3"])
+    return doc_csv(khung.duong("thiet_ke.csv")), vien
+
+
+def test_doi_thiet_ke_loi_code_khi_chua_don_vi_c_nao_chay(khung, monkeypatch):
+    tk, vien = _thiet_ke_cu(khung)
+    khung._danh_dau("T001", XONG, 1)
+    monkeypatch.setattr(chay, "ung_vien_tiem", lambda k: pytest.fail("chạy tiếp không được chọn lại viện"))
+    moi = chay.lap_thiet_ke(khung, False, None, None)
+    code = [d for d in moi if d["nhom_loi"] == "code"]
+    assert [d for d in moi if d["nhom_loi"] != "code"] == [d for d in tk if d["nhom_loi"] != "code"]       # T không đổi
+    assert [(d["lan_chay"], d["loai_loi"], d["cuong_do"], d["vien"]) for d in code] == [
+        ("C01", "can_nang_pound", "chi_code", ""), ("C02", "can_nang_pound", "code_va_du_lieu", vien[1]),
+        ("C03", "dao_nhan_ra_vien", "chi_code", ""), ("C04", "dao_nhan_ra_vien", "code_va_du_lieu", vien[3])]
+    assert doc_csv(khung.duong("thiet_ke.csv")) == moi and doc_csv(khung.duong("thiet_ke_truoc_doi_loi_code.csv")) == tk
+    kh = doc_json(khung.duong("tien_do.json"))["ke_hoach"]
+    assert kh[-5:] == ["C01", "C02", "C03", "C04", "PHAN_BO_DOT3"] and "C05" not in kh
+    assert doc_json(khung.duong("tham_so_thiet_ke.json"))["doi_loi_code"]["sau"] == 4
+    assert "Đổi thiết kế lỗi code TRƯỚC" in open(khung.duong("nhat_ky.md")).read()
+    assert chay.lap_thiet_ke(khung, False, None, None) == moi                                      # chạy lại: không đổi nữa
+
+
+@pytest.mark.parametrize("dau_vet", ["trang_thai", "dong_csv"])
+def test_khong_doi_thiet_ke_khi_don_vi_c_da_chay(khung, dau_vet):
+    tk, _ = _thiet_ke_cu(khung)
+    if dau_vet == "trang_thai":
+        khung._danh_dau("C01", "THAT_BAI", 1)
+    else:                                                                      # đơn vị dở: chỉ có dòng nền "C01n"
+        ghi_csv(khung.duong("E1_lan_chay.csv"), [{"don_vi": "C01", "lan_chay": "C01n"}])
+    assert chay.lap_thiet_ke(khung, False, None, None) == tk
+    assert not os.path.exists(khung.duong("thiet_ke_truoc_doi_loi_code.csv"))
 
 
 def test_loi_code_lot_thi_dem_ca_bang(khung, monkeypatch):
@@ -164,17 +234,17 @@ def test_chay_tiep_dung_lai_thiet_ke_va_mo_rong_giu_luot_cu(khung, monkeypatch):
     _chuan_bi_thiet_ke(khung, monkeypatch, [str(100 + i) for i in range(20)])
     lan_1 = chay.lap_thiet_ke(khung, False, None, None)
     cu = doc_csv(khung.duong("thiet_ke.csv"))
-    assert len(cu) == len(lan_1) == 182
+    assert len(cu) == len(lan_1) == 174                                         # 170 lượt dữ liệu + 4 lỗi code
     monkeypatch.setattr(chay, "ung_vien_tiem", lambda k: pytest.fail("chạy tiếp không được chọn lại viện"))
     assert chay.lap_thiet_ke(khung, False, None, None) == cu
     _chuan_bi_thiet_ke(khung, monkeypatch, [str(100 + i) for i in range(20)])
     moi = chay.lap_thiet_ke(khung, False, 12, None)
-    assert moi[:182] == cu and doc_json(khung.duong("tham_so_thiet_ke.json"))["so_vien"] == 12
+    assert moi[:174] == cu and doc_json(khung.duong("tham_so_thiet_ke.json"))["so_vien"] == 12
 
 
 def test_uoc_tinh_qua_6_gio_thi_con_6_vien(khung, monkeypatch):
     _chuan_bi_thiet_ke(khung, monkeypatch, [str(100 + i) for i in range(20)])
-    monkeypatch.setattr(chay, "thoi_gian_hieu_chinh", lambda k: {"t_day_du": 400.0, "t_tang_dan": None})     # tăng dần THAT_BAI
+    monkeypatch.setattr(chay, "thoi_gian_hieu_chinh", lambda k: {"t_day_du": 450.0, "t_tang_dan": None})     # tăng dần THAT_BAI
     tk = chay.lap_thiet_ke(khung, False, None, None)
     assert len({d["vien"] for d in tk if d["vien"]}) == 6 and "tự giảm còn 6 viện" in open(khung.duong("nhat_ky.md")).read()
 

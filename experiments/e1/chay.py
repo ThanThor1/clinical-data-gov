@@ -1,5 +1,7 @@
 """E1 - Phát hiện và chặn lô lỗi: hiệu chỉnh -> thiết kế -> tiêm lỗi (T...) -> lỗi code (C...) -> E1b đủ điều kiện gate3 (G...)."""
 
+import time
+
 from experiments.chung import danh_gia as dg
 from experiments.chung.khung import doc_csv, doc_json, ghi_csv, ghi_json
 from experiments.chung.moi_truong import DOT_3, MoiTruong, json_gon
@@ -172,7 +174,7 @@ def ung_vien_tiem(khung) -> tuple[list[str], dict[str, str], str]:
 
 def lap_thiet_ke(khung, thu_nhanh: bool, so_vien: int | None, seeds: list[int] | None) -> list[dict]:
     tep = khung.duong("thiet_ke.csv")
-    cu = doc_csv(tep)
+    cu = doi_loi_code(khung, doc_csv(tep))
     mo_rong = so_vien is not None or seeds is not None
     if cu and not mo_rong:
         return cu
@@ -232,11 +234,46 @@ def lap_thiet_ke(khung, thu_nhanh: bool, so_vien: int | None, seeds: list[int] |
     return moi
 
 
+def doi_loi_code(khung, cu: list[dict]) -> list[dict]:
+    """
+    Thiết kế lập trước 2026-12-21 có 3 lần lặp mỗi (lỗi code x điều kiện) = 12 đơn vị C. Đổi sang 1 lần (4 đơn vị, thiet_ke.md mục
+    "Lỗi code") CHỈ KHI chưa đơn vị C nào bắt đầu: không có trạng thái trong tien_do.json và không có dòng nào trong CSV kết quả.
+    Đã có thì giữ nguyên thiết kế cũ. Bản cũ giữ ở thiet_ke_truoc_doi_loi_code.csv. Các đơn vị T, E1b không đổi.
+    """
+    code = [d for d in cu if d["nhom_loi"] == "code"]
+    if not any(str(d.get("lan_lap", "")) not in ("", "1") for d in code):
+        return cu
+    cac_c = {d["lan_chay"] for d in code}
+    co_dong = {d["lan_chay"].rstrip("ns") for t in ("E1_luot_thu.csv", "E1_lan_chay.csv") for d in doc_csv(khung.duong(t))}
+    da_bat_dau = sorted(m for m in cac_c if khung.trang_thai(m) is not None or m in co_dong)
+    if da_bat_dau:
+        khung.nhat_ky(f"Không đổi thiết kế lỗi code: {', '.join(da_bat_dau)} đã chạy, giữ {len(code)} đơn vị C cũ")
+        return cu
+    tham_so = doc_json(khung.duong("tham_so_thiet_ke.json"), {}) or {}
+    moi_code = thiet_ke.luot_code(tham_so["cac_vien"], tham_so.get("nhom_cua_vien") or {})
+    moi = [d for d in cu if d["nhom_loi"] != "code"] + moi_code
+    ghi_csv(khung.duong("thiet_ke_truoc_doi_loi_code.csv"), cu, thiet_ke.COT)
+    ly_do = ("lỗi giả lập là tất định: lặp lại cùng code trên cùng dữ liệu không cho thêm thông tin; bớt số lần dựng lại toàn bộ")
+    ghi_json(khung.duong("tham_so_thiet_ke.json"), {**tham_so, "doi_loi_code": {
+        "thoi_diem": time.strftime("%Y-%m-%d %H:%M:%S"), "truoc": len(code), "sau": len(moi_code), "ly_do": ly_do,
+        "quy_tac": "chạy code đã sửa khi bảng sai được ghi (lọt), ở đơn vị cuối của mỗi loại lỗi, hoặc khi có viện gửi lại"}})
+    ghi_csv(khung.duong("thiet_ke.csv"), moi, thiet_ke.COT)
+    giu = {d["lan_chay"] for d in moi_code}
+    khung.tien_do["ke_hoach"] = [m for m in khung.tien_do["ke_hoach"] if not (m in cac_c and m not in giu)]
+    khung.luu_tien_do()
+    khung.nhat_ky(f"Đổi thiết kế lỗi code TRƯỚC khi đơn vị C nào chạy: {len(code)} -> {len(moi_code)} đơn vị "
+                  f"({', '.join(f'{d['lan_chay']} {d['loai_loi']}/{d['cuong_do']}' + (f' viện {d['vien']}' if d['vien'] else '') for d in moi_code)}). "
+                  f"Lý do: {ly_do}. Bản cũ: thiet_ke_truoc_doi_loi_code.csv")
+    return doc_csv(khung.duong("thiet_ke.csv"))                # cùng dạng (chuỗi) như khi chạy tiếp đọc lại
+
+
 def _uoc_giay(n, seeds, nhom, thu_tu, tg) -> float:
     tk = thiet_ke.theo_lan_chay(thiet_ke.sinh(thu_tu[:n], seeds, nhom, moi_lan=5 if n >= 10 else max(1, n // 2)))
     so_t = sum(k.startswith("T") for k in tk)
-    # Mỗi lỗi code: chạy lỗi + chạy code đã sửa (code đổi -> dựng lại toàn bộ), có khi thêm một lần chạy sạch làm nền
-    return so_t * 1.3 * tg["t_tang_dan"] + (len(tk) - so_t) * (2 * tg["t_day_du"] + tg["t_tang_dan"])
+    so_c = len(tk) - so_t
+    # Mỗi lỗi code, trường hợp xấu nhất: chạy lỗi + chạy code đã sửa (code đổi -> dựng lại toàn bộ). Một lần chạy sạch làm nền
+    # (tăng dần: chỉ các viện vừa khôi phục) trước đơn vị C đầu tiên.
+    return so_t * 1.3 * tg["t_tang_dan"] + so_c * 2 * tg["t_day_du"] + (tg["t_tang_dan"] if so_c else 0)
 
 
 # ---------------------------------------------------------------------------
@@ -347,11 +384,17 @@ def _bang_ai_ghi_boi(run_id: str, bang: str) -> int:
     return int(pb["row_count"]) if pb and pb["run_id"] == run_id else 0
 
 
-def chay_loi_code(mt, khung, ma: str, d: dict, nen: dict) -> dict:
+def chay_loi_code(mt, khung, ma: str, d: dict, nen: dict, cuoi_loai: bool = True) -> dict:
     """
-    Một lần lỗi code + một lần chạy code đã sửa. nen["sach"]: đầu ra đang có dựng từ raw gốc bằng code đúng. Chưa đúng (vừa xong
-    loạt tiêm, vừa khởi động lại, viện gửi lại ở lần trước vừa được khôi phục) -> chạy sạch một lần trước: nếu không, bảng
-    standardized còn lô bị tiêm của loạt trước (lượt này không ghi đè được vì bị chặn) và "chỉ code đổi" không còn đúng.
+    Một đơn vị lỗi code (thiet_ke.md, "Lỗi code"):
+      1. nen["sach"] chưa đúng (vừa xong loạt tiêm, vừa khởi động lại) -> chạy sạch làm nền: đầu ra dựng từ raw gốc bằng code đúng,
+         nếu không bảng standardized còn lô bị tiêm của loạt trước và "chỉ code đổi" không còn đúng nghĩa.
+      2. code_va_du_lieu: viện gửi lại đợt 3 hợp lệ (khác checksum). Chạy với code lỗi.
+      3. Viện gửi lại (nếu có) được khôi phục raw ngay.
+      4. Chạy "code đã sửa" khi: bảng sai ĐƯỢC GHI phiên bản mới (lọt -> đưa về sạch ngay), hoặc là đơn vị cuối của loại lỗi này
+         (kiểm vòng đời vi phạm của cả loại), hoặc có viện gửi lại (đầu ra phải khớp raw đã khôi phục). Bị chặn, không phải đơn vị
+         cuối, không gửi lại -> bỏ qua: đầu ra vẫn dựng từ phiên bản cũ đúng, trạng thái vẫn sạch.
+    E1_loi_code.csv ghi đơn vị nào có / không chạy code đã sửa, vì sao, và (đơn vị cuối) vi phạm của cả loại có RESOLVED không.
     """
     from governance_client.vi_pham import get_violations
     from pipeline import inject_errors
@@ -378,18 +421,29 @@ def chay_loi_code(mt, khung, ma: str, d: dict, nen: dict) -> dict:
     do = do_lan_chay(mt, kq)
     vp = vi_pham_cua_loi_code(do["vi_pham"], _vi_pham_tham_chieu(khung), bang_sai)
     ket_qua, cong, cac_cong, error_type = _phan_loai(vp)
+    bang_sai_ghi = _bang_ai_ghi_boi(kq["run_id"], bang_sai)
     so_lot = _bang_ai_ghi_boi(kq["run_id"], "ai_ready_encounters")
-    if bang_sai == "standardized_patients" and _bang_ai_ghi_boi(kq["run_id"], bang_sai) == 0:
+    if bang_sai == "standardized_patients" and bang_sai_ghi == 0:
         so_lot = 0                                              # bảng std sai không được ghi -> AI dựng từ phiên bản cũ đúng
     # Vi phạm mức lô do chính lỗi code gây ra không phải báo oan của lô đó
     ma_vp = {v["id"] for v in vp}
     ghi_lan(ma, kq, {**do, "theo_lo": {k: con for k, ds in do["theo_lo"].items()
                                        if (con := [v for v in ds if v["id"] not in ma_vp])}}, "loi_code")
+    if co_du_lieu:
+        mt.khoi_phuc()                                          # viện gửi lại về raw gốc trước mọi lần chạy kế tiếp
 
-    kq2 = mt.chay(f"E1 {ma}s: code đã sửa sau {d['loai_loi']}")
-    ghi_lan(ma + "s", kq2, do_lan_chay(mt, kq2), "code_da_sua")
-    trang_thai = {v["id"]: v["status"] for v in get_violations(run_id=kq["run_id"]) if v["id"] in ma_vp}
-    da_resolved = all(s == "RESOLVED" for s in trang_thai.values()) if trang_thai else ""      # lọt: không có gì để đóng
+    ly_do = [x for dk, x in ((bang_sai_ghi > 0, f"{bang_sai} được ghi phiên bản mới (lọt): đưa về sạch ngay"),
+                             (cuoi_loai, "đơn vị cuối của loại lỗi: kiểm vòng đời vi phạm"),
+                             (co_du_lieu, f"viện {d['vien']} gửi lại đã khôi phục: đầu ra phải khớp raw gốc")) if dk]
+    run_sua, trang_thai = "", {}
+    if ly_do:
+        kq2 = mt.chay(f"E1 {ma}s: code đã sửa sau {d['loai_loi']}")
+        ghi_lan(ma + "s", kq2, do_lan_chay(mt, kq2), "code_da_sua")
+        run_sua = kq2["run_id"]
+        trang_thai = {v["id"]: v["status"] for v in get_violations(run_id=kq["run_id"]) if v["id"] in ma_vp}
+    nen["sach"] = True                                          # đã chạy code đúng trên raw gốc, hoặc bị chặn nên đầu ra không đổi
+    # Bỏ qua chạy sửa: chưa kiểm ở đơn vị này (kiểm cho cả loại ở đơn vị cuối). Lọt mà không có vi phạm: không có gì để đóng.
+    da_resolved = (all(s == "RESOLVED" for s in trang_thai.values()) if trang_thai else "") if run_sua else ""
     bang_ai = sorted({b for v in vp for b in v["affected_ai_table"].split(",") if b})
     dong = {"lan_chay": ma, "run_id": kq["run_id"], **{k: d[k] for k in ("loai_loi", "nhom_loi", "cuong_do", "seed", "vien",
                                                                         "nhom_vien")},
@@ -399,12 +453,51 @@ def chay_loi_code(mt, khung, ma: str, d: dict, nen: dict) -> dict:
             "anh_huong_dung": "ai_ready_encounters" in bang_ai, "so_dong_lot_ai": so_lot, "da_resolved": da_resolved,
             "thoi_gian_chay_s": round(kq["giay"], 1), "mo_ta": inject_errors.LOI_PIPELINE[d["loai_loi"]][1],
             "chi_tiet_vi_pham": _cat(" || ".join(v["details"] for v in vp))}
-    nen["sach"] = not co_du_lieu                                # có gửi lại: lần sau raw được khôi phục nên đầu vào lại khác
-    return {"E1_luot_thu.csv": [dong], "E1_lan_chay.csv": lan, "E1_lo_sach_bi_bao.csv": oan,
+    loai_vp = _vong_doi_loai(khung, d["loai_loi"], kq["run_id"], ma_vp) if cuoi_loai and run_sua else {}
+    sua = {"lan_chay": ma, "loai_loi": d["loai_loi"], "cuong_do": d["cuong_do"], "vien": d["vien"], "bang_sai": bang_sai,
+           "run_id_loi": kq["run_id"], "ket_qua": ket_qua, "so_vi_pham": len(vp), "bang_sai_duoc_ghi": bang_sai_ghi > 0,
+           "so_dong_bang_sai_ghi": bang_sai_ghi, "khoi_phuc_vien": d["vien"] if co_du_lieu else "",
+           "chay_code_da_sua": bool(run_sua), "ly_do": "; ".join(ly_do) or "bị chặn (bảng sai không được ghi), không phải đơn vị "
+           "cuối, không có viện gửi lại: trạng thái vẫn sạch", "run_id_sua": run_sua, "cuoi_loai": cuoi_loai,
+           "trang_thai_vi_pham_don_vi": json_gon(_dem(trang_thai.values())) if run_sua else "",
+           "so_vi_pham_loai": loai_vp.get("so", ""), "trang_thai_vi_pham_loai": json_gon(loai_vp["dem"]) if loai_vp else "",
+           "con_open_loai": loai_vp.get("con_open", ""), "da_resolved_loai": loai_vp.get("da_resolved", "")}
+    return {"E1_luot_thu.csv": [dong], "E1_lan_chay.csv": lan, "E1_lo_sach_bi_bao.csv": oan, "E1_loi_code.csv": [sua],
             "E1_vi_pham.csv": [{"lan_chay": ma, "run_id": kq["run_id"], "id": v["id"], "error_type": v["error_type"],
                                 "severity": v["severity"], "bang": v["affected_table"], "lo": v["batch"],
                                 "bang_ai": v["affected_ai_table"], "action": v["action"],
-                                "details": _cat(v["details"]) + f" [sau khi sửa code: {trang_thai.get(v['id'])}]"} for v in vp]}
+                                "details": _cat(v["details"]) + (f" [sau khi sửa code: {trang_thai.get(v['id'])}]" if run_sua
+                                                                 else " [chưa chạy code đã sửa ở đơn vị này]")} for v in vp]}
+
+
+def _dem(cac: object) -> dict:
+    kq: dict = {}
+    for x in cac:
+        kq[x] = kq.get(x, 0) + 1
+    return kq
+
+
+def _vong_doi_loai(khung, loai_loi: str, run_id_nay: str, ma_vp_nay: set) -> dict:
+    """
+    Sau lần chạy code đã sửa ở đơn vị cuối của một loại lỗi: trạng thái MỌI vi phạm do lỗi đó gây ra ở mọi đơn vị C của loại.
+    Vi phạm của đơn vị trước có thể SUPERSEDED (lần lỗi sau ghi lại đúng lỗi đó) - vẫn là đã đóng. da_resolved_loai: các vi phạm của
+    lần lỗi cuối đều RESOLVED và không còn vi phạm nào OPEN. Không có vi phạm nào (lọt hết): "".
+    """
+    from governance_client.vi_pham import get_violations
+
+    truoc = [x for x in doc_csv(khung.duong("E1_luot_thu.csv")) if x["loai_loi"] == loai_loi and x["nhom_loi"] == "code"]
+    ma_truoc = {x["lan_chay"] for x in truoc}
+    can = {run_id_nay: set(ma_vp_nay)}
+    for x in doc_csv(khung.duong("E1_vi_pham.csv")):
+        if x["lan_chay"] in ma_truoc:
+            can.setdefault(x["run_id"], set()).add(int(x["id"]))
+    trang_thai = {v["id"]: v["status"] for r, ids in can.items() for v in get_violations(run_id=r) if v["id"] in ids}
+    if not trang_thai:
+        return {"so": 0, "dem": {}, "con_open": 0, "da_resolved": ""}
+    con_open = sum(s == "OPEN" for s in trang_thai.values())
+    nay = [trang_thai.get(i) for i in ma_vp_nay]
+    return {"so": len(trang_thai), "dem": _dem(trang_thai.values()), "con_open": con_open,
+            "da_resolved": con_open == 0 and all(s == "RESOLVED" for s in nay)}
 
 
 def _vi_pham_tham_chieu(khung) -> list[dict]:
@@ -438,9 +531,11 @@ def chay(khung, thu_nhanh: bool, so_vien=None, seeds=None, **_) -> None:
         tk = thiet_ke.theo_lan_chay(lap_thiet_ke(khung, thu_nhanh, so_vien, seeds))
         khung.dat_ke_hoach([*tk, "PHAN_BO_DOT3"])
         nen = {"sach": False}
+        cuoi = {luot[0]["loai_loi"]: ma for ma, luot in tk.items() if ma.startswith("C")}     # đơn vị C cuối của mỗi loại
         for ma, luot in tk.items():
             if ma.startswith("C"):
-                khung.chay_don_vi(ma, lambda ma=ma, luot=luot: chay_loi_code(mt, khung, ma, luot[0], nen))
+                khung.chay_don_vi(ma, lambda ma=ma, luot=luot: chay_loi_code(mt, khung, ma, luot[0], nen,
+                                                                           cuoi[luot[0]["loai_loi"]] == ma))
             else:
                 nen["sach"] = nen["sach"] and khung.da_xong(ma)
                 khung.chay_don_vi(ma, lambda ma=ma, luot=luot: chay_tiem(mt, khung, ma, luot))

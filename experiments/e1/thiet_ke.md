@@ -9,16 +9,16 @@ Câu hỏi: khi một viện gửi lô lỗi, hoặc code pipeline sai, hệ th�
 2. **Lỗi tự nhiên.** Mọi lô bị chặn, bỏ qua hoặc cảnh báo ở lần tham chiếu lưu vào `lo_loi_tu_nhien.csv`. Các lô này không bị tiêm và không là mẫu âm.
 3. **Thiết kế** `thiet_ke.csv`, tất định với seed 42. Ước tính quá 6 giờ thì tự giảm từ 10 xuống 6 viện và ghi `nhat_ky.md`.
 4. **Các lần chạy tiêm** `T001`...: mỗi lần 5 lượt ở 5 viện khác nhau. Trước mỗi loạt, loạt cũ được khôi phục bằng `inject_errors.sua_lai()`.
-5. **Lỗi code** `C01`...: chạy với code lỗi, rồi chạy lại với code đã sửa và xem vi phạm có chuyển RESOLVED không.
+5. **Lỗi code** `C01`...`C04`: mỗi (lỗi x điều kiện) chạy một lần với code lỗi; chạy "code đã sửa" theo quy tắc ở mục "Lỗi code" bên dưới.
 
-## Các lượt (10 viện, 170 + 12)
+## Các lượt (10 viện, 170 + 4)
 
 | nhóm | loại | cách gây | số lượt |
 |---|---|---|---|
 | cấu trúc | `doi_ten`, `doi_kieu`, `xoa_cot` | `inject_errors.lam_hong` | 3 x 10 viện = 30 |
 | giá trị | `nhip_tim_500`, `thieu_can_nang` | 3 cường độ | 2 x 3 x 10 viện x 2 seed = 120 |
 | sai đơn vị | `glucose_mmol`, `can_nang_pound_nguon` | mg/dL -> mmol/L; kg -> pound ở nguồn | 2 x 10 viện = 20 |
-| code | `can_nang_pound`, `dao_nhan_ra_vien` | 2 điều kiện x 3 lần | 12 |
+| code | `can_nang_pound`, `dao_nhan_ra_vien` | 2 điều kiện x 1 lần | 4 |
 
 Lỗi luôn đặt ở đợt 3. Hai điều kiện của lỗi code: chỉ code đổi; code đổi cùng lúc một viện gửi lại đợt 3 hợp lệ nhưng khác checksum. Để "chỉ code đổi" đúng nghĩa,
 trước lượt lỗi code có một lần chạy sạch làm nền (`C..n`) nếu đầu ra đang có không dựng từ raw gốc bằng code đúng.
@@ -40,6 +40,26 @@ nào trên đủ 187 viện.
 - **c2012 khác viện eICU.** Một mình nguồn này chiếm hơn nửa số bệnh nhân, nên tiêm vào nó làm chính trung vị toàn hệ thống dịch theo, độ lệch đo được nhỏ hơn hệ số tiêm.
 - **Dự đoán theo luật** (lệch từ 3 lần thì chặn, từ 2 lần thì cảnh báo): glucose lệch khoảng 18 lần, pound khoảng 2,2 lần, nên pound cùng lắm chỉ bị cảnh báo dù lô đủ lớn.
 - **Cách chạy.** Mỗi lần chạy một lượt (`G001`...), sau mọi lượt chính, nên không đổi gì ở nhóm chính. Tệp: `phan_bo_dot3.csv`, `thiet_ke_e1b.csv`, `tham_so_e1b.json`, `E1b_*.csv`.
+
+## Lỗi code: một lần mỗi tổ hợp (đổi thiết kế)
+
+**Quyết định của tác giả, ghi lúc 2026-12-21 16:01, TRƯỚC khi đơn vị C nào chạy.** Lúc này lần chạy thật E1 đã xong hiệu chỉnh và T001–T014; chưa có kết quả lỗi code
+nào trên 187 viện. Thiết kế lập lúc 15:17 có 12 đơn vị C (2 lỗi x 2 điều kiện x 3 lần lặp), giữ ở `thiet_ke_truoc_doi_loi_code.csv`. Harness đổi sang thiết kế mới khi
+khởi động lại, chỉ khi chưa đơn vị C nào bắt đầu (`chay.doi_loi_code`); đã có thì giữ thiết kế cũ.
+
+- **Thiết kế mới: 4 đơn vị.** `C01` can_nang_pound / chỉ code đổi; `C02` can_nang_pound / code đổi + 1 viện gửi lại đợt 3 hợp lệ khác checksum; `C03`, `C04` tương tự cho
+  dao_nhan_ra_vien. Viện gửi lại chọn như cũ (viện thứ 2 và thứ 4 của danh sách viện), seed 42.
+- **Lý do.** Lỗi giả lập (`inject_errors.LOI_PIPELINE`) là tất định: chạy lại cùng code trên cùng dữ liệu cho cùng kết quả, nên 3 lần lặp không thêm thông tin, chỉ thêm số
+  lần dựng lại toàn bộ (mỗi lần code đổi là dựng lại cả 187 viện, khoảng 5 phút).
+- **Khi nào chạy "code đã sửa".** Sau mỗi lần chạy lỗi, xem bảng bị sửa code có được GHI phiên bản mới không (provenance: phiên bản mới nhất do chính lần chạy đó ghi):
+  - được ghi (lọt) -> chạy code đã sửa ngay, để đơn vị sau bắt đầu từ trạng thái sạch;
+  - là đơn vị cuối của loại lỗi đó -> luôn chạy code đã sửa, rồi ghi trạng thái MỌI vi phạm do loại lỗi đó gây ra ở các đơn vị C của nó (kiểm vòng đời: vi phạm của đơn vị
+    trước có thể SUPERSEDED vì lần lỗi sau ghi lại đúng lỗi đó; còn OPEN là chưa đóng);
+  - có viện gửi lại -> viện đó được khôi phục raw ngay sau lần chạy lỗi, và chạy code đã sửa để đầu ra khớp raw gốc trước đơn vị kế tiếp;
+  - còn lại (bị chặn, không phải đơn vị cuối, không gửi lại) -> không chạy: bảng sai không được ghi nên đầu ra vẫn là phiên bản cũ đúng, trạng thái vẫn sạch.
+  Mỗi đơn vị ghi vào `E1_loi_code.csv`: bảng sai có được ghi không, có chạy code đã sửa không và vì sao, và (đơn vị cuối) trạng thái vi phạm của cả loại.
+- **Hệ quả cho số liệu.** Số lượt lỗi code trong recall giảm từ 12 xuống 4 (mỗi tổ hợp một lượt; trước đó 3 lượt cũng không độc lập). FPR theo (lần chạy x lô) có ít lần
+  chạy hơn ở mẫu số; FPR theo lô (số để kết luận) không đổi cách tính. Ước tính phần lỗi code: từ khoảng 2,6 giờ xuống tối đa khoảng 45 phút.
 
 ## Cường độ và vì sao
 
@@ -101,6 +121,6 @@ N viện luôn là N viện đầu của cùng một danh sách, nên tăng N ch
   của hệ thống nên vẫn đếm vào "chặn hoặc cảnh báo".
 - Bộ so lệch lưu kiểu, % trống và trung bình cột số, nên không thấy `dao_nhan_ra_vien` (cột phân loại). Lỗi này chỉ gate3 thấy, qua tỷ lệ nhãn, khi bảng có >= 200 dòng: thử nhanh
   (95 dòng) chắc chắn LỌT.
-- Ba lần lặp lỗi code chạy cùng code trên gần như cùng dữ liệu. Nếu lần đầu lọt và bảng sai đã được ghi, bộ so lệch coi (code, đầu vào) đó là đã chấp nhận, nên các lần sau không
-  độc lập.
+- Lỗi code chạy một lần mỗi (lỗi x điều kiện), không lặp (mục "Lỗi code"). Lọt thì chạy code đã sửa ngay, nên đơn vị sau không bắt đầu từ một bảng sai đã được
+  ghi và bộ so lệch không coi (code lỗi, đầu vào) đó là đã chấp nhận.
 - Lượt không bị chặn vẫn có thể có Contam 0, khi cả bảng AI-ready bị chặn bởi một lượt khác cùng lần chạy. Phân tích đếm riêng.

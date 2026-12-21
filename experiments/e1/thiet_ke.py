@@ -91,10 +91,10 @@ def xep_lan_chay(luot: list[dict], moi_lan: int, truoc: set[str], ke_nhau_khac_v
 
 
 def sinh(cac_vien: list[str], seeds: list[int], nhom: dict[str, str], cu: list[dict] | None = None, moi_lan: int = 5,
-         so_lap_code: int = 3, ke_nhau_khac_vien: bool = True) -> list[dict]:
+         so_lap_code: int = 1, ke_nhau_khac_vien: bool = True) -> list[dict]:
     """
     Thiết kế đầy đủ (một dòng mỗi lượt, cột COT). `cu`: thiết kế đã có (đọc từ thiet_ke.csv) -> giữ nguyên, nối thêm lượt mới
-    vào các lần chạy mới. Lần chạy tiêm dữ liệu: T001...; lỗi code: C01... (mỗi lần gồm chạy lỗi + chạy code đã sửa).
+    vào các lần chạy mới. Lần chạy tiêm dữ liệu: T001...; lỗi code: C01... (xem luot_code).
     """
     cu = [dict(d) for d in (cu or [])]
     da_co = {_khoa(d) for d in cu if d["nhom_loi"] != "code"}
@@ -109,14 +109,23 @@ def sinh(cac_vien: list[str], seeds: list[int], nhom: dict[str, str], cu: list[d
             dong.append({**dict.fromkeys(COT, ""), "lan_chay": ma, "loai_loi": "chay_sach", "nhom_loi": "sach"})
         dong += [{"lan_chay": ma, **d} for d in nhom_luot]
     if not any(d["nhom_loi"] == "code" for d in cu):
-        so = 0
-        for loai in LOI_CODE:
-            for dieu_kien in ("chi_code", "code_va_du_lieu"):
-                for lap in range(1, so_lap_code + 1):
-                    v = cac_vien[so % len(cac_vien)] if dieu_kien == "code_va_du_lieu" else ""
-                    so += 1
-                    dong.append({"lan_chay": f"C{so:02d}", "loai_loi": loai, "nhom_loi": "code", "cuong_do": dieu_kien,
-                                 "seed": SEED_GOC + lap - 1, "vien": v, "nhom_vien": nhom.get(v, ""), "lan_lap": lap})
+        dong += luot_code(cac_vien, nhom, so_lap_code)
+    return [{c: d.get(c, "") for c in COT} for d in dong]
+
+
+def luot_code(cac_vien: list[str], nhom: dict[str, str], so_lap_code: int = 1) -> list[dict]:
+    """
+    Lượt lỗi code C01...: mỗi (loại lỗi x điều kiện) so_lap_code lần, thứ tự loại -> chi_code -> code_va_du_lieu. Mặc định 1 lần:
+    lỗi giả lập là tất định, lặp lại cùng code trên cùng dữ liệu không cho thêm thông tin (thiet_ke.md, "Lỗi code").
+    """
+    dong, so = [], 0
+    for loai in LOI_CODE:
+        for dieu_kien in ("chi_code", "code_va_du_lieu"):
+            for lap in range(1, so_lap_code + 1):
+                v = cac_vien[so % len(cac_vien)] if dieu_kien == "code_va_du_lieu" else ""
+                so += 1
+                dong.append({"lan_chay": f"C{so:02d}", "loai_loi": loai, "nhom_loi": "code", "cuong_do": dieu_kien,
+                             "seed": SEED_GOC + lap - 1, "vien": v, "nhom_vien": nhom.get(v, ""), "lan_lap": lap})
     return [{c: d.get(c, "") for c in COT} for d in dong]
 
 

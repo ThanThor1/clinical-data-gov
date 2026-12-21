@@ -58,7 +58,13 @@ def ghi_bao_cao(thu_muc: str, tn: str, cac_doan: list[str]) -> str:
     if con:
         dau.append(f"\n**CHƯA CHẠY XONG:** còn {len(con)} phần ({', '.join(con[:10])}{' ...' if len(con) > 10 else ''}).")
     dau.append(f"\nPhần bị loại vì THAT_BAI: {len(hong)}" + (f" ({', '.join(hong)})." if hong else "."))
+    truoc = [x for x in mt.get("cac_lan_truoc", []) if x.get("commit") != mt.get("commit")]
+    if truoc:
+        dau.append("Các lần khởi động trước dùng code khác: " + "; ".join(f"{x.get('thoi_diem')} {x.get('tag')}" for x in truoc) + ".")
+    # Sửa harness giữa chừng: ghi tay vào sua_harness.md trong thư mục kết quả (commit nào, sửa gì, đơn vị nào chạy bằng code nào)
+    tep_sua = os.path.join(thu_muc, "sua_harness.md")
+    sua = [f"## Sửa harness\n\n{open(tep_sua, encoding='utf-8').read().strip()}"] if os.path.exists(tep_sua) else []
     tep = os.path.join(thu_muc, f"BAO_CAO_{tn}.md")
     with open(tep, "w", encoding="utf-8") as f:
-        f.write("\n".join(dau) + "\n\n" + "\n\n".join(cac_doan) + "\n")
+        f.write("\n".join(dau) + "\n\n" + "\n\n".join([*cac_doan, *sua]) + "\n")
     return tep

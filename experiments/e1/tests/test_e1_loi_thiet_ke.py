@@ -102,17 +102,18 @@ def _kiem_rang_buoc(tk):
         truoc = set(vien)
 
 
-def test_thiet_ke_du_170_luot_du_lieu_va_12_luot_code():
+def test_thiet_ke_du_170_luot_du_lieu_va_4_luot_code():
     cac_vien = thiet_ke.thu_tu_vien(VIEN, NHOM)[:10]
     tk = thiet_ke.sinh(cac_vien, [42, 43], NHOM)
     du_lieu = [d for d in tk if d["nhom_loi"] != "code"]
-    assert len(du_lieu) == 170 and len(tk) == 182
+    assert len(du_lieu) == 170 and len(tk) == 174
     assert len({(d["loai_loi"], d["cuong_do"], d["seed"], d["vien"]) for d in du_lieu}) == 170
     assert all(len(ds) == 5 for ds in _t(tk).values()) and len(_t(tk)) == 34
     _kiem_rang_buoc(tk)
     code = [d for d in tk if d["nhom_loi"] == "code"]
-    assert {(d["loai_loi"], d["cuong_do"], d["lan_lap"]) for d in code} == {
-        (x, y, z) for x in loi.LOI_CODE for y in ("chi_code", "code_va_du_lieu") for z in (1, 2, 3)}
+    assert [(d["loai_loi"], d["cuong_do"], d["lan_lap"]) for d in code] == [
+        (x, y, 1) for x in loi.LOI_CODE for y in ("chi_code", "code_va_du_lieu")]      # mỗi tổ hợp 1 lần, cùng loại liền nhau
+    assert len([d for d in thiet_ke.sinh(cac_vien, [42, 43], NHOM, so_lap_code=3) if d["nhom_loi"] == "code"]) == 12
     assert all(bool(d["vien"]) == (d["cuong_do"] == "code_va_du_lieu") for d in code)
 
 

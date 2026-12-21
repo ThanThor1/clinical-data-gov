@@ -27,14 +27,14 @@ Chạy theo thứ tự trong bảng. E2 đọc kết quả của E1 nên phải 
 | TN | Đo gì | Metadata DB | Thử nhanh (đo được) | Đầy đủ (ước tính) |
 |---|---|---|---|---|
 | D | Mô tả dữ liệu theo nguồn: quy mô, ô trống, nhãn, lô bị chặn tự nhiên, số dòng AI-ready | SQLite | 1,5 phút | ~10 phút |
-| E1 | Phát hiện và chặn lô lỗi: hiệu chỉnh, tiêm lỗi dữ liệu (T…), lỗi code (C…), nhóm đủ điều kiện gate3 (E1b, G…) | SQLite | 7 phút | ~5,5–6,5 giờ |
+| E1 | Phát hiện và chặn lô lỗi: hiệu chỉnh, tiêm lỗi dữ liệu (34 lần T…), lỗi code (4 đơn vị C…, mỗi tổ hợp một lần), nhóm đủ điều kiện gate3 (E1b, G…) | SQLite | 7 phút | ~3,5–4 giờ |
 | E2 | So với không quản trị, Great Expectations, bỏ gate3, bỏ bộ so lệch, trên đúng các lượt của E1 | SQLite | 3 phút | ~45 phút |
 | E3 | Lineage so với đồ thị chuẩn (`e34/lineage_chuan.csv`), provenance khi ghi ngoài pipeline / sửa raw, đối chiếu catalog | SQLite | 5 phút | ~45–60 phút |
 | E4 | Phân quyền (ma trận đầy đủ so với oracle), sổ kiểm toán khi bị can thiệp, độ trễ hỏi quyền | SQLite | 1 phút | ~10 phút |
 | E5 | Chi phí quản trị theo bước và theo lời gọi API: 3 lần đầy đủ + 3 lần tăng dần (1 viện gửi lại đợt 3) | PostgreSQL + API qua HTTP | 2 phút | ~35 phút |
 | E6 | Strong scaling: dữ liệu gốc 187 viện, Spark `local[1]`, `local[2]`, `local[4]`, `local[6]`, 2 lần mỗi mức, ghi đỉnh RAM | PostgreSQL + API qua HTTP | 4 phút | ~1–1,5 giờ |
 
-Tổng chạy đầy đủ khoảng 9–10 giờ, phần lớn là E1.
+Tổng chạy đầy đủ khoảng 7–8 giờ, phần lớn là E1.
 
 **Dịch vụ.** Mọi thực nghiệm dùng MinIO riêng (cổng 9100, bucket `cdg-thuc-nghiem`), kể cả D–E4. E5, E6 dùng thêm PostgreSQL riêng
 (cổng 55432): mỗi môi trường một database `cdg_tn_<tên>`, governance-api chạy thành tiến trình riêng, pipeline gọi qua HTTP. Không cần
