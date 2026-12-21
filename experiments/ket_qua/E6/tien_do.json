@@ -1,0 +1,56 @@
+{
+  "tn": "E6",
+  "ke_hoach": [
+    "core1_1",
+    "core1_2",
+    "core2_1",
+    "core2_2",
+    "core4_1",
+    "core4_2",
+    "core6_1",
+    "core6_2"
+  ],
+  "don_vi": {
+    "core1_1": {
+      "trang_thai": "XONG",
+      "giay": 370.9,
+      "lan_thu": 1
+    },
+    "core1_2": {
+      "trang_thai": "XONG",
+      "giay": 362.9,
+      "lan_thu": 1
+    },
+    "core2_1": {
+      "trang_thai": "XONG",
+      "giay": 276.8,
+      "lan_thu": 1
+    },
+    "core2_2": {
+      "trang_thai": "XONG",
+      "giay": 260.5,
+      "lan_thu": 1
+    },
+    "core4_1": {
+      "trang_thai": "XONG",
+      "giay": 228.6,
+      "lan_thu": 1
+    },
+    "core4_2": {
+      "trang_thai": "XONG",
+      "giay": 226.2,
+      "lan_thu": 1
+    },
+    "core6_1": {
+      "trang_thai": "XONG",
+      "giay": 220.4,
+      "lan_thu": 1
+    },
+    "core6_2": {
+      "trang_thai": "XONG",
+      "giay": 225.8,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-21 22:08:30"
+}

@@ -1,0 +1,97 @@
+don_vi,muc,lan,buoc,ten_buoc,loai_buoc,giay,giay_trong_api,giay_ngoai_api,so_lan_vao
+core1_1,core1,1,ho_so,Lập hồ sơ lô raw,quan_tri,75.4176,0.3859,75.0318,1
+core1_1,core1,1,gate12,Gate 1 + 2,quan_tri,18.0331,17.4457,0.5874,2
+core1_1,core1,1,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,34.1802,0,34.1802,2
+core1_1,core1,1,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,33.6198,0,33.6198,3
+core1_1,core1,1,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,25.9853,0,25.9853,1
+core1_1,core1,1,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,26.3389,0,26.3389,3
+core1_1,core1,1,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,18.1863,0.307,17.8793,3
+core1_1,core1,1,so_lech,So lệch đầu ra,quan_tri,2.7894,2.7831,0.0062,6
+core1_1,core1,1,provenance,Provenance (kể cả checksum),quan_tri,16.7776,6.5529,10.2247,4502
+core1_1,core1,1,lineage,Lineage (kể cả chờ sự kiện),quan_tri,10.1951,8.322,1.8732,14
+core1_1,core1,1,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.6366,3.5961,0.0406,3039
+core1_1,core1,1,khac,Phần khác,du_lieu,14.2289,0,14.2289,0
+core1_2,core1,2,ho_so,Lập hồ sơ lô raw,quan_tri,78.7397,0.3966,78.3431,1
+core1_2,core1,2,gate12,Gate 1 + 2,quan_tri,18.4726,17.8552,0.6174,2
+core1_2,core1,2,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,33.4317,0,33.4317,2
+core1_2,core1,2,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,33.8332,0,33.8332,3
+core1_2,core1,2,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,26.0904,0,26.0904,1
+core1_2,core1,2,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,26.8428,0,26.8428,3
+core1_2,core1,2,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,17.8264,0.3078,17.5187,3
+core1_2,core1,2,so_lech,So lệch đầu ra,quan_tri,2.8329,2.8272,0.0057,6
+core1_2,core1,2,provenance,Provenance (kể cả checksum),quan_tri,17.8395,6.5532,11.2862,4502
+core1_2,core1,2,lineage,Lineage (kể cả chờ sự kiện),quan_tri,10.2244,8.2285,1.9959,14
+core1_2,core1,2,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.905,3.86,0.045,3039
+core1_2,core1,2,khac,Phần khác,du_lieu,16.007,0,16.007,0
+core2_1,core2,1,ho_so,Lập hồ sơ lô raw,quan_tri,49.2519,0.4023,48.8497,1
+core2_1,core2,1,gate12,Gate 1 + 2,quan_tri,19.7192,19.0791,0.64,2
+core2_1,core2,1,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,22.2912,0,22.2912,2
+core2_1,core2,1,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,22.1572,0,22.1572,3
+core2_1,core2,1,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,17.0938,0,17.0938,1
+core2_1,core2,1,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,15.9456,0,15.9456,3
+core2_1,core2,1,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,13.1608,0.3089,12.8518,3
+core2_1,core2,1,so_lech,So lệch đầu ra,quan_tri,3.0621,3.0565,0.0056,6
+core2_1,core2,1,provenance,Provenance (kể cả checksum),quan_tri,18.3268,6.9996,11.3272,4502
+core2_1,core2,1,lineage,Lineage (kể cả chờ sự kiện),quan_tri,10.6158,8.5826,2.0332,14
+core2_1,core2,1,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.689,3.6465,0.0426,3039
+core2_1,core2,1,khac,Phần khác,du_lieu,14.0029,0,14.0029,0
+core2_2,core2,2,ho_so,Lập hồ sơ lô raw,quan_tri,47.2159,0.4217,46.7943,1
+core2_2,core2,2,gate12,Gate 1 + 2,quan_tri,16.042,15.519,0.523,2
+core2_2,core2,2,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,20.4517,0,20.4517,2
+core2_2,core2,2,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,19.1458,0,19.1458,3
+core2_2,core2,2,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,16.797,0,16.797,1
+core2_2,core2,2,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,15.8438,0,15.8438,3
+core2_2,core2,2,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,12.6169,0.3183,12.2985,3
+core2_2,core2,2,so_lech,So lệch đầu ra,quan_tri,2.72,2.7157,0.0043,6
+core2_2,core2,2,provenance,Provenance (kể cả checksum),quan_tri,15.9308,6.0004,9.9304,4502
+core2_2,core2,2,lineage,Lineage (kể cả chờ sự kiện),quan_tri,9.9444,7.979,1.9654,14
+core2_2,core2,2,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.7449,3.7049,0.04,3039
+core2_2,core2,2,khac,Phần khác,du_lieu,12.3851,0,12.3851,0
+core4_1,core4,1,ho_so,Lập hồ sơ lô raw,quan_tri,34.4669,0.4116,34.0552,1
+core4_1,core4,1,gate12,Gate 1 + 2,quan_tri,15.8727,15.3451,0.5276,2
+core4_1,core4,1,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,15.1666,0,15.1666,2
+core4_1,core4,1,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,12.8354,0,12.8354,3
+core4_1,core4,1,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,12.9123,0,12.9123,1
+core4_1,core4,1,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,14.1518,0,14.1518,3
+core4_1,core4,1,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,11.4507,0.2904,11.1603,3
+core4_1,core4,1,so_lech,So lệch đầu ra,quan_tri,2.9152,2.9109,0.0044,6
+core4_1,core4,1,provenance,Provenance (kể cả checksum),quan_tri,16.1154,6.0355,10.0798,4502
+core4_1,core4,1,lineage,Lineage (kể cả chờ sự kiện),quan_tri,10.0112,8.0519,1.9593,14
+core4_1,core4,1,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.7631,3.7256,0.0374,3039
+core4_1,core4,1,khac,Phần khác,du_lieu,11.4289,0,11.4289,0
+core4_2,core4,2,ho_so,Lập hồ sơ lô raw,quan_tri,34.274,0.4001,33.8739,1
+core4_2,core4,2,gate12,Gate 1 + 2,quan_tri,15.798,15.2745,0.5235,2
+core4_2,core4,2,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,14.7118,0,14.7118,2
+core4_2,core4,2,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,12.6898,0,12.6898,3
+core4_2,core4,2,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,12.5222,0,12.5222,1
+core4_2,core4,2,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,13.8346,0,13.8346,3
+core4_2,core4,2,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,11.0942,0.3137,10.7805,3
+core4_2,core4,2,so_lech,So lệch đầu ra,quan_tri,2.8384,2.8337,0.0046,6
+core4_2,core4,2,provenance,Provenance (kể cả checksum),quan_tri,16.1489,6.0823,10.0666,4502
+core4_2,core4,2,lineage,Lineage (kể cả chờ sự kiện),quan_tri,10.0019,8.0578,1.9441,14
+core4_2,core4,2,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.7436,3.707,0.0366,3039
+core4_2,core4,2,khac,Phần khác,du_lieu,11.4559,0,11.4559,0
+core6_1,core6,1,ho_so,Lập hồ sơ lô raw,quan_tri,31.4441,0.4239,31.0203,1
+core6_1,core6,1,gate12,Gate 1 + 2,quan_tri,15.7644,15.2474,0.5169,2
+core6_1,core6,1,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,13.4458,0,13.4458,2
+core6_1,core6,1,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,11.0285,0,11.0285,3
+core6_1,core6,1,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,11.8649,0,11.8649,1
+core6_1,core6,1,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,13.9955,0,13.9955,3
+core6_1,core6,1,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,11.1815,0.302,10.8794,3
+core6_1,core6,1,so_lech,So lệch đầu ra,quan_tri,2.8995,2.8941,0.0053,6
+core6_1,core6,1,provenance,Provenance (kể cả checksum),quan_tri,16.409,6.0097,10.3992,4502
+core6_1,core6,1,lineage,Lineage (kể cả chờ sự kiện),quan_tri,10.3071,8.332,1.9751,14
+core6_1,core6,1,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.6558,3.6191,0.0367,3039
+core6_1,core6,1,khac,Phần khác,du_lieu,11.2605,0,11.2605,0
+core6_2,core6,2,ho_so,Lập hồ sơ lô raw,quan_tri,32.5235,0.4127,32.1107,1
+core6_2,core6,2,gate12,Gate 1 + 2,quan_tri,16.6667,16.1169,0.5497,2
+core6_2,core6,2,chuan_hoa,Chuẩn hóa (kế hoạch + ghi Delta),du_lieu,13.3843,0,13.3843,2
+core6_2,core6,2,ho_so_std,Hồ sơ đầu ra standardized + tính lười của chuẩn hóa,lan,12.1575,0,12.1575,3
+core6_2,core6,2,ai_ready,Dựng AI-ready (kế hoạch + ghi Delta),du_lieu,12.2056,0,12.2056,1
+core6_2,core6,2,ho_so_ai,Hồ sơ đầu ra AI-ready + tính lười của dựng bảng,lan,13.8642,0,13.8642,3
+core6_2,core6,2,gate3,Gate 3 (kể cả thống kê bằng Spark),quan_tri,11.2692,0.2958,10.9734,3
+core6_2,core6,2,so_lech,So lệch đầu ra,quan_tri,2.9703,2.9646,0.0057,6
+core6_2,core6,2,provenance,Provenance (kể cả checksum),quan_tri,16.6995,6.2077,10.4919,4502
+core6_2,core6,2,lineage,Lineage (kể cả chờ sự kiện),quan_tri,10.1146,8.2421,1.8725,14
+core6_2,core6,2,catalog_quyen,"Catalog, quyền, hợp đồng",quan_tri,3.7996,3.7617,0.0379,3039
+core6_2,core6,2,khac,Phần khác,du_lieu,11.5036,0,11.5036,0

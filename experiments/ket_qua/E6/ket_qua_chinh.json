@@ -1,0 +1,73 @@
+{
+  "thu_nhanh": false,
+  "cac_muc_da_do": {
+    "core1": 2,
+    "core2": 2,
+    "core4": 2,
+    "core6": 2
+  },
+  "speedup": [
+    {
+      "so_luong": 1,
+      "cac_lan": [
+        279.389,
+        286.046
+      ],
+      "tb": 282.7175,
+      "min": 279.389,
+      "max": 286.046,
+      "speedup": 1.0,
+      "hieu_suat": 1.0,
+      "t_gov_tb": 39.711,
+      "t_proc_tb": 243.00650000000002,
+      "ram_tong_dinh_mb": 4123
+    },
+    {
+      "so_luong": 2,
+      "cac_lan": [
+        209.316,
+        192.838
+      ],
+      "tb": 201.077,
+      "min": 192.838,
+      "max": 209.316,
+      "speedup": 1.4060161032838165,
+      "hieu_suat": 0.7030080516419083,
+      "t_gov_tb": 39.3675,
+      "t_proc_tb": 161.71,
+      "ram_tong_dinh_mb": 4328
+    },
+    {
+      "so_luong": 4,
+      "cac_lan": [
+        161.09,
+        159.113
+      ],
+      "tb": 160.1015,
+      "min": 159.113,
+      "max": 161.09,
+      "speedup": 1.7658641549267184,
+      "hieu_suat": 0.4414660387316796,
+      "t_gov_tb": 36.72,
+      "t_proc_tb": 123.3815,
+      "ram_tong_dinh_mb": 4304
+    },
+    {
+      "so_luong": 6,
+      "cac_lan": [
+        153.256,
+        157.159
+      ],
+      "tb": 155.20749999999998,
+      "min": 153.256,
+      "max": 157.159,
+      "speedup": 1.8215453505790635,
+      "hieu_suat": 0.3035908917631773,
+      "t_gov_tb": 37.415000000000006,
+      "t_proc_tb": 117.79249999999999,
+      "ram_tong_dinh_mb": 4202
+    }
+  ],
+  "bang_ai_bi_chan": {},
+  "dung_lai_toan_bo": null
+}

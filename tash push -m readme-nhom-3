@@ -1,0 +1,48 @@
+ experiments/README.md                                  |    4 [32m+[m[31m-[m
+ experiments/chung/bao_cao.py                           |    8 [32m+[m[31m-[m
+ experiments/e1/chay.py                                 |  129 [32m++[m[31m-[m
+ experiments/e1/phan_tich.py                            |   28 [32m+[m[31m-[m
+ experiments/e1/tests/test_e1_chay_phan_tich.py         |   94 [32m+[m[31m-[m
+ experiments/e1/tests/test_e1_loi_thiet_ke.py           |    9 [32m+[m[31m-[m
+ experiments/e1/thiet_ke.md                             |   30 [32m+[m[31m-[m
+ experiments/e1/thiet_ke.py                             |   29 [32m+[m[31m-[m
+ experiments/ket_qua/E1/BAO_CAO_E1.md                   |  289 [32m++++++[m
+ experiments/ket_qua/E1/E1_ca_khong_chan.csv            |   93 [32m++[m
+ experiments/ket_qua/E1/E1_lan_chay.csv                 |   42 [32m+[m
+ experiments/ket_qua/E1/E1_lo_sach_bi_bao.csv           | 1476 [32m++++++++++++++++++++++++++++[m
+ experiments/ket_qua/E1/E1_loi_code.csv                 |    5 [32m+[m
+ experiments/ket_qua/E1/E1_luot_thu.csv                 |  175 [32m++++[m
+ experiments/ket_qua/E1/E1_phan_bo_dot3.png             |  Bin [31m0[m -> [32m38374[m bytes
+ experiments/ket_qua/E1/E1_recall_theo_cuong_do.png     |  Bin [31m0[m -> [32m48022[m bytes
+ experiments/ket_qua/E1/E1_recall_theo_loai.png         |  Bin [31m0[m -> [32m94831[m bytes
+ experiments/ket_qua/E1/E1_vi_pham.csv                  |  141 [32m+++[m
+ experiments/ket_qua/E1/E1b_lan_chay.csv                |    4 [32m+[m
+ experiments/ket_qua/E1/E1b_lo_sach_bi_bao.csv          |  109 [32m+++[m
+ experiments/ket_qua/E1/E1b_luot_thu.csv                |    4 [32m+[m
+ experiments/ket_qua/E1/E1b_vi_pham.csv                 |    5 [32m+[m
+ experiments/ket_qua/E1/ket_qua_chinh.json              |  815 [32m++++++++++++++++[m
+ experiments/ket_qua/E1/moi_truong.json                 |   26 [32m+[m[31m-[m
+ experiments/ket_qua/E1/nhat_ky.md                      |   12 [32m+[m
+ experiments/ket_qua/E1/phan_bo_dot3.csv                |  188 [32m++++[m
+ experiments/ket_qua/E1/sua_harness.md                  |   33 [32m+[m
+ experiments/ket_qua/E1/tham_so_e1b.json                |   27 [32m+[m
+ experiments/ket_qua/E1/tham_so_thiet_ke.json           |    7 [32m+[m
+ experiments/ket_qua/E1/thiet_ke.csv                    |   14 [32m+[m[31m-[m
+ experiments/ket_qua/E1/thiet_ke_e1b.csv                |    4 [32m+[m
+ experiments/ket_qua/E1/thiet_ke_truoc_doi_loi_code.csv |  183 [32m++++[m
+ experiments/ket_qua/E1/tien_do.json                    |  225 [32m++++[m[31m-[m
+ experiments/ket_qua/E2/BAO_CAO_E2.md                   |   92 [32m++[m
+ experiments/ket_qua/E2/E2_doi_chieu_lo.csv             |    2 [32m+[m
+ experiments/ket_qua/E2/E2_gx_bang.csv                  |    6 [32m+[m
+ experiments/ket_qua/E2/E2_gx_lo_sach.csv               | 2027 [32m+++++++++++++++++++++++++++++++++++++++[m
+ experiments/ket_qua/E2/E2_gx_lo_tu_nhien.csv           |  219 [32m+++++[m
+ experiments/ket_qua/E2/E2_gx_luot.csv                  |  171 [32m++++[m
+ experiments/ket_qua/E2/E2_gx_luot_e1b.csv              |    4 [32m+[m
+ experiments/ket_qua/E2/E2_lan_chay.csv                 |    8 [32m+[m
+ experiments/ket_qua/E2/E2_loi_code.csv                 |    3 [32m+[m
+ experiments/ket_qua/E2/ket_qua_chinh.json              |  404 [32m++++++++[m
+ experiments/ket_qua/E2/khoang_phan_phoi.csv            |   26 [32m+[m
+ experiments/ket_qua/E2/moi_truong.json                 |   27 [32m+[m
+ experiments/ket_qua/E2/nhat_ky.md                      |    7 [32m+[m
+ experiments/ket_qua/E2/tien_do.json                    |  374 [32m++++++++[m
+ 47 files changed, 7497 insertions(+), 81 deletions(-)

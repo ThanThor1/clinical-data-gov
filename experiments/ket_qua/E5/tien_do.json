@@ -1,0 +1,50 @@
+{
+  "tn": "E5",
+  "ke_hoach": [
+    "KD",
+    "F1",
+    "F2",
+    "F3",
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "don_vi": {
+    "KD": {
+      "trang_thai": "XONG",
+      "giay": 224.6,
+      "lan_thu": 1
+    },
+    "F1": {
+      "trang_thai": "XONG",
+      "giay": 196.6,
+      "lan_thu": 1
+    },
+    "F2": {
+      "trang_thai": "XONG",
+      "giay": 192.9,
+      "lan_thu": 1
+    },
+    "F3": {
+      "trang_thai": "XONG",
+      "giay": 190.7,
+      "lan_thu": 1
+    },
+    "T1": {
+      "trang_thai": "XONG",
+      "giay": 112.6,
+      "lan_thu": 1
+    },
+    "T2": {
+      "trang_thai": "XONG",
+      "giay": 106.5,
+      "lan_thu": 1
+    },
+    "T3": {
+      "trang_thai": "XONG",
+      "giay": 104.1,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-21 21:01:12"
+}
