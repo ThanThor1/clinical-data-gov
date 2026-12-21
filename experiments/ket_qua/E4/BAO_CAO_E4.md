@@ -91,3 +91,8 @@ Dòng đúng: dòng bị sửa; dòng ngay sau chỗ bị xóa (nơi chuỗi đ�
 | API qua HTTP (127.0.0.1) | 1000 | 18.84 | 18.74 | 22.33 | 27.48 |
 
 ![E4_do_tre](E4_do_tre.png)
+
+
+## Sửa harness
+
+- `experiments/docker-compose.yml` (commit `1359143`): đổi image dịch vụ `minio` từ `minio/minio:RELEASE.2024-06-13T22-53-53Z` sang `ghcr.io/coollabsio/minio:latest` do Docker Hub trả lỗi `pull access denied for minio/minio, repository does not exist` và máy đã có sẵn `ghcr.io/coollabsio/minio:latest`.
