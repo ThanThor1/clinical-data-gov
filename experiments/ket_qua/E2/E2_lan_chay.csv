@@ -1,0 +1,8 @@
+don_vi,lan_chay,run_id,loai,thoi_gian_s,trang_thai_run,ai_ready
+NEN,NEN,run_20261221_182203_dce6de,nen_sach,294.7,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+CODE_can_nang_pound,can_nang_poundn,run_20261221_182954_8c6ca5,nen_sach,150.7,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+CODE_can_nang_pound,can_nang_pound,run_20261221_183225_39b777,loi_code_tat_so_lech,262.4,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+CODE_can_nang_pound,can_nang_pounds,run_20261221_183648_40407d,code_da_sua,244.9,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+CODE_dao_nhan_ra_vien,dao_nhan_ra_vienn,run_20261221_184053_f61809,nen_sach,148.2,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"
+CODE_dao_nhan_ra_vien,dao_nhan_ra_vien,run_20261221_184321_bd6abc,loi_code_tat_so_lech,250.0,PARTIAL,"{""encounters"": null, ""vitals"": 1867954, ""labs"": 672577}"
+CODE_dao_nhan_ra_vien,dao_nhan_ra_viens,run_20261221_184732_421d13,code_da_sua,258.1,PARTIAL,"{""encounters"": 6520, ""vitals"": 1867954, ""labs"": 672577}"

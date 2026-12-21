@@ -1,0 +1,374 @@
+{
+  "tn": "E2",
+  "ke_hoach": [
+    "NEN",
+    "GX_nen",
+    "GX_sach_01",
+    "GX_sach_02",
+    "GX_sach_03",
+    "GX_sach_04",
+    "GX_sach_05",
+    "GX_sach_06",
+    "GX_sach_07",
+    "GX_sach_08",
+    "GX_sach_09",
+    "GX_sach_10",
+    "GX_sach_11",
+    "GX_sach_12",
+    "GX_sach_13",
+    "GX_sach_14",
+    "GX_sach_15",
+    "GX_sach_16",
+    "GX_sach_17",
+    "GX_sach_18",
+    "GX_sach_19",
+    "GX_tu_nhien",
+    "GX_T001",
+    "GX_T002",
+    "GX_T003",
+    "GX_T004",
+    "GX_T005",
+    "GX_T006",
+    "GX_T007",
+    "GX_T008",
+    "GX_T009",
+    "GX_T010",
+    "GX_T011",
+    "GX_T012",
+    "GX_T013",
+    "GX_T014",
+    "GX_T015",
+    "GX_T016",
+    "GX_T017",
+    "GX_T018",
+    "GX_T019",
+    "GX_T020",
+    "GX_T021",
+    "GX_T022",
+    "GX_T023",
+    "GX_T024",
+    "GX_T025",
+    "GX_T026",
+    "GX_T027",
+    "GX_T028",
+    "GX_T029",
+    "GX_T030",
+    "GX_T031",
+    "GX_T032",
+    "GX_T033",
+    "GX_T034",
+    "GX_G001",
+    "GX_G002",
+    "GX_G003",
+    "CODE_can_nang_pound",
+    "CODE_dao_nhan_ra_vien"
+  ],
+  "don_vi": {
+    "NEN": {
+      "trang_thai": "XONG",
+      "giay": 310.3,
+      "lan_thu": 1
+    },
+    "GX_nen": {
+      "trang_thai": "XONG",
+      "giay": 7.4,
+      "lan_thu": 1
+    },
+    "GX_sach_01": {
+      "trang_thai": "XONG",
+      "giay": 7.3,
+      "lan_thu": 1
+    },
+    "GX_sach_02": {
+      "trang_thai": "XONG",
+      "giay": 7.4,
+      "lan_thu": 1
+    },
+    "GX_sach_03": {
+      "trang_thai": "XONG",
+      "giay": 7.7,
+      "lan_thu": 1
+    },
+    "GX_sach_04": {
+      "trang_thai": "XONG",
+      "giay": 7.4,
+      "lan_thu": 1
+    },
+    "GX_sach_05": {
+      "trang_thai": "XONG",
+      "giay": 7.6,
+      "lan_thu": 1
+    },
+    "GX_sach_06": {
+      "trang_thai": "XONG",
+      "giay": 7.2,
+      "lan_thu": 1
+    },
+    "GX_sach_07": {
+      "trang_thai": "XONG",
+      "giay": 7.1,
+      "lan_thu": 1
+    },
+    "GX_sach_08": {
+      "trang_thai": "XONG",
+      "giay": 7.3,
+      "lan_thu": 1
+    },
+    "GX_sach_09": {
+      "trang_thai": "XONG",
+      "giay": 7.4,
+      "lan_thu": 1
+    },
+    "GX_sach_10": {
+      "trang_thai": "XONG",
+      "giay": 7.5,
+      "lan_thu": 1
+    },
+    "GX_sach_11": {
+      "trang_thai": "XONG",
+      "giay": 7.7,
+      "lan_thu": 1
+    },
+    "GX_sach_12": {
+      "trang_thai": "XONG",
+      "giay": 7.4,
+      "lan_thu": 1
+    },
+    "GX_sach_13": {
+      "trang_thai": "XONG",
+      "giay": 7.5,
+      "lan_thu": 1
+    },
+    "GX_sach_14": {
+      "trang_thai": "XONG",
+      "giay": 7.5,
+      "lan_thu": 1
+    },
+    "GX_sach_15": {
+      "trang_thai": "XONG",
+      "giay": 7.5,
+      "lan_thu": 1
+    },
+    "GX_sach_16": {
+      "trang_thai": "XONG",
+      "giay": 7.5,
+      "lan_thu": 1
+    },
+    "GX_sach_17": {
+      "trang_thai": "XONG",
+      "giay": 7.2,
+      "lan_thu": 1
+    },
+    "GX_sach_18": {
+      "trang_thai": "XONG",
+      "giay": 6.4,
+      "lan_thu": 1
+    },
+    "GX_sach_19": {
+      "trang_thai": "XONG",
+      "giay": 5.2,
+      "lan_thu": 1
+    },
+    "GX_tu_nhien": {
+      "trang_thai": "XONG",
+      "giay": 13.9,
+      "lan_thu": 1
+    },
+    "GX_T001": {
+      "trang_thai": "XONG",
+      "giay": 0.6,
+      "lan_thu": 1
+    },
+    "GX_T002": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T003": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T004": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T005": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T006": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T007": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T008": {
+      "trang_thai": "XONG",
+      "giay": 0.5,
+      "lan_thu": 1
+    },
+    "GX_T009": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T010": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T011": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T012": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T013": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T014": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T015": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T016": {
+      "trang_thai": "XONG",
+      "giay": 0.5,
+      "lan_thu": 1
+    },
+    "GX_T017": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T018": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T019": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T020": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T021": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T022": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T023": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T024": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T025": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T026": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T027": {
+      "trang_thai": "XONG",
+      "giay": 0.6,
+      "lan_thu": 1
+    },
+    "GX_T028": {
+      "trang_thai": "XONG",
+      "giay": 0.5,
+      "lan_thu": 1
+    },
+    "GX_T029": {
+      "trang_thai": "XONG",
+      "giay": 0.5,
+      "lan_thu": 1
+    },
+    "GX_T030": {
+      "trang_thai": "XONG",
+      "giay": 0.5,
+      "lan_thu": 1
+    },
+    "GX_T031": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T032": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T033": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_T034": {
+      "trang_thai": "XONG",
+      "giay": 0.4,
+      "lan_thu": 1
+    },
+    "GX_G001": {
+      "trang_thai": "XONG",
+      "giay": 0.1,
+      "lan_thu": 1
+    },
+    "GX_G002": {
+      "trang_thai": "XONG",
+      "giay": 0.2,
+      "lan_thu": 1
+    },
+    "GX_G003": {
+      "trang_thai": "XONG",
+      "giay": 0.1,
+      "lan_thu": 1
+    },
+    "CODE_can_nang_pound": {
+      "trang_thai": "XONG",
+      "giay": 658.6,
+      "lan_thu": 1
+    },
+    "CODE_dao_nhan_ra_vien": {
+      "trang_thai": "XONG",
+      "giay": 657.2,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-21 18:51:50"
+}

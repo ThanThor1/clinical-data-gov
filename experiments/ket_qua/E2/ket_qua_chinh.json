@@ -1,0 +1,404 @@
+{
+  "so_sanh": [
+    {
+      "he_thong": "B0 không quản trị",
+      "n": 174,
+      "nhom": {
+        "cau_truc": {
+          "n": 30,
+          "chan": 0,
+          "canh_bao": 0
+        },
+        "gia_tri": {
+          "n": 120,
+          "chan": 0,
+          "canh_bao": 0
+        },
+        "don_vi": {
+          "n": 20,
+          "chan": 0,
+          "canh_bao": 0
+        },
+        "code": {
+          "n": 4,
+          "chan": 0,
+          "canh_bao": 0
+        }
+      },
+      "chan": 0,
+      "canh_bao": 0,
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_do_that": null,
+      "contam_theo_luot": 209547,
+      "chi_ra_lo": "không",
+      "loi_code": "0/4"
+    },
+    {
+      "he_thong": "GX (chỉ hợp đồng)",
+      "n": 174,
+      "nhom": {
+        "cau_truc": {
+          "n": 30,
+          "chan": 30,
+          "canh_bao": 0
+        },
+        "gia_tri": {
+          "n": 120,
+          "chan": 82,
+          "canh_bao": 0
+        },
+        "don_vi": {
+          "n": 20,
+          "chan": 0,
+          "canh_bao": 0
+        },
+        "code": {
+          "n": 4,
+          "chan": 0,
+          "canh_bao": 0
+        }
+      },
+      "chan": 112,
+      "canh_bao": 0,
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_do_that": null,
+      "contam_theo_luot": 92630,
+      "chi_ra_lo": "có (mỗi lô kiểm riêng); lỗi code thì chỉ ra bảng và cột",
+      "loi_code": "0/4"
+    },
+    {
+      "he_thong": "GX (hợp đồng + phân phối)",
+      "n": 174,
+      "nhom": {
+        "cau_truc": {
+          "n": 30,
+          "chan": 30,
+          "canh_bao": 0
+        },
+        "gia_tri": {
+          "n": 120,
+          "chan": 82,
+          "canh_bao": 0
+        },
+        "don_vi": {
+          "n": 20,
+          "chan": 19,
+          "canh_bao": 0
+        },
+        "code": {
+          "n": 4,
+          "chan": 2,
+          "canh_bao": 0
+        }
+      },
+      "chan": 133,
+      "canh_bao": 0,
+      "fpr": {
+        "so": 129,
+        "tren": 2026,
+        "fpr": 0.06367226061204344,
+        "ktc_duoi": 0.05384396378099435,
+        "ktc_tren": 0.07515205099782482
+      },
+      "contam_do_that": null,
+      "contam_theo_luot": 72670,
+      "chi_ra_lo": "có (mỗi lô kiểm riêng); lỗi code thì chỉ ra bảng và cột",
+      "loi_code": "2/4"
+    },
+    {
+      "he_thong": "Bỏ gate3",
+      "n": 174,
+      "nhom": {
+        "cau_truc": {
+          "n": 30,
+          "chan": 30,
+          "canh_bao": 0
+        },
+        "gia_tri": {
+          "n": 120,
+          "chan": 48,
+          "canh_bao": 54
+        },
+        "don_vi": {
+          "n": 20,
+          "chan": 0,
+          "canh_bao": 0
+        },
+        "code": {
+          "n": 4,
+          "chan": 2,
+          "canh_bao": 0
+        }
+      },
+      "chan": 80,
+      "canh_bao": 54,
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_do_that": null,
+      "contam_theo_luot": 79714,
+      "chi_ra_lo": "có, 132/132 lượt dữ liệu bắt được",
+      "loi_code": "2/4"
+    },
+    {
+      "he_thong": "Bỏ bộ so lệch",
+      "n": 174,
+      "nhom": {
+        "cau_truc": {
+          "n": 30,
+          "chan": 30,
+          "canh_bao": 0
+        },
+        "gia_tri": {
+          "n": 120,
+          "chan": 48,
+          "canh_bao": 54
+        },
+        "don_vi": {
+          "n": 20,
+          "chan": 0,
+          "canh_bao": 0
+        },
+        "code": {
+          "n": 4,
+          "chan": 2,
+          "canh_bao": 0
+        }
+      },
+      "chan": 80,
+      "canh_bao": 54,
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_do_that": null,
+      "contam_theo_luot": 79714,
+      "chi_ra_lo": "có, 132/132 lượt dữ liệu bắt được",
+      "loi_code": "2/4"
+    },
+    {
+      "he_thong": "Đầy đủ",
+      "n": 174,
+      "nhom": {
+        "cau_truc": {
+          "n": 30,
+          "chan": 30,
+          "canh_bao": 0
+        },
+        "gia_tri": {
+          "n": 120,
+          "chan": 48,
+          "canh_bao": 54
+        },
+        "don_vi": {
+          "n": 20,
+          "chan": 0,
+          "canh_bao": 0
+        },
+        "code": {
+          "n": 4,
+          "chan": 4,
+          "canh_bao": 0
+        }
+      },
+      "chan": 82,
+      "canh_bao": 54,
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_do_that": 66674,
+      "contam_theo_luot": 66674,
+      "chi_ra_lo": "có, 132/132 lượt dữ liệu bắt được",
+      "loi_code": "4/4"
+    }
+  ],
+  "so_luot_khong_khop_e1": 0,
+  "so_sanh_e1b": [
+    {
+      "he_thong": "B0 không quản trị",
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_theo_luot": 81386,
+      "glucose_mmol": {
+        "n": 2,
+        "chan": 0,
+        "canh_bao": 0
+      },
+      "can_nang_pound_nguon": {
+        "n": 1,
+        "chan": 0,
+        "canh_bao": 0
+      }
+    },
+    {
+      "he_thong": "GX (chỉ hợp đồng)",
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_theo_luot": 81386,
+      "glucose_mmol": {
+        "n": 2,
+        "chan": 0,
+        "canh_bao": 0
+      },
+      "can_nang_pound_nguon": {
+        "n": 1,
+        "chan": 0,
+        "canh_bao": 0
+      }
+    },
+    {
+      "he_thong": "GX (hợp đồng + phân phối)",
+      "fpr": {
+        "so": 129,
+        "tren": 2026,
+        "fpr": 0.06367226061204344,
+        "ktc_duoi": 0.05384396378099435,
+        "ktc_tren": 0.07515205099782482
+      },
+      "contam_theo_luot": 79159,
+      "glucose_mmol": {
+        "n": 2,
+        "chan": 1,
+        "canh_bao": 0
+      },
+      "can_nang_pound_nguon": {
+        "n": 1,
+        "chan": 1,
+        "canh_bao": 0
+      }
+    },
+    {
+      "he_thong": "Bỏ gate3",
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_theo_luot": 81386,
+      "glucose_mmol": {
+        "n": 2,
+        "chan": 0,
+        "canh_bao": 0
+      },
+      "can_nang_pound_nguon": {
+        "n": 1,
+        "chan": 0,
+        "canh_bao": 1
+      }
+    },
+    {
+      "he_thong": "Đầy đủ",
+      "fpr": {
+        "so": 0,
+        "tren": 2026,
+        "fpr": 0.0,
+        "ktc_duoi": 0.0,
+        "ktc_tren": 0.0018924920485789824
+      },
+      "contam_theo_luot": 1333,
+      "glucose_mmol": {
+        "n": 2,
+        "chan": 2,
+        "canh_bao": 0
+      },
+      "can_nang_pound_nguon": {
+        "n": 1,
+        "chan": 0,
+        "canh_bao": 1
+      }
+    }
+  ],
+  "gx_lo_tu_nhien": [
+    {
+      "mức của hệ thống ở lần tham chiếu": "CANH_BAO",
+      "số lô": 212,
+      "GX (chỉ hợp đồng) chặn": 20,
+      "GX (hợp đồng + phân phối) chặn": 49
+    },
+    {
+      "mức của hệ thống ở lần tham chiếu": "CHAN",
+      "số lô": 6,
+      "GX (chỉ hợp đồng) chặn": 6,
+      "GX (hợp đồng + phân phối) chặn": 6
+    }
+  ],
+  "gx_giay_moi_lo": {
+    "apache": {
+      "trung_vi": 0.0566,
+      "p95": 0.0588,
+      "tong": 33.321
+    },
+    "lab": {
+      "trung_vi": 0.0425,
+      "p95": 0.045239999999999995,
+      "tong": 21.4746
+    },
+    "patient": {
+      "trung_vi": 0.08315,
+      "p95": 0.0873,
+      "tong": 45.7288
+    },
+    "vital": {
+      "trung_vi": 0.0573,
+      "p95": 0.06390499999999999,
+      "tong": 25.4799
+    }
+  },
+  "loi_code_tat_so_lech": [
+    {
+      "lỗi code": "can_nang_pound",
+      "đầy đủ (E1)": "CHAN",
+      "bỏ so lệch, suy từ log": "LOT",
+      "bỏ so lệch, ĐO THẬT": "LOT (none)",
+      "AI-ready bị ghi": true,
+      "dòng AI-ready sai": "6024/6520",
+      "GX kỳ vọng trượt mới": "standardized_patients: expect_column_mean_to_be_between(weight_kg); ai_ready_encounters: expect_column_mean_to_be_between(weight_kg)",
+      "sửa code thì sạch lại": true
+    },
+    {
+      "lỗi code": "dao_nhan_ra_vien",
+      "đầy đủ (E1)": "CHAN",
+      "bỏ so lệch, suy từ log": "CHAN",
+      "bỏ so lệch, ĐO THẬT": "CHAN (gate3)",
+      "AI-ready bị ghi": false,
+      "dòng AI-ready sai": "0/6520",
+      "GX kỳ vọng trượt mới": "không có",
+      "sửa code thì sạch lại": true
+    }
+  ]
+}
