@@ -1,0 +1,4 @@
+# Thêm vào requirements.txt của repo, chỉ cho thực nghiệm:  pip install -r requirements.txt -r experiments/requirements.txt
+great_expectations==1.25.0
+psutil>=6.0
+matplotlib>=3.9
