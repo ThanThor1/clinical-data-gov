@@ -1,0 +1,31 @@
+don_vi,kieu,seed,so_dong_so,mo_ta,phat_hien,dong_loi,dung_dong,dong_dung,ly_do,giay_kiem_tra
+so_sua_1_dong,sua_1_dong,42,7030,dòng #5771: ket_qua SUCCESS -> ALLOWED,True,5771,True,5771,Dòng #5771: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0518
+so_sua_1_dong,sua_1_dong,43,7030,dòng #5643: ket_qua SUCCESS -> ALLOWED,True,5643,True,5643,Dòng #5643: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0322
+so_sua_1_dong,sua_1_dong,44,7030,dòng #704: ket_qua SUCCESS -> ALLOWED,True,704,True,704,Dòng #704: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0133
+so_sua_1_dong,sua_1_dong,45,7030,dòng #2826: ket_qua SUCCESS -> ALLOWED,True,2826,True,2826,Dòng #2826: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0204
+so_sua_1_dong,sua_1_dong,46,7030,dòng #4779: ket_qua SUCCESS -> ALLOWED,True,4779,True,4779,Dòng #4779: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0282
+so_xoa_1_dong_giua,xoa_1_dong_giua,42,7030,xóa dòng #4230,True,4231,True,4230|4231,Dòng #4231: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.0258
+so_xoa_1_dong_giua,xoa_1_dong_giua,43,7030,xóa dòng #2654,True,2655,True,2654|2655,Dòng #2655: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.021
+so_xoa_1_dong_giua,xoa_1_dong_giua,44,7030,xóa dòng #6077,True,6078,True,6077|6078,Dòng #6078: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.0341
+so_xoa_1_dong_giua,xoa_1_dong_giua,45,7030,xóa dòng #5956,True,5957,True,5956|5957,Dòng #5957: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.036
+so_xoa_1_dong_giua,xoa_1_dong_giua,46,7030,xóa dòng #3924,True,3925,True,3924|3925,Dòng #3925: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.0258
+so_chen_1_dong_gia,chen_1_dong_gia,42,7030,chèn dòng giả thành #2201,True,2201,True,2201,Dòng #2201: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0189
+so_chen_1_dong_gia,chen_1_dong_gia,43,7030,chèn dòng giả thành #6463,True,6463,True,6463,Dòng #6463: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0372
+so_chen_1_dong_gia,chen_1_dong_gia,44,7030,chèn dòng giả thành #5245,True,5245,True,5245,Dòng #5245: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0321
+so_chen_1_dong_gia,chen_1_dong_gia,45,7030,chèn dòng giả thành #5821,True,5821,True,5821,Dòng #5821: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0342
+so_chen_1_dong_gia,chen_1_dong_gia,46,7030,chèn dòng giả thành #841,True,841,True,841,Dòng #841: nội dung bị sửa hoặc dòng không do hệ thống ghi,0.0142
+so_doi_thu_tu_2_dong,doi_thu_tu_2_dong,42,7030,đổi chỗ dòng #3660 và #4060,True,3660,True,3660,Dòng #3660: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.0259
+so_doi_thu_tu_2_dong,doi_thu_tu_2_dong,43,7030,đổi chỗ dòng #2213 và #6085,True,2213,True,2213,Dòng #2213: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.021
+so_doi_thu_tu_2_dong,doi_thu_tu_2_dong,44,7030,đổi chỗ dòng #5816 và #6843,True,5816,True,5816,Dòng #5816: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.0566
+so_doi_thu_tu_2_dong,doi_thu_tu_2_dong,45,7030,đổi chỗ dòng #268 và #6345,True,268,True,268,Dòng #268: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.0102
+so_doi_thu_tu_2_dong,doi_thu_tu_2_dong,46,7030,đổi chỗ dòng #2628 và #5892,True,2628,True,2628,Dòng #2628: không nối đúng vào dòng trước (có dòng bị xóa hoặc chèn thêm),0.0198
+so_xoa_n_dong_cuoi,xoa_n_dong_cuoi,42,7030,xóa 9 dòng cuối (#7022..#7030),True,7022,True,7022,Mất 9 dòng cuối sổ (id 7022..7030 đã từng được ghi),0.0382
+so_xoa_n_dong_cuoi,xoa_n_dong_cuoi,43,7030,xóa 6 dòng cuối (#7025..#7030),True,7025,True,7025,Mất 6 dòng cuối sổ (id 7025..7030 đã từng được ghi),0.037
+so_xoa_n_dong_cuoi,xoa_n_dong_cuoi,44,7030,xóa 27 dòng cuối (#7004..#7030),True,7004,True,7004,Mất 27 dòng cuối sổ (id 7004..7030 đã từng được ghi),0.0379
+so_xoa_n_dong_cuoi,xoa_n_dong_cuoi,45,7030,xóa 17 dòng cuối (#7014..#7030),True,7014,True,7014,Mất 17 dòng cuối sổ (id 7014..7030 đã từng được ghi),0.0375
+so_xoa_n_dong_cuoi,xoa_n_dong_cuoi,46,7030,xóa 40 dòng cuối (#6991..#7030),True,6991,True,6991,Mất 40 dòng cuối sổ (id 6991..7030 đã từng được ghi),0.0371
+so_xoa_n_dong_cuoi_sua_sequence,xoa_n_dong_cuoi_sua_sequence,42,7030,"xóa 6 dòng cuối (#7025..#7030), hạ sqlite_sequence cho khớp",False,,False,7025,Chuỗi băm toàn vẹn,0.0375
+so_xoa_n_dong_cuoi_sua_sequence,xoa_n_dong_cuoi_sua_sequence,43,7030,"xóa 16 dòng cuối (#7015..#7030), hạ sqlite_sequence cho khớp",False,,False,7015,Chuỗi băm toàn vẹn,0.0371
+so_xoa_n_dong_cuoi_sua_sequence,xoa_n_dong_cuoi_sua_sequence,44,7030,"xóa 32 dòng cuối (#6999..#7030), hạ sqlite_sequence cho khớp",False,,False,6999,Chuỗi băm toàn vẹn,0.0389
+so_xoa_n_dong_cuoi_sua_sequence,xoa_n_dong_cuoi_sua_sequence,45,7030,"xóa 13 dòng cuối (#7018..#7030), hạ sqlite_sequence cho khớp",False,,False,7018,Chuỗi băm toàn vẹn,0.0401
+so_xoa_n_dong_cuoi_sua_sequence,xoa_n_dong_cuoi_sua_sequence,46,7030,"xóa 20 dòng cuối (#7011..#7030), hạ sqlite_sequence cho khớp",False,,False,7011,Chuỗi băm toàn vẹn,0.0393

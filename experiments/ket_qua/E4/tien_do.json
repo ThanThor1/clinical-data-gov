@@ -1,0 +1,86 @@
+{
+  "tn": "E4",
+  "ke_hoach": [
+    "nen",
+    "ma_tran",
+    "so_goc",
+    "so_sua_1_dong",
+    "so_xoa_1_dong_giua",
+    "so_chen_1_dong_gia",
+    "so_doi_thu_tu_2_dong",
+    "so_xoa_n_dong_cuoi",
+    "so_xoa_n_dong_cuoi_sua_sequence",
+    "do_tre_ham",
+    "do_tre_trong_tien_trinh",
+    "do_tre_http",
+    "so_goc_cuoi"
+  ],
+  "don_vi": {
+    "nen": {
+      "trang_thai": "XONG",
+      "giay": 249.1,
+      "lan_thu": 1
+    },
+    "ma_tran": {
+      "trang_thai": "XONG",
+      "giay": 11.4,
+      "lan_thu": 1
+    },
+    "so_goc": {
+      "trang_thai": "XONG",
+      "giay": 0.0,
+      "lan_thu": 1
+    },
+    "so_sua_1_dong": {
+      "trang_thai": "XONG",
+      "giay": 0.6,
+      "lan_thu": 1
+    },
+    "so_xoa_1_dong_giua": {
+      "trang_thai": "XONG",
+      "giay": 0.6,
+      "lan_thu": 1
+    },
+    "so_chen_1_dong_gia": {
+      "trang_thai": "XONG",
+      "giay": 0.7,
+      "lan_thu": 1
+    },
+    "so_doi_thu_tu_2_dong": {
+      "trang_thai": "XONG",
+      "giay": 0.6,
+      "lan_thu": 1
+    },
+    "so_xoa_n_dong_cuoi": {
+      "trang_thai": "XONG",
+      "giay": 0.7,
+      "lan_thu": 1
+    },
+    "so_xoa_n_dong_cuoi_sua_sequence": {
+      "trang_thai": "XONG",
+      "giay": 0.7,
+      "lan_thu": 1
+    },
+    "do_tre_ham": {
+      "trang_thai": "XONG",
+      "giay": 3.4,
+      "lan_thu": 1
+    },
+    "do_tre_trong_tien_trinh": {
+      "trang_thai": "XONG",
+      "giay": 11.8,
+      "lan_thu": 1
+    },
+    "do_tre_http": {
+      "trang_thai": "XONG",
+      "giay": 20.1,
+      "lan_thu": 1
+    },
+    "so_goc_cuoi": {
+      "trang_thai": "XONG",
+      "giay": 0.1,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-21 16:13:17"
+}
