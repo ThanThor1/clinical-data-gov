@@ -52,6 +52,14 @@ def _lineage(thu_muc: str, tep_chuan: str) -> tuple[list[str], dict]:
             bang_md(pd.DataFrame([dong(ma) for ma in so_canh.PHEP_DO]))]
     lech = so_canh.canh_lech(pv, thu)
     ghi_csv(os.path.join(thu_muc, "E3_canh_lech.csv"), lech, list(lech[0]) if lech else ["phep_do"])
+    thua = kq["L1"]["thua"]
+    if thua:
+        theo = pd.Series([k[1] for k in thua]).value_counts()
+        khac_loai = sum(k in pv for k in thua)
+        chinh["L1"]["thua_theo_cot_nguon"] = {str(k): int(v) for k, v in theo.items()}
+        doan.append(f"{len(thua)} cạnh thừa của L1 theo cột nguồn: " + ", ".join(f"`{k}` {v}" for k, v in theo.items())
+                    + f". Trong đó {khac_loai} cạnh chuẩn có nhưng là gián tiếp, {len(thua) - khac_loai} cạnh chuẩn không có. Loại trực tiếp / gián tiếp lấy "
+                      "nguyên từ sự kiện OpenLineage; một cạnh gộp nhiều viện là trực tiếp nếu có ít nhất một viện ghi trực tiếp.")
     if lech:
         doan += [f"### Cạnh thừa, thiếu ({len(lech)})", bang_md(pd.DataFrame(lech)),
                  "Cạnh khác loại hiện hai lần: thiếu ở phép đo này, thừa ở phép đo kia."]

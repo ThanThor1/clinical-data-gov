@@ -184,3 +184,14 @@ def test_ho_so_trong_buoc_lap_ho_so_khong_bi_tach():
     for b in ("ho_so", "so_lech"):
         with do.dong_ho.do(b):
             assert ham() == b
+
+
+def test_thieu_bang_ai_ready_chi_duoc_phep_khi_noi_ro(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(do_buoc, "DoDac", lambda: nullcontext("do"))
+    mt = SimpleNamespace(spark=lambda: None, chay=lambda g: {"ai_gold": {"encounters": 1, "vitals": 2, "labs": None}})
+    with pytest.raises(RuntimeError, match="labs"):
+        do_buoc.chay_co_do(mt, "x1")
+    assert do_buoc.chay_co_do(mt, "x5", cho_phep_chan=True)[0]["bang_ai_khong_ghi"] == ["ai_ready_labs"]

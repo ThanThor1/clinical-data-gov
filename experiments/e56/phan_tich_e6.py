@@ -1,4 +1,7 @@
-"""Phân tích E6: CSV -> BAO_CAO_E6.md + hình. Mức nào chưa đo thì phần đó ghi rõ là chưa có, không nội suy."""
+"""
+Phân tích E6: CSV -> BAO_CAO_E6.md + hình. Phần chính là strong scaling (core*); phần nhân bản dữ liệu (x*, v*) và tăng dần (td*)
+chỉ có khi đã đo các mức tùy chọn đó. Mức nào chưa đo thì ghi rõ là chưa có, không nội suy.
+"""
 
 import os
 
@@ -8,7 +11,8 @@ from experiments.chung.bao_cao import bang_md, doc_bang, ghi_bao_cao, hinh
 from experiments.chung.khung import doc_json
 from experiments.e56 import so_lieu as sl
 
-COT_CHU = ("don_vi", "muc", "loai", "du_lieu", "jvm", "run_id", "trang_thai_run", "so_vien_dung_lai")
+COT_CHU = ("don_vi", "muc", "loai", "du_lieu", "jvm", "run_id", "trang_thai_run", "so_vien_dung_lai",
+           "bang_ai_khong_ghi", "ly_do_khong_ghi")
 
 
 def bang_speedup(core: pd.DataFrame) -> pd.DataFrame:
@@ -110,6 +114,36 @@ def _bang_tang_dan(td: pd.DataFrame, day_du: dict | None) -> pd.DataFrame:
     return pd.DataFrame(dong)
 
 
+def _phan_strong_scaling(thu_muc, core: pd.DataFrame, may: dict, chinh: dict) -> str:
+    if core.empty:
+        return "## Strong scaling theo số luồng\n\nChưa đo mức core* nào."
+    sp, dl = bang_speedup(core), core["du_lieu"].iloc[0]
+    ten_dl = "gốc" if dl == "x1" else f"nhân bản {dl}"
+    gov = {n: sl.gop(core[core["so"] == n]["t_gov_giay"]) for n in sp["so_luong"]}
+    proc = {n: sl.gop(core[core["so"] == n]["t_proc_giay"]) for n in sp["so_luong"]}
+    b = pd.DataFrame({"Luồng": sp["so_luong"], "Từng lần (s)": [sl.cac_lan({"cac_lan": c}) for c in sp["cac_lan"]],
+                      "TB (s)": sp["tb"].round(1), "Min–max (s)": [f"{a:.1f}–{c:.1f}" for a, c in zip(sp["min"], sp["max"])],
+                      "T_proc TB (s)": [round(proc[n]["tb"], 1) for n in sp["so_luong"]],
+                      "T_gov TB (s)": [round(gov[n]["tb"], 1) for n in sp["so_luong"]],
+                      "Speedup": sp["speedup"].astype(float).round(2), "Hiệu suất": sp["hieu_suat"].astype(float).round(2)})
+    ram = _bang_ram(core.assign(muc=core["so"].map(lambda n: f"local[{int(n)}]")).sort_values("so"))
+    chinh["speedup"] = [{**r, "t_gov_tb": gov[r["so_luong"]]["tb"], "t_proc_tb": proc[r["so_luong"]]["tb"],
+                         "ram_tong_dinh_mb": int(core[core["so"] == r["so_luong"]]["ram_tong_mb"].max())}
+                        for r in sp.to_dict("records")]
+    co_goc = sp["speedup"].notna().all()
+    x = core.iloc[0]
+    return (f"## Strong scaling theo số luồng (dữ liệu {ten_dl}: {int(x['so_vien'])} viện, {x['so_dong_raw']:,.0f} dòng raw, "
+            f"{sl.mb(x['byte_raw'])} MB)\n\n" + bang_md(b) + "\n\n"
+            + (_hinh_speedup(thu_muc, sp, ten_dl) if co_goc else "Chưa có mức core1 nên chưa tính được speedup.")
+            + "\n\nSpeedup = TB(1 luồng) / TB(n luồng); hiệu suất = speedup / n. T_gov là thời gian nằm trong lời gọi governance-api "
+              "(tuần tự, không song song theo số luồng Spark), nên phần này giới hạn speedup theo định luật Amdahl."
+            + f"\n\n`local[n]` chỉ giới hạn luồng tác vụ của Spark; Python, governance-api, MinIO, PostgreSQL vẫn dùng mọi luồng "
+              f"của máy ({may.get('so_core_vat_ly', '?')} nhân vật lý, {may.get('so_luong', '?')} luồng). Số phân vùng shuffle cố "
+              "định là 8 ở mọi mức."
+            + "\n\nRAM đỉnh theo số luồng (RSS, lấy mẫu 0,5 s, lớn nhất qua các lần; không gồm MinIO / PostgreSQL trong Docker; "
+              "cộng RSS đếm trùng trang nhớ dùng chung):\n\n" + bang_md(ram))
+
+
 def phan_tich(thu_muc: str, thu_nhanh: bool) -> dict:
     df = doc_bang(thu_muc, "E6_lan_chay.csv")
     chinh: dict = {"thu_nhanh": thu_nhanh, "cac_muc_da_do": {}}
@@ -122,15 +156,27 @@ def phan_tich(thu_muc: str, thu_nhanh: bool) -> dict:
     loai = {x: df[df["loai"] == x] for x in ("x", "v", "core", "td", "td_day_du")}
     may = doc_json(os.path.join(thu_muc, "moi_truong.json"), {}) or {}
     nhanh = "**Đây là kết quả THỬ NHANH (3 viện, 1 lần): chỉ để kiểm tra harness.**\n\n" if thu_nhanh else ""
-    doan = [nhanh + sl.GHI_CHU_LAN_DO + " x*, v*, core*: mỗi lần một tiến trình, JVM **lạnh** (gồm cả thời gian JIT, như nhau ở mọi mức); "
-            "td*: JVM đã nóng. Thời gian khởi động Spark, dựng raw, đăng ký raw không tính. MinIO, PostgreSQL, governance-api chạy "
-            "chung máy với Spark."]
+    doan = [nhanh + sl.GHI_CHU_LAN_DO + " core*, x*, v*: mỗi lần một tiến trình, JVM **lạnh** (gồm cả thời gian JIT, như nhau ở mọi "
+            "mức); td*: JVM đã nóng. Thời gian khởi động Spark, dựng raw, đăng ký raw không tính. MinIO, PostgreSQL, governance-api "
+            "chạy chung máy với Spark."]
+    doan.append(_phan_strong_scaling(thu_muc, loai["core"], may, chinh))
+
+    for c in ("bang_ai_khong_ghi", "ly_do_khong_ghi"):        # CSV cũ chưa có hai cột này
+        df[c] = df[c].fillna("") if c in df else ""
+    chan = df[df["bang_ai_khong_ghi"] != ""]
+    chinh["bang_ai_bi_chan"] = {m: sorted({b for x in d["bang_ai_khong_ghi"] for b in x.split("|")}) for m, d in chan.groupby("muc", sort=False)}
+    if len(chan):
+        doan.append("## Bảng AI-ready bị gate3 chặn ở dữ liệu nhân bản\n\n" + bang_md(chan.drop_duplicates("muc")[
+            ["muc", "bang_ai_khong_ghi", "ly_do_khong_ghi"]].rename(columns={"muc": "Mức", "bang_ai_khong_ghi": "Bảng không được ghi",
+                                                                            "ly_do_khong_ghi": "Lý do (tối đa 3)"}))
+            + "\n\nNhân bản làm lô lớn lên. gate3 chỉ so phân phối của lô có ít nhất 10 bệnh nhân, nên lô vốn lệch nhưng quá nhỏ để bị xét ở dữ liệu "
+              "gốc thì nay bị xét và chặn. Đây là hành vi thật của hệ thống, không phải lỗi đo. **Hệ quả khi đọc thời gian:** các mức này thiếu phần "
+              "ghi Delta, provenance và lineage của bảng bị chặn, nên thời gian là cận dưới, không so thẳng được với x1.")
 
     # ----- theo dữ liệu -----
     for ma, ten in (("x", "nhân số bệnh nhân trong từng viện"), ("v", "nhân số viện")):
         if loai[ma].empty:
-            doan.append(f"## Mở rộng dữ liệu: {ten}\n\nChưa đo mức {ma}* nào.")
-            continue
+            continue                                 # mức tùy chọn, không có trong mặc định
         d = pd.concat([df[df["muc"] == "x1"], loai["v"]]) if ma == "v" else loai["x"]
         bang, so = _bang_du_lieu(d)
         chinh[f"theo_du_lieu_{ma}"] = so
@@ -143,28 +189,12 @@ def phan_tich(thu_muc: str, thu_nhanh: bool) -> dict:
                     + "\n\nRAM đỉnh (RSS, lấy mẫu 0,5 s, lớn nhất qua các lần; không gồm MinIO / PostgreSQL trong Docker):\n\n"
                     + bang_md(_bang_ram(d)))
 
-    # ----- strong scaling -----
-    if loai["core"].empty:
-        doan.append("## Strong scaling theo số luồng\n\nChưa đo mức core* nào.")
-    else:
-        sp, dl = bang_speedup(loai["core"]), loai["core"]["du_lieu"].iloc[0]
-        chinh["speedup"] = sp.to_dict("records")
-        b = pd.DataFrame({"Luồng": sp["so_luong"], "Từng lần (s)": [sl.cac_lan({"cac_lan": c}) for c in sp["cac_lan"]],
-                          "TB (s)": sp["tb"].round(1), "Min–max (s)": [f"{a:.1f}–{c:.1f}" for a, c in zip(sp["min"], sp["max"])],
-                          "Speedup": sp["speedup"].astype(float).round(2), "Hiệu suất": sp["hieu_suat"].astype(float).round(2)})
-        co_goc = sp["speedup"].notna().all()
-        doan.append(f"## Strong scaling theo số luồng (dữ liệu {dl})\n\n" + bang_md(b) + "\n\n"
-                    + (_hinh_speedup(thu_muc, sp, dl) if co_goc else "Chưa có mức core1 nên chưa tính được speedup.")
-                    + f"\n\n`local[n]` chỉ giới hạn luồng tác vụ của Spark; Python, governance-api, MinIO, PostgreSQL vẫn dùng mọi luồng "
-                      f"của máy ({may.get('so_core_vat_ly', '?')} nhân vật lý, {may.get('so_luong', '?')} luồng). Số phân vùng shuffle cố "
-                      "định là 8 ở mọi mức. Lời gọi API là tuần tự, không song song theo số luồng Spark.")
-
     # ----- tăng dần -----
     nen = sl.gop(loai["td_day_du"]["tong_giay"]) if len(loai["td_day_du"]) else None
     chinh["dung_lai_toan_bo"] = nen
     if loai["td"].empty:
-        doan.append("## Chạy tăng dần\n\nChưa đo mức td* nào."
-                    + (f" Dựng lại toàn bộ (JVM nóng): {sl.chu(nen)} s." if nen else ""))
+        if nen:
+            doan.append(f"## Chạy tăng dần\n\nChưa đo mức td* nào. Dựng lại toàn bộ (JVM nóng): {sl.chu(nen)} s.")
     else:
         td = loai["td"]
         chinh["tang_dan"] = [{"muc": f"td{int(s)}", "so_vien_co_dot_moi": float(td[td["so"] == s]["so_vien_co_dot_moi"].mean()),

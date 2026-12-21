@@ -21,8 +21,8 @@ def test_doc_muc():
     assert (doc_muc("x5").he_so, doc_muc("x5").moi_truong, os.path.basename(doc_muc("x5").staging)) == (5, "e6_x5", "staging_x5")
     assert doc_muc("x1").staging is None and doc_muc("td10").staging is None and doc_muc("td10").moi_truong == "e6_td"
     c = doc_muc("core4")
-    assert (c.moi_truong, c.staging, c.spark_master) == ("e6_x5", doc_muc("x5").staging, "local[4]")
-    assert doc_muc("core2", True).moi_truong == "nhanh_e6_x2" and doc_muc("x5").spark_master is None
+    assert (c.moi_truong, c.staging, c.spark_master, c.he_so) == ("e6_x1", None, "local[4]", 1)     # dữ liệu gốc, không nhân bản
+    assert doc_muc("core2", True).moi_truong == "nhanh_e6_x1" and doc_muc("x5").spark_master is None
     assert (doc_muc("v372").he_so, doc_muc("v744").he_so) == (2, 4)
     for sai in ("x0", "v200", "v186", "td101", "cor4", "x", "e1", "../x5"):
         with pytest.raises(ValueError):
@@ -31,12 +31,16 @@ def test_doc_muc():
 
 def test_loc_muc():
     cac, bo = chay_e6.loc_muc(None, 4)
-    assert [m.ten for m in cac] == ["x1", "x5", "core1", "core2", "core4", "td_day_du", "td1", "td10", "td50", "td100"]
+    assert [m.ten for m in cac] == ["core1", "core2", "core4"]
     assert len(bo) == 1 and "core6" in bo[0]
+    mac_dinh = chay_e6.loc_muc(None, 12)[0]
+    assert [d for m in mac_dinh for d in chay_e6.don_vi(m)] == [f"core{n}_{i}" for n in (1, 2, 4, 6) for i in (1, 2)]
+    assert {m.moi_truong for m in mac_dinh} == {"e6_x1"} and {m.staging for m in mac_dinh} == {None}
     assert [m.ten for m in chay_e6.loc_muc(["core2", "x10", " x1", "x1"], 12)[0]] == ["x1", "x10", "core2"]
     nhanh = chay_e6.loc_muc(None, 12, True)[0]
-    assert [m.ten for m in nhanh] == ["x1", "x2", "core1", "core2", "td_day_du", "td1"]
-    assert [chay_e6.don_vi(m) for m in nhanh][-1] == ["td1_1"]
+    assert [m.ten for m in nhanh] == ["core1", "core2", "core4", "core6"] and [chay_e6.don_vi(m) for m in nhanh][-1] == ["core6_1"]
+    td = chay_e6.loc_muc(["td1"], 12)[0]
+    assert [m.ten for m in td] == ["td_day_du", "td1"]                                  # tùy chọn vẫn chạy được
     assert len(chay_e6.don_vi(doc_muc("td50"))) == 3 and len(chay_e6.don_vi(doc_muc("x5"))) == 2
 
 
@@ -140,13 +144,13 @@ def test_thieu_dia_chi_xoa_moi_truong_da_xong(khung):
     for d in ("x1_1", "x1_2", "x5_1", "x5_2"):
         khung.chay_don_vi(d, lambda: None)
     x5, td = doc_muc("x5"), doc_muc("td1")
-    assert [m.moi_truong for m in chay_e6.moi_truong_xoa_duoc(khung, cac, td)] == ["e6_x1"]       # x5 còn core1 cần
+    assert [m.moi_truong for m in chay_e6.moi_truong_xoa_duoc(khung, cac, td)] == ["e6_x5"]       # x1 còn core1 cần
     da_xoa = []
     assert not chay_e6.du_dia(khung, td, cac, lambda: 5.0, lambda m: da_xoa.append(m.moi_truong))
-    assert da_xoa == ["e6_x1"] and "BỎ QUA td1" in open(khung.duong("nhat_ky.md")).read()
+    assert da_xoa == ["e6_x5"] and "BỎ QUA td1" in open(khung.duong("nhat_ky.md")).read()
     for d in ("core1_1", "core1_2"):
         khung.chay_don_vi(d, lambda: None)
-    # Lần gọi sau chỉ yêu cầu td1: vẫn biết e6_x5 của lần trước đã xong; đủ chỗ thì dừng xóa
+    # Lần gọi sau chỉ yêu cầu td1: vẫn biết e6_x1 của lần trước đã xong; đủ chỗ thì dừng xóa
     trong = iter([5.0, 5.0, 25.0, 25.0])
     da_xoa.clear()
     assert chay_e6.du_dia(khung, td, [td], lambda: next(trong), lambda m: da_xoa.append(m.moi_truong)) and len(da_xoa) == 1

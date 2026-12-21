@@ -5,8 +5,10 @@ E6: một (mức, lần) trong MỘT tiến trình riêng (một môi trường,
     python -m experiments.e56.mot_muc --viec xoa --moi-truong e6_x5
 
 Các mức:
-    x<k>, v<n>, core<n>   JVM mới, chạy đầy đủ một lần (JVM LẠNH như nhau ở mọi mức; thời gian khởi động Spark không tính)
-    td<p>                 dựng metadata DB / đầu ra sạch -> cất đợt 3 của m viện -> chạy (không tính giờ, làm nóng JVM) -> trả
+    core<n>               MẶC ĐỊNH (strong scaling): dữ liệu gốc 187 viện, Spark local[n], JVM mới, chạy đầy đủ một lần
+                          (JVM LẠNH như nhau ở mọi mức; thời gian khởi động Spark không tính)
+    x<k>, v<n>            TÙY CHỌN (--muc): nhân bản dữ liệu, như core<n> nhưng local[*]
+    td<p>                 TÙY CHỌN (--muc; tăng dần đã đo ở E5): dựng metadata DB / đầu ra sạch -> cất đợt 3 của m viện -> chạy (không tính giờ, làm nóng JVM) -> trả
                           đợt 3 -> chạy (tính giờ). Đợt 3 của lần tính giờ là lô MỚI thật: chưa có hồ sơ nào lưu sẵn.
     td_day_du             mốc so sánh của td: làm nóng bằng một lần chạy đầy đủ rồi tính giờ một lần chạy đầy đủ nữa
 """
@@ -65,7 +67,7 @@ class Muc:
 
 
 def doc_muc(ten: str, nhanh: bool = False) -> Muc:
-    """'core4' -> Muc. core* chạy trên raw của x5 (thử nhanh: x2). Tên sai -> ValueError."""
+    """'core4' -> Muc. core* chạy trên dữ liệu gốc (môi trường e6_x1, không nhân bản). Tên sai -> ValueError."""
     ten = ten.strip()
     if ten == "td_day_du":
         return Muc(ten, "td_day_du", 100, "td", nhanh)
@@ -77,7 +79,7 @@ def doc_muc(ten: str, nhanh: bool = False) -> Muc:
         raise ValueError(f"Mức '{ten}': số viện phải là bội của {SO_VIEN_EICU} (v372, v744)")
     if loai == "td" and so > 100:
         raise ValueError(f"Mức '{ten}': phần trăm viện phải trong 1..100")
-    du_lieu = {"core": "x2" if nhanh else "x5", "td": "td"}.get(loai, ten)
+    du_lieu = {"core": "x1", "td": "td"}.get(loai, ten)
     return Muc(ten, loai, so, du_lieu, nhanh)
 
 
@@ -164,7 +166,7 @@ def _do(mt, muc: Muc, lan: int) -> tuple:
 
     mt.spark()
     with LayMauRam(mt.tien_trinh_api.pid) as ram:
-        kq, do = do_buoc.chay_co_do(mt, f"E6 {muc.ten} lần {lan}")
+        kq, do = do_buoc.chay_co_do(mt, f"E6 {muc.ten} lần {lan}", **({"cho_phep_chan": True} if muc.he_so > 1 else {}))
     if ram.so_mau == 0:
         raise RuntimeError("Không lấy được mẫu RAM nào")
     return kq, do, ram.mb()
@@ -213,10 +215,21 @@ def do_muc(mt, muc: Muc, lan: int, thu_nhanh: bool) -> dict:
             "so_luong_spark": int(mt.spark().sparkContext.defaultParallelism),
             "jvm": "nong" if muc.du_lieu == "td" else "lanh", "run_id": kq["run_id"],
             "trang_thai_run": mt.trang_thai_run(kq["run_id"]), **do_buoc.thong_ke_lo(kq["run_id"]),
+            "bang_ai_khong_ghi": "|".join(kq.get("bang_ai_khong_ghi", [])), "ly_do_khong_ghi": _ly_do_chan(kq),
             "byte_raw": sum(raw.values()), "so_vien_co_dot_moi": len(chon) if chon else "",
             "so_vien_dung_lai": len(dung_lai) if isinstance(dung_lai, list) else str(dung_lai), **lo_moi,
             **do.tom_tat(), **ram}
     return {"lan_chay": dong, "buoc": [{**chung, **d} for d in do.dong_buoc()]}
+
+
+def _ly_do_chan(kq: dict) -> str:
+    """Vi phạm chặn mức bảng (gate3, so lệch) của lần chạy khi có bảng AI-ready không được ghi."""
+    if not kq.get("bang_ai_khong_ghi"):
+        return ""
+    from governance_client.vi_pham import get_violations
+
+    ds = [" ".join(v["details"].split()) for v in get_violations(run_id=kq["run_id"], severity="BREAKING") if not v["batch"]]
+    return f"{len(ds)} vi phạm: " + " || ".join(ds[:3])[:600]
 
 
 def _lo_moi(run_id: str, chon: list[str], raw: dict) -> dict:

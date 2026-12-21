@@ -1,5 +1,6 @@
 """
-E6 - Mở rộng theo dữ liệu (x*, v*), theo số luồng (core*, strong scaling) và chạy tăng dần (td*). PostgreSQL + API qua HTTP.
+E6 - Strong scaling: cùng dữ liệu gốc 187 viện, Spark local[1], local[2], local[4], local[6], 2 lần mỗi mức, ghi đỉnh RAM.
+PostgreSQL + API qua HTTP. Các mức tùy chọn qua --muc: x*, v* (nhân bản dữ liệu), td* (chạy tăng dần, mặc định đã đo ở E5).
 
 Tiến trình này chỉ giữ Khung (CSV, tiến độ); mỗi (mức, lần) là một tiến trình con experiments.e56.mot_muc với môi trường
 riêng (nhanh_)e6_<dữ liệu>. Đơn vị = "<mức>_<lần>".
@@ -17,8 +18,8 @@ from experiments.chung.khung import doc_json
 from experiments.e56 import mot_muc
 from experiments.e56.mot_muc import Muc, doc_muc
 
-MAC_DINH = ["x1", "x5", "core1", "core2", "core4", "core6", "td1", "td10", "td50", "td100"]
-NHANH = ["x1", "x2", "core1", "core2", "td1"]
+MAC_DINH = ["core1", "core2", "core4", "core6"]
+NHANH = MAC_DINH
 SO_LAN = {"x": 2, "v": 2, "core": 2, "td": 3, "td_day_du": 3}
 THU_TU = ("x", "v", "core", "td_day_du", "td")
 CHO_DUNG_GIAY = 120

@@ -61,7 +61,8 @@ def test_e5_moi_co_mot_phan(tmp_path, cac_lan):
 def _dong(muc, lan, loai, tong, dong=2_000_000, **k):
     return {"don_vi": f"{muc}_{lan}", "muc": muc, "lan": lan, "loai": loai, "du_lieu": "td" if loai.startswith("td") else "x5",
             "he_so": 1, "so_luong_spark": 4, "jvm": "lanh", "run_id": "r", "trang_thai_run": "SUCCESS", "so_vien": 187, "so_lo": 2,
-            "so_lo_bi_chan": 0, "so_dong_raw": dong, "byte_raw": dong * 60, "so_vien_co_dot_moi": k.get("vien", ""),
+            "so_lo_bi_chan": 0, "bang_ai_khong_ghi": k.get("chan", ""),
+            "ly_do_khong_ghi": "1 vi phạm: creatinine" if k.get("chan") else "", "so_dong_raw": dong, "byte_raw": dong * 60, "so_vien_co_dot_moi": k.get("vien", ""),
             "so_vien_dung_lai": k.get("vien", "toàn bộ"), "so_dong_moi": k.get("moi", ""), "byte_moi": "", "tong_giay": tong,
             "t_gov_giay": 10, "t_proc_giay": tong - 10, "gov_tren_proc": 0.1, "qt_pipeline_duoi_giay": 1, "qt_pipeline_tren_giay": 2,
             "so_loi_goi_api": 1, "byte_gui_api": 1, "byte_nhan_api": 1, "ram_tong_mb": 3000, "ram_python_mb": 300,
@@ -92,10 +93,31 @@ def test_e6_day_du(tmp_path):
         assert (tmp_path / f"{t}.png").stat().st_size > 5000
 
 
-@pytest.mark.parametrize("muc", [[], [("x5", "x")], [("core2", "core")], [("td1", "td")], [("td_day_du", "td_day_du")]])
-def test_e6_moi_co_mot_phan(tmp_path, muc):
+def test_e6_neu_ro_bang_bi_gate3_chan(tmp_path):
+    ghi_csv(str(tmp_path / "E6_lan_chay.csv"), [_dong("x1", 1, "x", 100), _dong("x5", 1, "x", 300, 10_000_000, chan="ai_ready_labs")])
+    assert phan_tich_e6.phan_tich(str(tmp_path), False)["bang_ai_bi_chan"] == {"x5": ["ai_ready_labs"]}
+    bc = (tmp_path / "BAO_CAO_E6.md").read_text()
+    assert "cận dưới" in bc and "creatinine" in bc
+
+
+@pytest.mark.parametrize("muc, thieu", [([], "Chưa đo"), ([("x5", "x")], "Chưa đo mức core*"),
+                                       ([("core2", "core")], "Chưa có mức core1"), ([("td1", "td")], "Chưa đo mức core*"),
+                                       ([("td_day_du", "td_day_du")], "Chưa đo mức td*")])
+def test_e6_moi_co_mot_phan(tmp_path, muc, thieu):
     if muc:
         ghi_csv(str(tmp_path / "E6_lan_chay.csv"), [_dong(m, 1, loai, 50, vien=1, moi=5) for m, loai in muc])
     kq = phan_tich_e6.phan_tich(str(tmp_path), True)
     bc = (tmp_path / "BAO_CAO_E6.md").read_text()
-    assert set(kq["cac_muc_da_do"]) == {m for m, _ in muc} and "Chưa đo" in bc
+    assert set(kq["cac_muc_da_do"]) == {m for m, _ in muc} and thieu in bc
+
+
+def test_e6_mac_dinh_chi_strong_scaling(tmp_path):
+    """Chỉ có core*: báo cáo có speedup, T_gov và RAM theo số luồng; không có mục nhân bản / tăng dần."""
+    d = [{**_dong(f"core{n}", i, "core", 600 / n + 20), "du_lieu": "x1", "ram_tong_mb": 2000 + 300 * n}
+         for n in (1, 2, 4, 6) for i in (1, 2)]
+    ghi_csv(str(tmp_path / "E6_lan_chay.csv"), d)
+    kq = phan_tich_e6.phan_tich(str(tmp_path), False)
+    bc = (tmp_path / "BAO_CAO_E6.md").read_text()
+    assert [r["so_luong"] for r in kq["speedup"]] == [1, 2, 4, 6] and kq["bang_ai_bi_chan"] == {}
+    assert "dữ liệu gốc" in bc and "local[6]" in bc and "3800" in bc and "T_gov TB" in bc
+    assert "Mở rộng dữ liệu" not in bc and "tăng dần" not in bc.lower()

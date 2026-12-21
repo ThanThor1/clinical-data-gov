@@ -3,7 +3,7 @@ Chạy một thực nghiệm (chạy lại cùng lệnh = chạy tiếp phần c
 
     python -m experiments.chay --tn <D|E1|E2|E3|E4|E5|E6> [--thu-nhanh] [--tien-do]
     python -m experiments.chay --tn E1 --so-vien 15 --seeds 42,43,44      # mở rộng, giữ nguyên lượt cũ
-    python -m experiments.chay --tn E6 --muc x1,x5,core1,core2,core4,core6,td1,td10,td50,td100
+    python -m experiments.chay --tn E6 --muc core1,core2,core4,core6      # mặc định; thêm x5, v372, td10... nếu muốn
 """
 
 import argparse
@@ -59,7 +59,7 @@ def main(argv=None) -> int:
     p.add_argument("--tien-do", action="store_true", help="chỉ in tiến độ")
     p.add_argument("--so-vien", type=int, help="E1: tổng số viện tiêm lỗi (mở rộng)")
     p.add_argument("--seeds", help="E1: các seed của lỗi giá trị, vd. 42,43,44 (mở rộng)")
-    p.add_argument("--muc", help="E6: danh sách mức, vd. x1,x5,x10,v372,v744,core1,core2,core4,core6,td1,td10,td50,td100")
+    p.add_argument("--muc", help="E6: danh sách mức, mặc định core1,core2,core4,core6; tùy chọn x5, v372, td10, ...")
     a = p.parse_args(argv)
     if a.tien_do:
         in_tien_do(a.tn, a.thu_nhanh)

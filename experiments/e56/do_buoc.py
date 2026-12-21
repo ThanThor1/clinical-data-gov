@@ -250,14 +250,18 @@ class DoDac:
 # Chạy một lần có đo (cần Spark + dịch vụ), dùng chung cho E5 và E6
 # ---------------------------------------------------------------------------
 
-def chay_co_do(mt, ghi_chu: str) -> tuple[dict, DoDac]:
-    """mt.chay() có đo. Spark phải khởi động xong trước để không lẫn vào phép đo khác. Thiếu bảng AI-ready -> RuntimeError."""
+def chay_co_do(mt, ghi_chu: str, cho_phep_chan: bool = False) -> tuple[dict, DoDac]:
+    """
+    mt.chay() có đo. Spark phải khởi động xong trước để không lẫn vào phép đo khác. Thiếu bảng AI-ready -> RuntimeError, trừ khi
+    cho_phep_chan (dữ liệu nhân bản của E6: gate3 có thể chặn vì lô lớn lên): khi đó tên bảng nằm ở kq["bang_ai_khong_ghi"].
+    """
     mt.spark()
     with DoDac() as do:
         kq = mt.chay(ghi_chu)
     gold = kq.get("ai_gold") or {}
     thieu = [k for k in ("encounters", "vitals", "labs") if gold.get(k) is None]
-    if thieu:
+    kq["bang_ai_khong_ghi"] = [f"ai_ready_{k}" for k in thieu]
+    if thieu and not cho_phep_chan:
         raise RuntimeError(f"{ghi_chu}: lần chạy không ghi được bảng AI-ready {', '.join(thieu)}, thời gian không so được")
     return kq, do
 
