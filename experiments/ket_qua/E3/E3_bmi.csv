@@ -1,0 +1,3 @@
+don_vi,luot,run_id,bang_duoc_ghi,co_lineage_changed,muc,canh_height_bmi_truoc,canh_height_bmi_sau,canh_bot,canh_them,drift,chi_tiet,thoi_gian_s,do_thi_tro_ve
+lineage_bmi,code_sai,run_20261221_154424_bceee2,True,True,INFO,True,False,standardized_patients.height_cm -> bmi (truc_tiep),,,Lineage của ai_ready_encounters đổi so với lần ghi trước - công thức bớt 1 cạnh: standardized_patients.height_cm -> bmi (direct),199.5,
+lineage_bmi,code_da_sua,run_20261221_154743_69813a,True,True,INFO,False,True,,standardized_patients.height_cm -> bmi (truc_tiep),,Lineage của ai_ready_encounters đổi so với lần ghi trước - công thức thêm 1 cạnh: standardized_patients.height_cm -> bmi (direct),190.5,True

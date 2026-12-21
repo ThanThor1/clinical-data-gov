@@ -1,0 +1,23 @@
+don_vi,kieu,seed,bang,vien,bien_the,mo_ta,run_id,bi_chan,bang_bi_bao,bao_dung_bang,bang_ai_da_ghi,thoi_gian_s,khoi_phuc
+std_doi_chung_dau,doi_chung,,,,,trước khi ghi ngoài,run_20261221_155157_c47359,False,,,ai_ready_encounters|ai_ready_vitals|ai_ready_labs,27.87,
+std_sua_1_o_42,sua_1_o,42,standardized_vitals,363,,"cộng 1 vào một ô heartrate, viện 363 (3123 dòng)",run_20261221_155228_a14fcc,True,standardized_vitals,True,,1.72,"RESTORE, checksum khớp lại"
+std_sua_1_o_43,sua_1_o,43,standardized_patients,201,,"cộng 1 vào một ô weight_kg, viện 201 (10 dòng)",run_20261221_155239_a592d8,True,standardized_patients,True,,0.89,"RESTORE, checksum khớp lại"
+std_sua_1_o_44,sua_1_o,44,standardized_labs,421,,"cộng 1 vào một ô lab_value, viện 421 (2807 dòng)",run_20261221_155248_c9cb72,True,standardized_labs,True,,2.58,"RESTORE, checksum khớp lại"
+std_sua_1_o_45,sua_1_o,45,standardized_labs,437,,"cộng 1 vào một ô lab_value, viện 437 (3177 dòng)",run_20261221_155300_7e85da,True,standardized_labs,True,,2.43,"RESTORE, checksum khớp lại"
+std_sua_1_o_46,sua_1_o,46,standardized_patients,144,,"cộng 1 vào một ô weight_kg, viện 144 (14 dòng)",run_20261221_155311_5b8f54,True,standardized_patients,True,,0.84,"RESTORE, checksum khớp lại"
+std_xoa_1_dong_42,xoa_1_dong,42,standardized_patients,408,,"xóa một dòng, viện 408 (10 dòng)",run_20261221_155322_453bb6,True,standardized_patients,True,,0.83,"RESTORE, checksum khớp lại"
+std_xoa_1_dong_43,xoa_1_dong,43,standardized_labs,67,,"xóa một dòng, viện 67 (1508 dòng)",run_20261221_155332_e7964c,True,standardized_labs,True,,2.57,"RESTORE, checksum khớp lại"
+std_xoa_1_dong_44,xoa_1_dong,44,standardized_vitals,307,,"xóa một dòng, viện 307 (7378 dòng)",run_20261221_155343_a5e406,True,standardized_vitals,True,,1.71,"RESTORE, checksum khớp lại"
+std_xoa_1_dong_45,xoa_1_dong,45,standardized_patients,428,,"xóa một dòng, viện 428 (11 dòng)",run_20261221_155355_4b7809,True,standardized_patients,True,,0.86,"RESTORE, checksum khớp lại"
+std_xoa_1_dong_46,xoa_1_dong,46,standardized_labs,184,,"xóa một dòng, viện 184 (2913 dòng)",run_20261221_155405_022193,True,standardized_labs,True,,2.62,"RESTORE, checksum khớp lại"
+std_them_1_dong_42,them_1_dong,42,standardized_vitals,176,,"thêm một dòng chép từ dòng có sẵn, đổi giá trị, viện 176 (7601 dòng)",run_20261221_155417_f65239,True,standardized_vitals,True,,1.69,"RESTORE, checksum khớp lại"
+std_them_1_dong_43,them_1_dong,43,standardized_vitals,425,,"thêm một dòng chép từ dòng có sẵn, đổi giá trị, viện 425 (9166 dòng)",run_20261221_155428_f00f5f,True,standardized_vitals,True,,1.41,"RESTORE, checksum khớp lại"
+std_them_1_dong_44,them_1_dong,44,standardized_patients,300,,"thêm một dòng chép từ dòng có sẵn, đổi giá trị, viện 300 (17 dòng)",run_20261221_155439_c229cb,True,standardized_patients,True,,0.87,"RESTORE, checksum khớp lại"
+std_them_1_dong_45,them_1_dong,45,standardized_vitals,207,,"thêm một dòng chép từ dòng có sẵn, đổi giá trị, viện 207 (8141 dòng)",run_20261221_155449_3ba696,True,standardized_vitals,True,,1.79,"RESTORE, checksum khớp lại"
+std_them_1_dong_46,them_1_dong,46,standardized_patients,449,,"thêm một dòng chép từ dòng có sẵn, đổi giá trị, viện 449 (10 dòng)",run_20261221_155501_7e2b26,True,standardized_patients,True,,0.89,"RESTORE, checksum khớp lại"
+std_ghi_de_ca_bang_42,ghi_de_ca_bang,42,standardized_vitals,301,noi_dung_y_het,ghi đè cả bảng (noi_dung_y_het),run_20261221_155512_6779ac,True,standardized_vitals,True,,1.82,"RESTORE, checksum khớp lại"
+std_ghi_de_ca_bang_43,ghi_de_ca_bang,43,standardized_patients,252,doi_gia_tri,ghi đè cả bảng (doi_gia_tri),run_20261221_155524_3882a0,True,standardized_patients,True,,0.78,"RESTORE, checksum khớp lại"
+std_ghi_de_ca_bang_44,ghi_de_ca_bang,44,standardized_vitals,384,noi_dung_y_het,ghi đè cả bảng (noi_dung_y_het),run_20261221_155534_83c6ee,True,standardized_vitals,True,,1.56,"RESTORE, checksum khớp lại"
+std_ghi_de_ca_bang_45,ghi_de_ca_bang,45,standardized_patients,120,doi_gia_tri,ghi đè cả bảng (doi_gia_tri),run_20261221_155544_0fed02,True,standardized_patients,True,,0.77,"RESTORE, checksum khớp lại"
+std_ghi_de_ca_bang_46,ghi_de_ca_bang,46,standardized_labs,215,noi_dung_y_het,ghi đè cả bảng (noi_dung_y_het),run_20261221_155554_c48266,True,standardized_labs,True,,2.62,"RESTORE, checksum khớp lại"
+std_doi_chung_cuoi,doi_chung,,,,,sau khi RESTORE,run_20261221_155602_3f82e9,False,,,ai_ready_encounters|ai_ready_vitals|ai_ready_labs,30.1,

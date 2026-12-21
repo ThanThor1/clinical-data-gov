@@ -1,0 +1,6 @@
+don_vi,vien,loai_bang,tep,cot_bi_sua,run_id,bao_unsubmitted,muc,bi_loai_khoi_lan_chay,verify_version_chi_ra_tep,verify_so_van_de,verify_so_tep_kiem,verify_giay,so_bao_oan,con_bao_sau_khoi_phuc
+raw,112,patient,s3://cdg-thuc-nghiem/e3/raw/hospital_112/2026-01-05_20-00-00/patient.csv,admissionweight,run_20261221_155723_33db27,True,WARNING,True,True,4,1679,12.73,0,0
+raw,250,vital,s3://cdg-thuc-nghiem/e3/raw/hospital_250/2026-01-05_20-00-00/vitalPeriodic.csv,heartrate,run_20261221_155723_33db27,True,WARNING,True,True,5,2235,17.95,0,0
+raw,141,lab,s3://cdg-thuc-nghiem/e3/raw/hospital_141/2026-01-05_20-00-00/lab.csv,labresult,run_20261221_155723_33db27,True,WARNING,True,True,5,2241,18.5,0,0
+raw,244,apache,s3://cdg-thuc-nghiem/e3/raw/hospital_244/2026-01-05_20-00-00/apacheApsVar.csv,verbal,run_20261221_155723_33db27,True,WARNING,True,True,4,1679,12.73,0,0
+raw,331,patient,s3://cdg-thuc-nghiem/e3/raw/hospital_331/2026-01-05_20-00-00/patient.csv,admissionweight,run_20261221_155723_33db27,True,WARNING,True,True,4,1679,12.73,0,0

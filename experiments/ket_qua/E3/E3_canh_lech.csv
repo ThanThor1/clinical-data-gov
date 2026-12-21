@@ -1,0 +1,45 @@
+phep_do,lech,bang_nguon,cot_nguon,bang_dich,cot_dich,loai_he_thong,ghi_chu
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,age,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,gcs,truc_tiep,"có ở cả hai bên, khác loại"
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,gender,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,heartrate_mean,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,height_cm,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,hospitaldischargestatus,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,icu_los_min,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,patient_id,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,person_id,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,source_batch,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,source_hospital,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,unitdischargestatus,truc_tiep,
+L1,thua,raw_apache_hospital_*,patientunitstayid,standardized_patients,weight_kg,truc_tiep,
+L1,thua,raw_patient_hospital_*,gender,standardized_patients,gender,truc_tiep,"có ở cả hai bên, khác loại"
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,age,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,gcs,truc_tiep,"có ở cả hai bên, khác loại"
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,gender,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,heartrate_mean,truc_tiep,"có ở cả hai bên, khác loại"
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,height_cm,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,hospitaldischargestatus,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,icu_los_min,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,person_id,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,source_batch,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,source_hospital,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,unitdischargestatus,truc_tiep,
+L1,thua,raw_patient_hospital_*,patientunitstayid,standardized_patients,weight_kg,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,age,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,gcs,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,gender,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,heartrate_mean,truc_tiep,"có ở cả hai bên, khác loại"
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,height_cm,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,hospitaldischargestatus,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,icu_los_min,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,patient_id,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,person_id,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,source_batch,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,source_hospital,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,unitdischargestatus,truc_tiep,
+L1,thua,raw_vital_hospital_*,patientunitstayid,standardized_patients,weight_kg,truc_tiep,
+L2,thieu,raw_apache_hospital_*,patientunitstayid,standardized_patients,gcs,truc_tiep,"có ở cả hai bên, khác loại"
+L2,thieu,raw_patient_hospital_*,gender,standardized_patients,gender,truc_tiep,"có ở cả hai bên, khác loại"
+L2,thieu,raw_patient_hospital_*,patientunitstayid,standardized_patients,gcs,truc_tiep,"có ở cả hai bên, khác loại"
+L2,thieu,raw_patient_hospital_*,patientunitstayid,standardized_patients,heartrate_mean,truc_tiep,"có ở cả hai bên, khác loại"
+L2,thieu,raw_vital_hospital_*,patientunitstayid,standardized_patients,heartrate_mean,truc_tiep,"có ở cả hai bên, khác loại"

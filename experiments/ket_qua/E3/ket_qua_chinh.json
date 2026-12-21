@@ -1,0 +1,174 @@
+{
+  "thu_nhanh": false,
+  "lineage": {
+    "L1": {
+      "so_canh_chuan": 47,
+      "so_canh_he_thong": 86,
+      "dung": 47,
+      "precision": 0.5465116279069767,
+      "recall": 1.0,
+      "thua": 39,
+      "thieu": 0,
+      "bo_qua": 0,
+      "thua_theo_cot_nguon": {
+        "patientunitstayid": 38,
+        "gender": 1
+      }
+    },
+    "L2": {
+      "so_canh_chuan": 26,
+      "so_canh_he_thong": 21,
+      "dung": 21,
+      "precision": 1.0,
+      "recall": 0.8076923076923077,
+      "thua": 0,
+      "thieu": 5,
+      "bo_qua": 0
+    },
+    "L3": {
+      "so_canh_chuan": 6,
+      "so_canh_he_thong": 6,
+      "dung": 6,
+      "precision": 1.0,
+      "recall": 1.0,
+      "thua": 0,
+      "thieu": 0,
+      "bo_qua": 0
+    },
+    "L4": {
+      "so_canh_chuan": 36,
+      "so_canh_he_thong": 36,
+      "dung": 36,
+      "precision": 1.0,
+      "recall": 1.0,
+      "thua": 0,
+      "thieu": 0,
+      "bo_qua": 3,
+      "co_so_nguon": true
+    },
+    "L4_liet_ke": {
+      "so_canh": 48,
+      "so_nguon_co_ghi": 3
+    },
+    "L5": {
+      "truy_duoc": 22,
+      "tong": 23,
+      "chuan_truy_duoc": 21,
+      "he_thong_khong_truy_duoc": [
+        "ai_ready_encounters.source_system"
+      ]
+    },
+    "vi_pham": {
+      "LINEAGE_FALLBACK": 0,
+      "LINEAGE_INCOMPLETE": 0,
+      "LINEAGE_STALE": 0,
+      "LINEAGE_CHANGED": 0
+    }
+  },
+  "bmi": {
+    "code_sai": {
+      "bang_duoc_ghi": true,
+      "co_lineage_changed": true,
+      "canh_height_bmi_truoc": true,
+      "canh_height_bmi_sau": false,
+      "do_thi_tro_ve": false
+    },
+    "code_da_sua": {
+      "bang_duoc_ghi": true,
+      "co_lineage_changed": true,
+      "canh_height_bmi_truoc": false,
+      "canh_height_bmi_sau": true,
+      "do_thi_tro_ve": true
+    }
+  },
+  "provenance": {
+    "phien_ban_ai_ready": {
+      "tong": 24,
+      "truy_duoc": 24,
+      "xet_du_lo": 18,
+      "du_lo": 18
+    },
+    "truy_vet_ms": {
+      "ai_ready_encounters/trace_version": {
+        "tb": 439.62605,
+        "p50": 437.5215,
+        "p95": 457.26235
+      },
+      "ai_ready_encounters/source_batches": {
+        "tb": 426.91964999999993,
+        "p50": 425.51250000000005,
+        "p95": 435.28885
+      },
+      "ai_ready_vitals/trace_version": {
+        "tb": 578.5794000000001,
+        "p50": 579.3910000000001,
+        "p95": 609.3185
+      },
+      "ai_ready_vitals/source_batches": {
+        "tb": 557.9147,
+        "p50": 554.3465,
+        "p95": 574.7993
+      },
+      "ai_ready_labs/trace_version": {
+        "tb": 579.4338,
+        "p50": 580.1695,
+        "p95": 609.3303000000001
+      },
+      "ai_ready_labs/source_batches": {
+        "tb": 576.19315,
+        "p50": 575.5535,
+        "p95": 595.2552000000001
+      }
+    },
+    "ghi_ngoai": {
+      "sua_1_o": {
+        "thu": 5,
+        "chan": 5
+      },
+      "xoa_1_dong": {
+        "thu": 5,
+        "chan": 5
+      },
+      "them_1_dong": {
+        "thu": 5,
+        "chan": 5
+      },
+      "ghi_de_ca_bang/noi_dung_y_het": {
+        "thu": 3,
+        "chan": 3
+      },
+      "ghi_de_ca_bang/doi_gia_tri": {
+        "thu": 2,
+        "chan": 2
+      }
+    },
+    "ghi_ngoai_doi_chung": {
+      "thu": 2,
+      "bi_chan_oan": 0
+    },
+    "sua_raw": {
+      "so_tep": 5,
+      "bao_unsubmitted": 5,
+      "bi_loai": 5,
+      "verify_version_chi_ra": 5,
+      "bao_oan": 0,
+      "con_bao_sau_khoi_phuc": 0
+    }
+  },
+  "catalog": {
+    "chinh": {
+      "thay": 4,
+      "tong": 5
+    },
+    "bo_sung": {
+      "thay": 0,
+      "tong": 2
+    },
+    "doi_chung": {
+      "bao_truoc_khi_tao": "0",
+      "bao_oan_luc_co_bang_lau": "",
+      "bao_sau_khi_don": "0",
+      "giay_quet": "1.83"
+    }
+  }
+}

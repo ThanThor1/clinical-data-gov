@@ -1,0 +1,29 @@
+{
+  "thoi_diem": "2026-12-21 15:38:31",
+  "commit": "13591435c1f2c0217c2fa17e1c8ad64dfbff0554",
+  "tag": "1359143",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12500H",
+  "so_core_vat_ly": 12,
+  "so_luong": 16,
+  "ram_gb": 14.8,
+  "ram_trong_gb": 8.2,
+  "dia_trong_gb": 18.8,
+  "he_dieu_hanh": "Ubuntu 26.04 LTS (7.0.0-48-generic)",
+  "java": [
+    "openjdk version \"17.0.21.1\" 2026-11-17"
+  ],
+  "python": "3.14.4",
+  "spark": "4.2.0",
+  "delta_spark": "4.4.1",
+  "deltalake": "1.7.0",
+  "great_expectations": "1.25.0",
+  "pandas": "3.1.2",
+  "numpy": "2.5.5",
+  "metadata_db": "SQLite",
+  "governance_api": "trong tiến trình (TestClient)",
+  "kho": "MinIO http://localhost:9100",
+  "bien_moi_truong": {
+    "SPARK_DRIVER_MEMORY": "4g"
+  },
+  "cac_lan_truoc": []
+}

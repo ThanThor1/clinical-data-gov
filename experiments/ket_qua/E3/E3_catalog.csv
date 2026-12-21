@@ -1,0 +1,8 @@
+don_vi,ma,nhom,tang,ten,kieu,mo_ta,phat_hien,bang_bi_bao,co_vi_pham
+catalog,delta_std_1,chinh,standardized,lau_benh_nhan_sao_chep,delta,bảng Delta ghi tay ở tầng standardized,True,lau_benh_nhan_sao_chep,True
+catalog,delta_std_2,chinh,standardized,lau_xet_nghiem_tam,delta,bảng Delta ghi tay thứ hai ở tầng standardized,True,lau_xet_nghiem_tam,True
+catalog,delta_ai,chinh,ai_ready,lau_dac_trung_24h,delta,bảng Delta ghi tay ở tầng AI-ready,True,lau_dac_trung_24h,True
+catalog,raw_vien_la,chinh,raw,hospital_lau9999,csv,"thư mục viện lạ ở raw, CSV đúng tên và đúng cột mẫu",True,raw_lab_hospital_lau9999; raw_patient_hospital_lau9999; raw_vital_hospital_lau9999,True
+catalog,parquet_ai,chinh,ai_ready,lau_xuat_parquet,parquet,thư mục Parquet không phải Delta ở tầng AI-ready,False,,False
+catalog,delta_gach_duoi,bo_sung,ai_ready,_lau_an,delta,bảng Delta có tên bắt đầu bằng gạch dưới,False,,False
+catalog,raw_ten_tep_la,bo_sung,raw,hospital_lau9999b,csv_ten_la,"thư mục viện lạ ở raw, tên tệp CSV không theo mẫu",False,,False

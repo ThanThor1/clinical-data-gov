@@ -1,0 +1,188 @@
+{
+  "tn": "E3",
+  "ke_hoach": [
+    "nen",
+    "lineage",
+    "lineage_bmi",
+    "truy_vet",
+    "std_doi_chung_dau",
+    "std_sua_1_o_42",
+    "std_sua_1_o_43",
+    "std_sua_1_o_44",
+    "std_sua_1_o_45",
+    "std_sua_1_o_46",
+    "std_xoa_1_dong_42",
+    "std_xoa_1_dong_43",
+    "std_xoa_1_dong_44",
+    "std_xoa_1_dong_45",
+    "std_xoa_1_dong_46",
+    "std_them_1_dong_42",
+    "std_them_1_dong_43",
+    "std_them_1_dong_44",
+    "std_them_1_dong_45",
+    "std_them_1_dong_46",
+    "std_ghi_de_ca_bang_42",
+    "std_ghi_de_ca_bang_43",
+    "std_ghi_de_ca_bang_44",
+    "std_ghi_de_ca_bang_45",
+    "std_ghi_de_ca_bang_46",
+    "std_doi_chung_cuoi",
+    "raw",
+    "catalog",
+    "khoi_phuc_cuoi",
+    "phu_provenance"
+  ],
+  "don_vi": {
+    "nen": {
+      "trang_thai": "XONG",
+      "giay": 252.0,
+      "lan_thu": 1
+    },
+    "lineage": {
+      "trang_thai": "XONG",
+      "giay": 0.2,
+      "lan_thu": 1
+    },
+    "lineage_bmi": {
+      "trang_thai": "XONG",
+      "giay": 390.7,
+      "lan_thu": 1
+    },
+    "truy_vet": {
+      "trang_thai": "XONG",
+      "giay": 63.2,
+      "lan_thu": 1
+    },
+    "std_doi_chung_dau": {
+      "trang_thai": "XONG",
+      "giay": 27.9,
+      "lan_thu": 1
+    },
+    "std_sua_1_o_42": {
+      "trang_thai": "XONG",
+      "giay": 10.3,
+      "lan_thu": 1
+    },
+    "std_sua_1_o_43": {
+      "trang_thai": "XONG",
+      "giay": 9.5,
+      "lan_thu": 1
+    },
+    "std_sua_1_o_44": {
+      "trang_thai": "XONG",
+      "giay": 10.7,
+      "lan_thu": 1
+    },
+    "std_sua_1_o_45": {
+      "trang_thai": "XONG",
+      "giay": 11.5,
+      "lan_thu": 1
+    },
+    "std_sua_1_o_46": {
+      "trang_thai": "XONG",
+      "giay": 10.3,
+      "lan_thu": 1
+    },
+    "std_xoa_1_dong_42": {
+      "trang_thai": "XONG",
+      "giay": 10.2,
+      "lan_thu": 1
+    },
+    "std_xoa_1_dong_43": {
+      "trang_thai": "XONG",
+      "giay": 11.8,
+      "lan_thu": 1
+    },
+    "std_xoa_1_dong_44": {
+      "trang_thai": "XONG",
+      "giay": 11.3,
+      "lan_thu": 1
+    },
+    "std_xoa_1_dong_45": {
+      "trang_thai": "XONG",
+      "giay": 10.0,
+      "lan_thu": 1
+    },
+    "std_xoa_1_dong_46": {
+      "trang_thai": "XONG",
+      "giay": 11.8,
+      "lan_thu": 1
+    },
+    "std_them_1_dong_42": {
+      "trang_thai": "XONG",
+      "giay": 11.1,
+      "lan_thu": 1
+    },
+    "std_them_1_dong_43": {
+      "trang_thai": "XONG",
+      "giay": 11.2,
+      "lan_thu": 1
+    },
+    "std_them_1_dong_44": {
+      "trang_thai": "XONG",
+      "giay": 10.3,
+      "lan_thu": 1
+    },
+    "std_them_1_dong_45": {
+      "trang_thai": "XONG",
+      "giay": 11.5,
+      "lan_thu": 1
+    },
+    "std_them_1_dong_46": {
+      "trang_thai": "XONG",
+      "giay": 10.6,
+      "lan_thu": 1
+    },
+    "std_ghi_de_ca_bang_42": {
+      "trang_thai": "XONG",
+      "giay": 12.4,
+      "lan_thu": 1
+    },
+    "std_ghi_de_ca_bang_43": {
+      "trang_thai": "XONG",
+      "giay": 9.8,
+      "lan_thu": 1
+    },
+    "std_ghi_de_ca_bang_44": {
+      "trang_thai": "XONG",
+      "giay": 11.0,
+      "lan_thu": 1
+    },
+    "std_ghi_de_ca_bang_45": {
+      "trang_thai": "XONG",
+      "giay": 9.6,
+      "lan_thu": 1
+    },
+    "std_ghi_de_ca_bang_46": {
+      "trang_thai": "XONG",
+      "giay": 12.2,
+      "lan_thu": 1
+    },
+    "std_doi_chung_cuoi": {
+      "trang_thai": "XONG",
+      "giay": 30.1,
+      "lan_thu": 1
+    },
+    "raw": {
+      "trang_thai": "XONG",
+      "giay": 424.1,
+      "lan_thu": 1
+    },
+    "catalog": {
+      "trang_thai": "XONG",
+      "giay": 8.0,
+      "lan_thu": 1
+    },
+    "khoi_phuc_cuoi": {
+      "trang_thai": "XONG",
+      "giay": 140.1,
+      "lan_thu": 1
+    },
+    "phu_provenance": {
+      "trang_thai": "XONG",
+      "giay": 13.1,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-21 16:06:17"
+}
