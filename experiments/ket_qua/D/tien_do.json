@@ -1,0 +1,20 @@
+{
+  "tn": "D",
+  "ke_hoach": [
+    "quet_raw",
+    "chay_sach"
+  ],
+  "don_vi": {
+    "quet_raw": {
+      "trang_thai": "XONG",
+      "giay": 26.5,
+      "lan_thu": 1
+    },
+    "chay_sach": {
+      "trang_thai": "XONG",
+      "giay": 298.4,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-21 14:42:11"
+}
