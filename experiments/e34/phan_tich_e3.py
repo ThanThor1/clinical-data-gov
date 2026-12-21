@@ -1,4 +1,4 @@
-"""E3 - bảng và hình. Phép so lineage làm lại ở đây từ lineage_chuan.csv hiện tại: tác giả sửa chuẩn thì chỉ cần chạy lại phân tích."""
+"""E3 - bảng và hình. Phép so lineage làm lại ở đây từ lineage_chuan.csv: không cần chạy lại pipeline."""
 
 import os
 
@@ -8,11 +8,9 @@ import yaml
 from experiments.chung import duong_dan as dd
 from experiments.chung.bao_cao import bang_md, doc_bang, ghi_bao_cao, hinh
 from experiments.chung.khung import doc_csv, ghi_csv
-from experiments.chung.thong_ke import phan_vi, pt, wilson_chu
+from experiments.chung.thong_ke import phan_vi, wilson_chu
 from experiments.e34 import so_canh
 
-CACH = {"tat_ca": "mọi cạnh, không xét loại", "chi_truc_tiep": "chỉ cạnh trực tiếp",
-        "ca_loai": "mọi cạnh, phải đúng cả loại"}
 KIEU = {"sua_1_o": "sửa 1 ô", "xoa_1_dong": "xóa 1 dòng", "them_1_dong": "thêm 1 dòng", "ghi_de_ca_bang": "ghi đè cả bảng"}
 
 
@@ -36,43 +34,47 @@ def _so_nguyen(df, *cot):
 
 
 def _lineage(thu_muc: str, tep_chuan: str) -> tuple[list[str], dict]:
+    """L1..L5 chấm riêng (quyết định ghi trong lineage_chuan.md trước khi so với hệ thống); không có con số gộp."""
     thu_dong = doc_csv(os.path.join(thu_muc, "E3_canh_he_thong.csv"))
     if not thu_dong:
         return [], {}
-    chuan, thu, cot_ai = so_canh.doc_chuan(tep_chuan), so_canh.canh_cua(thu_dong), cot_ai_ready()
+    chuan, pv, thu, cot_ai = so_canh.doc_chuan(tep_chuan), so_canh.doc_pham_vi(tep_chuan), so_canh.canh_cua(thu_dong), cot_ai_ready()
+    kq = so_canh.cham(pv, thu)
+    chinh = {ma: {k: len(v) if isinstance(v, list) else v for k, v in d.items()} for ma, d in kq.items()}
+    chinh["L4"]["co_so_nguon"] = any(d["bang_nguon"] == so_canh.NGUON_GOC for d in thu_dong)
 
-    def loc(canh, dk):
-        return {k: v for k, v in canh.items() if dk(k)}
-
-    pham_vi = {"toàn bộ": (chuan, thu),
-               "raw → standardized → AI-ready": tuple(loc(c, lambda k: k[0] != so_canh.NGUON_GOC) for c in (chuan, thu)),
-               "Challenge 2012 → raw": tuple(loc(c, lambda k: k[0] == so_canh.NGUON_GOC) for c in (chuan, thu)),
-               "chỉ cạnh trên đường tới cột AI-ready": tuple(so_canh.tren_duong_toi_ai(c, cot_ai) for c in (chuan, thu))}
-    bang, chinh = [], {}
-    for ten, (a, b) in pham_vi.items():
-        for cach, k in so_canh.so_sanh(a, b).items():
-            chinh.setdefault(ten, {})[cach] = k
-            bang.append({"Phạm vi": ten, "Cách so": CACH[cach], "Cạnh chuẩn": k["so_canh_chuan"],
-                         "Cạnh hệ thống": k["so_canh_he_thong"], "Đúng": k["dung"], "Thừa": k["thua"], "Thiếu": k["thieu"],
-                         "Precision": pt(k["precision"]), "Recall": pt(k["recall"])})
-    lech = so_canh.canh_lech(chuan, thu)
-    ghi_csv(os.path.join(thu_muc, "E3_canh_lech.csv"), lech, list(lech[0]) if lech else ["lech"])
-    doan = ["## Lineage: so với đồ thị chuẩn soạn tay (lineage_chuan.csv)", bang_md(pd.DataFrame(bang)),
-            "Cạnh lấy từ sổ đăng ký nguồn (Challenge 2012 → raw) được hệ thống ghi mặc định là trực tiếp, không phân loại; dòng "
-            "\"phải đúng cả loại\" của phạm vi này vì vậy phản ánh việc hệ thống không có thông tin loại."]
-    truy = {"mọi cạnh": so_canh.truy_ve_raw(chuan, thu, cot_ai),
-            "chỉ cạnh trực tiếp": so_canh.truy_ve_raw(*({k: v for k, v in c.items() if v == so_canh.TRUC_TIEP}
-                                                       for c in (chuan, thu)), cot_ai)}
-    ghi_csv(os.path.join(thu_muc, "E3_cot_ai_truy_ve_raw.csv"), [{"canh_dung": t, **d} for t, ds in truy.items() for d in ds])
-    chinh["cot_ai_ready_truy_ve_raw"] = {t: {k: sum(d[k] for d in ds if d["chuan_co_goc"]) for k in ("truy_duoc", "du_goc", "dung_goc")}
-                                         | {"tong": sum(d["chuan_co_goc"] for d in ds)} for t, ds in truy.items()}
-    doan += ["### Cột AI-ready đi ngược được về cột raw", bang_md(pd.DataFrame([
-        {"Đi theo": t, "Tới ít nhất một cột raw": wilson_chu(k["truy_duoc"], k["tong"]),
-         "Tới đủ mọi cột raw của chuẩn": wilson_chu(k["du_goc"], k["tong"]),
-         "Đúng bằng tập của chuẩn": wilson_chu(k["dung_goc"], k["tong"])} for t, k in chinh["cot_ai_ready_truy_ve_raw"].items()])),
-             f"Mẫu số: các cột mà đồ thị chuẩn cũng đi được về raw, trên tổng {len(cot_ai)} cột AI-ready."]
+    def dong(ma):
+        d = kq[ma]
+        return {"Phép đo": f"{ma}: {so_canh.PHEP_DO[ma]}", "Cạnh chuẩn": d["so_canh_chuan"], "Cạnh hệ thống": d["so_canh_he_thong"], "Đúng": d["dung"],
+                "Thừa": len(d["thua"]), "Thiếu": len(d["thieu"]), "Precision": wilson_chu(d["dung"], d["so_canh_he_thong"]) if ma != "L3" else "-",
+                "Recall": wilson_chu(d["dung"], d["so_canh_chuan"]) if ma != "L3" else f"{d['dung']}/{d['so_canh_chuan']}"}
+    doan = ["## Lineage: so với đồ thị chuẩn soạn tay (lineage_chuan.csv)", "Bốn phép đo tách riêng, không gộp thành một con số.",
+            bang_md(pd.DataFrame([dong(ma) for ma in so_canh.PHEP_DO]))]
+    lech = so_canh.canh_lech(pv, thu)
+    ghi_csv(os.path.join(thu_muc, "E3_canh_lech.csv"), lech, list(lech[0]) if lech else ["phep_do"])
     if lech:
-        doan += [f"### Cạnh thừa, thiếu, sai loại ({len(lech)}; đủ trong E3_canh_lech.csv)", bang_md(pd.DataFrame(lech))]
+        doan += [f"### Cạnh thừa, thiếu ({len(lech)})", bang_md(pd.DataFrame(lech)),
+                 "Cạnh khác loại hiện hai lần: thiếu ở phép đo này, thừa ở phép đo kia."]
+    liet = [k for k, x in pv.items() if x == so_canh.LIET_KE]
+    co = [k for k in liet if k in thu]
+    chinh["L4_liet_ke"] = {"so_canh": len(liet), "so_nguon_co_ghi": len(co)}
+    doan += [f"### L4: {len(liet)} cạnh gián tiếp của bộ chuyển (chỉ liệt kê, KHÔNG tính vào tỷ lệ)",
+             "**Ngoài phạm vi quan sát của OpenLineage theo thiết kế**: bộ chuyển Challenge 2012 chạy bằng pandas, ngoài Spark, hệ thống chỉ biết qua sổ "
+             f"đăng ký nguồn. {len(co)} cạnh trong số này có mặt trong sổ nguồn (đổi mã theo bảng tra)"
+             + (": " + ", ".join(f"{k[1]} → {k[3]}" for k in co) if co else "") + "; không tính đúng, cũng không tính thừa.",
+             bang_md(pd.DataFrame([{"Đích": f"{b}.{c}", "Cột nguồn chỉ chọn nhánh / gom / lọc": ", ".join(sorted(k[1] for k in liet if k[2:] == (b, c)))}
+                                   for b, c in sorted({k[2:] for k in liet})]))]
+    he, goc = so_canh.l5(thu, cot_ai), {(d["bang"], d["cot"]): d["cot_nguon"] for d in so_canh.l5(chuan, cot_ai)}
+    ghi_csv(os.path.join(thu_muc, "E3_cot_ai_truy_ve_nguon.csv"), [
+        {"bang": d["bang"], "cot": d["cot"], "truy_duoc": bool(d["cot_nguon"]), "chuan_truy_duoc": bool(goc[(d["bang"], d["cot"])]),
+         "cot_nguon": "; ".join(d["cot_nguon"]), "cot_nguon_chuan": "; ".join(goc[(d["bang"], d["cot"])])} for d in he])
+    khong = [f"{b}.{c}" for (b, c), x in goc.items() if not x]
+    chinh["L5"] = {"truy_duoc": sum(bool(d["cot_nguon"]) for d in he), "tong": len(he), "chuan_truy_duoc": len(he) - len(khong),
+                   "he_thong_khong_truy_duoc": [f"{d['bang']}.{d['cot']}" for d in he if not d["cot_nguon"]]}
+    doan += ["### L5: cột AI-ready truy được về ít nhất một cột nguồn, chỉ đi qua cạnh trực tiếp",
+             f"{wilson_chu(chinh['L5']['truy_duoc'], len(he))} cột. Chính đồ thị chuẩn đạt {len(he) - len(khong)}/{len(he)}"
+             + (f": {', '.join(khong)} chỉ nối về nguồn bằng cạnh gián tiếp (giá trị do điều kiện chọn ra)." if khong else ".")
+             + (f" Hệ thống không truy được: {', '.join(chinh['L5']['he_thong_khong_truy_duoc'])}." if chinh["L5"]["he_thong_khong_truy_duoc"] else "")]
     vp = doc_bang(thu_muc, "E3_lineage_vi_pham.csv")
     if len(vp):
         chinh["vi_pham"] = {d["error_type"]: int(d["so_vi_pham"]) for _, d in vp.iterrows()}
@@ -170,20 +172,18 @@ def phan_tich(thu_muc: str, thu_nhanh: bool = False, tep_chuan: str = so_canh.TE
         doan += d
         if k:
             chinh[ten] = k
-    if "toàn bộ" in chinh.get("lineage", {}):
+    if "L1" in chinh.get("lineage", {}):
         def ve(ax):
-            pv = [(t, v) for t, v in chinh["lineage"].items() if isinstance(v, dict) and "tat_ca" in v]
-            nhan = [f"{t}\n({CACH[c]})" for t, _ in pv for c in ("tat_ca", "chi_truc_tiep")]
+            ma = ("L1", "L2", "L4")
             for i, (chi_so, ten) in enumerate((("precision", "Precision"), ("recall", "Recall"))):
-                gt = [(v[c][chi_so] or 0) * 100 for _, v in pv for c in ("tat_ca", "chi_truc_tiep")]
-                cot = ax.barh([y + (i - 0.5) * 0.38 for y in range(len(gt))], gt, height=0.36, label=ten)
-                ax.bar_label(cot, fmt="%.0f", fontsize=7)
-            ax.set_yticks(range(len(nhan)), nhan, fontsize=7)
+                cot = ax.barh([y + (i - 0.5) * 0.38 for y in range(3)], [(chinh["lineage"][m][chi_so] or 0) * 100 for m in ma], height=0.36, label=ten)
+                ax.bar_label(cot, fmt="%.0f", fontsize=8)
+            ax.set_yticks(range(3), ["L1: trực tiếp, trong Spark", "L2: gián tiếp, trong Spark", "L4: Challenge 2012 → raw"], fontsize=8)
             ax.invert_yaxis()
             ax.set_xlim(0, 112)
             ax.set_xlabel("%")
             ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncols=2, fontsize=8, frameon=False)
-        doan.append(hinh(thu_muc, "E3_lineage", ve, cao=5))
+        doan.append(hinh(thu_muc, "E3_lineage", ve, cao=3.2))
     ghi = chinh.get("provenance", {}).get("ghi_ngoai")
     if ghi:
         def ve_ghi(ax):

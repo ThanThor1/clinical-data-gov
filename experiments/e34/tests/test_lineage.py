@@ -1,7 +1,7 @@
 import os
 import re
+from collections import Counter
 
-import pytest
 import yaml
 
 from experiments.e34 import so_canh
@@ -58,10 +58,18 @@ def test_can_cu_tro_toi_dong_that_co_nhac_ten_cot():
         assert any(t in doan for t in (d["cot_nguon"], d["cot_dich"], "_id", "_phut", "_file", "lab", 'apache"')), d
 
 
-def test_moi_cot_ai_ready_truy_ve_raw_theo_chuan():
-    chuan = so_canh.doc_chuan()
-    kq = so_canh.truy_ve_raw(chuan, chuan, cot_ai_ready())
-    assert len(kq) == 23 and all(d["truy_duoc"] and d["dung_goc"] for d in kq)
+def test_pham_vi_dung_quy_uoc_va_so_canh_da_chot():
+    pv = so_canh.doc_pham_vi()
+    for k, loai in so_canh.doc_chuan().items():
+        he = so_canh.pham_vi_he_thong(k, loai)
+        assert pv[k] == (so_canh.LIET_KE if he == "L4" and loai == "gian_tiep" else he), k
+    assert Counter(pv.values()) == {"L1": 47, "L2": 26, "L3": 6, "L4": 36, "L4_liet_ke": 48}
+
+
+def test_l5_cua_chinh_do_thi_chuan():
+    kq = so_canh.l5(so_canh.doc_chuan(), cot_ai_ready())
+    assert len(kq) == 23
+    assert {(d["bang"], d["cot"]) for d in kq if not d["cot_nguon"]} == {("ai_ready_encounters", "gender"), ("ai_ready_encounters", "source_system")}
 
 
 def _he(bn, cn, bd, cd, kind="direct", origin="openlineage"):
@@ -80,23 +88,21 @@ def test_gop_vien_va_nguon_goc():
     assert {d["so_canh_goc"] for d in kq} == {1, 2}
 
 
-def test_so_sanh_va_lech():
+def test_cham_tach_tung_phep_do():
     a, b, c, d = (("s", x, "t", x) for x in "abcd")
-    chuan = {a: "truc_tiep", b: "gian_tiep", c: "truc_tiep"}
-    thu = {a: "truc_tiep", b: "truc_tiep", d: "gian_tiep"}
-    k = so_canh.so_sanh(chuan, thu)
-    assert (k["tat_ca"]["dung"], k["tat_ca"]["thua"], k["tat_ca"]["thieu"]) == (2, 1, 1)
-    assert k["chi_truc_tiep"]["precision"] == 0.5 and k["chi_truc_tiep"]["recall"] == 0.5
-    assert k["ca_loai"]["dung"] == 1 and k["ca_loai"]["recall"] == pytest.approx(1 / 3)
-    assert sorted(x["lech"] for x in so_canh.canh_lech(chuan, thu)) == ["sai_loai", "thieu", "thua"]
-    assert so_canh.so_sanh({}, {})["tat_ca"]["precision"] is None
+    tep, goc, ma = ("raw_x", "_file", "t", "source_batch"), (so_canh.NGUON_GOC, "HR", "raw_x", "h"), (so_canh.NGUON_GOC, "Gender", "raw_x", "g")
+    pv = {a: "L1", b: "L2", c: "L1", tep: "L3", goc: "L4", ma: "L4_liet_ke"}
+    thu = {a: "truc_tiep", b: "truc_tiep", d: "gian_tiep", tep: "truc_tiep", goc: "truc_tiep", ma: "truc_tiep"}
+    k = so_canh.cham(pv, thu)
+    assert (k["L1"]["dung"], k["L1"]["thua"], k["L1"]["thieu"]) == (1, [b], [c]) and k["L1"]["precision"] == k["L1"]["recall"] == 0.5
+    assert (k["L2"]["dung"], k["L2"]["thua"], k["L2"]["thieu"]) == (0, [d], [b])
+    assert k["L3"]["dung"] == 1 and (k["L4"]["precision"], k["L4"]["recall"], k["L4"]["bo_qua"]) == (1, 1, [ma])
+    assert [x["ghi_chu"] != "" for x in so_canh.canh_lech(pv, thu)] == [False, True, True, False]
+    assert so_canh.cham({}, {})["L1"]["precision"] is None
 
 
-def test_truy_ve_raw_va_duong_toi_ai():
-    chuan = {("raw_x_hospital_*", "p", "std", "p"): "truc_tiep", ("raw_x_hospital_*", "q", "std", "p"): "gian_tiep",
-             ("std", "p", "ai", "p"): "truc_tiep", ("raw_x_hospital_*", "z", "std", "khong_dung"): "truc_tiep"}
-    thu = {k: v for k, v in chuan.items() if k[1] != "q"}
-    kq = so_canh.truy_ve_raw(chuan, thu, [("ai", "p"), ("ai", "khong_co")])
-    assert (kq[0]["truy_duoc"], kq[0]["du_goc"], kq[0]["goc_thieu"]) == (True, False, "raw_x_hospital_*.q")
-    assert not kq[1]["truy_duoc"]
-    assert len(so_canh.tren_duong_toi_ai(chuan, [("ai", "p")])) == 3
+def test_l5_chi_di_qua_canh_truc_tiep():
+    canh = {("raw_x_hospital_*", "p", "std", "p"): "truc_tiep", ("std", "p", "ai", "p"): "truc_tiep",
+            ("raw_x_hospital_*", "q", "std", "q"): "gian_tiep", ("std", "q", "ai", "q"): "truc_tiep",
+            ("raw_x_hospital_*", "_file", "std", "f"): "truc_tiep", ("std", "f", "ai", "f"): "truc_tiep"}
+    assert [d["cot_nguon"] for d in so_canh.l5(canh, [("ai", "p"), ("ai", "q"), ("ai", "f")])] == [["raw_x_hospital_*.p"], [], []]

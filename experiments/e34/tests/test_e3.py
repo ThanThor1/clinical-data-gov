@@ -166,11 +166,10 @@ def test_phan_tich_tren_csv_gia(tmp_path):
                              chay_e3.dong_std("sua_1_o", 43, c, "", kq.lot, "chạy lại pipeline"),
                              chay_e3.dong_std("doi_chung", "", {}, "", kq.lot, "")]})
     k = phan_tich_e3.phan_tich(str(tmp_path), True)
-    t = k["lineage"]["toàn bộ"]["tat_ca"]
-    assert (t["so_canh_chuan"], t["dung"], t["thua"], t["thieu"]) == (len(chuan), len(chuan) - 1, 1, 1)
-    # bmi vẫn về được raw qua cân nặng nhưng thiếu cột gốc chiều cao
-    truy = k["lineage"]["cot_ai_ready_truy_ve_raw"]["mọi cạnh"]
-    assert truy["truy_duoc"] == truy["tong"] == 23 and truy["du_goc"] == 22
+    t = k["lineage"]
+    assert (t["L1"]["so_canh_chuan"], t["L1"]["dung"], t["L1"]["thua"], t["L1"]["thieu"]) == (47, 46, 1, 1)
+    assert t["L2"]["recall"] == t["L2"]["precision"] == 1 and t["L3"]["dung"] == 6 and t["L4"]["dung"] == 36
+    assert t["L4_liet_ke"] == {"so_canh": 48, "so_nguon_co_ghi": 48} and t["L5"]["truy_duoc"] == t["L5"]["chuan_truy_duoc"] == 21
     assert k["provenance"]["ghi_ngoai"]["sua_1_o"] == {"thu": 2, "chan": 1}
     assert k["provenance"]["ghi_ngoai_doi_chung"] == {"thu": 1, "bi_chan_oan": 0}
     json.dumps(k)

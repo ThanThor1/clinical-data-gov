@@ -48,36 +48,60 @@ def canh_cua(dong: list[dict]) -> dict[tuple, str]:
     return {(d["bang_nguon"], d["cot_nguon"], d["bang_dich"], d["cot_dich"]): d["loai"] for d in dong}
 
 
-def _dem(chuan: set, thu: set) -> dict:
-    dung = len(chuan & thu)
-    return {"so_canh_chuan": len(chuan), "so_canh_he_thong": len(thu), "dung": dung, "thua": len(thu - chuan),
-            "thieu": len(chuan - thu), "precision": dung / len(thu) if thu else None,
-            "recall": dung / len(chuan) if chuan else None}
+PHEP_DO = {"L1": "cạnh trực tiếp trong pipeline Spark (không gồm _file)", "L2": "cạnh gián tiếp trong pipeline Spark",
+           "L3": "_file → source_hospital / source_batch (siêu dữ liệu)", "L4": "Challenge 2012 → raw, cạnh trực tiếp (so với sổ nguồn)"}
+LIET_KE = "L4_liet_ke"
 
 
-def so_sanh(chuan: dict, thu: dict) -> dict[str, dict]:
+def doc_pham_vi(tep: str = TEP_CHUAN) -> dict[tuple, str]:
+    """{cạnh chuẩn: L1 | L2 | L3 | L4 | L4_liet_ke}."""
+    return {(d["bang_nguon"], d["cot_nguon"], d["bang_dich"], d["cot_dich"]): d["pham_vi"] for d in doc_csv(tep)}
+
+
+def pham_vi_he_thong(canh: tuple, loai: str) -> str:
+    """Phép đo mà một cạnh hệ thống thuộc về, chỉ theo nguồn, cột và loại HỆ THỐNG ghi (không nhìn chuẩn)."""
+    if canh[0] == NGUON_GOC:
+        return "L4"
+    if canh[1] == "_file":
+        return "L3"
+    return "L1" if loai == TRUC_TIEP else "L2"
+
+
+def cham(chuan_pv: dict[tuple, str], thu: dict[tuple, str]) -> dict[str, dict]:
     """
-    Ba cách so:
-      tat_ca        mọi cạnh, không xét loại
-      chi_truc_tiep chỉ cạnh trực tiếp ở cả hai phía
-      ca_loai       mọi cạnh, cạnh đúng phải đúng cả loại trực tiếp / gián tiếp
+    Chấm RIÊNG từng phép đo, không có con số gộp. Mỗi phép: cạnh chuẩn, cạnh hệ thống, đúng, thừa, thiếu, precision, recall và danh sách.
+    Sai loại (chuẩn trực tiếp, hệ thống ghi gián tiếp hoặc ngược lại) là thiếu ở phép này và thừa ở phép kia.
+    L4: cạnh hệ thống trùng một cạnh gián tiếp chỉ liệt kê của chuẩn không tính đúng cũng không tính thừa (sổ nguồn không ghi loại).
     """
-    def truc_tiep(canh):
-        return {k for k, loai in canh.items() if loai == TRUC_TIEP}
+    kq = {}
+    liet_ke = {k for k, pv in chuan_pv.items() if pv == LIET_KE}
+    for ma in PHEP_DO:
+        a = {k for k, pv in chuan_pv.items() if pv == ma}
+        b = {k for k, loai in thu.items() if pham_vi_he_thong(k, loai) == ma}
+        bo_qua = b & liet_ke
+        b -= bo_qua
+        kq[ma] = {"so_canh_chuan": len(a), "so_canh_he_thong": len(b), "dung": len(a & b), "precision": len(a & b) / len(b) if b else None,
+                  "recall": len(a & b) / len(a) if a else None, "thua": sorted(b - a), "thieu": sorted(a - b), "bo_qua": sorted(bo_qua)}
+    return kq
 
-    return {"tat_ca": _dem(set(chuan), set(thu)), "chi_truc_tiep": _dem(truc_tiep(chuan), truc_tiep(thu)),
-            "ca_loai": _dem(set(chuan.items()), set(thu.items()))}
+
+def canh_lech(chuan_pv: dict, thu: dict) -> list[dict]:
+    """Danh sách cạnh thừa / thiếu của từng phép đo; ghi chú khi lệch chỉ vì khác loại trực tiếp / gián tiếp."""
+    dong = []
+    for ma, k in cham(chuan_pv, thu).items():
+        for kieu in ("thieu", "thua"):
+            for c in k[kieu]:
+                ben_kia = c in thu if kieu == "thieu" else c in chuan_pv
+                dong.append({"phep_do": ma, "lech": kieu, "bang_nguon": c[0], "cot_nguon": c[1], "bang_dich": c[2], "cot_dich": c[3],
+                             "loai_he_thong": thu.get(c, ""), "ghi_chu": "có ở cả hai bên, khác loại" if ben_kia else ""})
+    return dong
 
 
-def canh_lech(chuan: dict, thu: dict) -> list[dict]:
-    """Danh sách cạnh thừa / thiếu / sai loại."""
-    def dong(kieu, k, a, b):
-        return {"lech": kieu, "bang_nguon": k[0], "cot_nguon": k[1], "bang_dich": k[2], "cot_dich": k[3],
-                "loai_chuan": a, "loai_he_thong": b}
-
-    return ([dong("thieu", k, chuan[k], "") for k in sorted(set(chuan) - set(thu))]
-            + [dong("thua", k, "", thu[k]) for k in sorted(set(thu) - set(chuan))]
-            + [dong("sai_loai", k, chuan[k], thu[k]) for k in sorted(set(chuan) & set(thu)) if chuan[k] != thu[k]])
+def l5(canh: dict[tuple, str], cot_ai: list[tuple[str, str]]) -> list[dict]:
+    """Mỗi cột AI-ready: các cột nguồn (raw hoặc nguồn gốc) đi ngược tới được CHỈ qua cạnh trực tiếp, không kể _file."""
+    tt = [k for k, loai in canh.items() if loai == TRUC_TIEP and k[1] != "_file"]
+    return [{"bang": b, "cot": c, "cot_nguon": sorted(f"{t}.{x}" for t, x in nguon_goc(tt, (b, c)) if t.startswith("raw_") or t == NGUON_GOC)}
+            for b, c in cot_ai]
 
 
 def nguon_goc(canh, dich: tuple[str, str]) -> set[tuple[str, str]]:
@@ -92,25 +116,3 @@ def nguon_goc(canh, dich: tuple[str, str]) -> set[tuple[str, str]]:
                 da_qua.add(n)
                 cho.append(n)
     return da_qua
-
-
-def tren_duong_toi_ai(canh: dict, cot_ai: list[tuple[str, str]]) -> dict:
-    """Các cạnh nằm trên đường tới một cột AI-ready."""
-    toi = set(cot_ai)
-    for c in cot_ai:
-        toi |= nguon_goc(canh, c)
-    return {k: loai for k, loai in canh.items() if (k[2], k[3]) in toi}
-
-
-def truy_ve_raw(chuan: dict, thu: dict, cot_ai: list[tuple[str, str]]) -> list[dict]:
-    """
-    Mỗi cột AI-ready: đồ thị hệ thống đi ngược được tới cột raw nào, so với chuẩn. truy_duoc = tới ít nhất một cột raw;
-    du_goc = tới mọi cột raw mà chuẩn có; dung_goc = đúng bằng tập của chuẩn. chuan_co_goc = False: chính chuẩn cũng không đi được về
-    raw (khi chỉ theo cạnh trực tiếp: cột chỉ có cạnh gián tiếp) -> không tính vào mẫu số.
-    """
-    kq = []
-    for bang, cot in cot_ai:
-        a, b = ({f"{t}.{c}" for t, c in nguon_goc(d, (bang, cot)) if t.startswith("raw_")} for d in (chuan, thu))
-        kq.append({"bang": bang, "cot": cot, "chuan_co_goc": bool(a), "truy_duoc": bool(b), "du_goc": bool(b) and a <= b, "dung_goc": bool(b) and a == b,
-                   "goc_thieu": "; ".join(sorted(a - b)), "goc_thua": "; ".join(sorted(b - a))})
-    return kq
