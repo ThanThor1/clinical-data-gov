@@ -440,7 +440,7 @@ def phan_tich(thu_muc: str, thu_nhanh: bool) -> dict:
         f"{_chu_fpr(f['theo_lo_chan'])}; chặn hoặc cảnh báo {_chu_fpr(f['theo_lo_chan_hoac_canh_bao'])}."
         f"\n\nFPR theo (lần chạy x lô) gộp {f['so_lan_chay']} lần chạy. Phép kiểm là TẤT ĐỊNH: cùng lô, cùng luật cho cùng kết quả ở "
         "mọi lần chạy, nên các lần lặp không độc lập và khoảng tin cậy theo (lần chạy x lô) hẹp giả tạo; dùng số theo lô để kết "
-        "luận. Cùng lý do, hai seed trên một viện và ba lần lặp lỗi code cũng không phải mẫu độc lập.")
+        "luận. Cùng lý do, hai seed trên một viện cũng không phải mẫu độc lập.")
     if len(t["bao_oan"]):
         o = t["bao_oan"]
         g = (o.groupby(["loai_bang", "error_type", "severity", "cot"])
