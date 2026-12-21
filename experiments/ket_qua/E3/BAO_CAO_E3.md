@@ -178,3 +178,8 @@ Phát hiện 5 mục chính: 4/5; mục bổ sung: 0/2.
 ![E3_lineage](E3_lineage.png)
 
 ![E3_ghi_ngoai](E3_ghi_ngoai.png)
+
+
+## Sửa harness
+
+- `experiments/docker-compose.yml` (commit `1359143`): đổi image dịch vụ `minio` từ `minio/minio:RELEASE.2024-06-13T22-53-53Z` sang `ghcr.io/coollabsio/minio:latest` do Docker Hub trả lỗi `pull access denied for minio/minio, repository does not exist` và máy đã có sẵn `ghcr.io/coollabsio/minio:latest`.
