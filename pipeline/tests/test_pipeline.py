@@ -13,6 +13,7 @@ import lake
 from catalog_access import AccessDenied, get_audit_logs, get_dataset, read_table
 from governance import provenance as pv
 from governance.violation_engine import get_violations
+from governance_client.tiep_nhan import bao_tep_nen_tang
 from pipeline import build_ai_ready, inject_errors, run_pipeline, standardize
 
 AI_ENC, AI_VIT, AI_LAB = build_ai_ready.AI_ENC, build_ai_ready.AI_VIT, build_ai_ready.AI_LAB
@@ -87,7 +88,7 @@ def test_chay_lai_dung_lai_ho_so_cu(mt, spark):
     assert (kq_1["ho_so_moi_tinh"], kq_2["ho_so_moi_tinh"]) == (27, 0)
     assert kq_2["bi_chan"] == [] and len(ai_2) == 95
 
-    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"])
+    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"], db_path=mt["db"])
     kq_3, _ = _chay(mt, spark)
     assert kq_3["ho_so_moi_tinh"] == 1                                         # chỉ file vừa bị sửa
 
@@ -106,7 +107,7 @@ def test_provenance_truy_nguoc_ve_27_lo(mt, spark):
 def test_time_travel_kiem_tra_lai_phien_ban_cu(mt, spark):
     _chay(mt, spark)
     cu = pv.get_latest_version(AI, mt["db"])
-    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"])
+    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"], db_path=mt["db"])
     _chay(mt, spark)
     moi = pv.get_latest_version(AI, mt["db"])
     assert (cu["table_version"], moi["table_version"]) == (0, 1) and cu["checksum"] != moi["checksum"]
@@ -119,7 +120,7 @@ def test_time_travel_kiem_tra_lai_phien_ban_cu(mt, spark):
     assert "raw_patient_hospital_B" in kiem_tra["van_de"][0] and "20-00-00" in kiem_tra["van_de"][0]
 
     # Bệnh viện khôi phục file -> phiên bản 0 của bảng AI-ready lại kiểm tra khớp hoàn toàn
-    inject_errors.sua_lai("B", mt["raw"], mt["backup"])
+    inject_errors.sua_lai("B", mt["raw"], mt["backup"], db_path=mt["db"])
     assert pv.verify_version(cu["id"], mt["db"]) == {"ok": True, "da_kiem": 20, "van_de": []}
 
 
@@ -154,7 +155,7 @@ def test_sau_khi_chay_nguoi_dung_doc_theo_quyen(mt, spark):
 def test_doi_ten_cot_vien_B_bi_chan_dung_lo(mt, spark):
     _chay(mt, spark)
     so_bn_dot_3 = len(_dot_3(mt, "B"))
-    assert inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"]) == "B"
+    assert inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"], db_path=mt["db"]) == "B"
     kq, ai_df = _chay(mt, spark)
 
     assert len(kq["bi_chan"]) == 1 and kq["bi_chan"][0].startswith("raw_patient_hospital_B / ")
@@ -170,14 +171,14 @@ def test_doi_ten_cot_vien_B_bi_chan_dung_lo(mt, spark):
     # Lần chạy chuẩn hóa có lô bị chặn nhưng vẫn ra được bảng -> PARTIAL
     assert _trang_thai(mt, run_id) == "PARTIAL"
 
-    inject_errors.sua_lai("B", mt["raw"], mt["backup"])
+    inject_errors.sua_lai("B", mt["raw"], mt["backup"], db_path=mt["db"])
     kq, ai_df = _chay(mt, spark)
     assert kq["bi_chan"] == [] and len(ai_df) == 95
 
 
 def test_nhip_tim_500_chan_lo_vital_giu_benh_nhan(mt, spark):
     _chay(mt, spark)
-    inject_errors.gay_loi("nhip_tim_500", mt["raw"], mt["backup"])
+    inject_errors.gay_loi("nhip_tim_500", mt["raw"], mt["backup"], db_path=mt["db"])
     kq, ai_df = _chay(mt, spark)
     assert len(kq["bi_chan"]) == 1 and kq["bi_chan"][0].startswith("raw_vital_hospital_A / ")
     assert len(ai_df) == 95 and _bang_tren_dia(mt, AI_VIT)["heartrate"].max() <= 300
@@ -192,7 +193,7 @@ def test_nhip_tim_500_chan_lo_vital_giu_benh_nhan(mt, spark):
 ])
 def test_cac_loi_con_lai_deu_bi_chan(mt, spark, loi, bang, loai_vi_pham):
     _chay(mt, spark)
-    vien = inject_errors.gay_loi(loi, mt["raw"], mt["backup"])
+    vien = inject_errors.gay_loi(loi, mt["raw"], mt["backup"], db_path=mt["db"])
     so_bn_dot_3 = len(_dot_3(mt, vien))
     kq, ai_df = _chay(mt, spark)
     v = get_violations(mt["db"], severity="BREAKING", run_id=kq["run_id"])
@@ -296,6 +297,7 @@ def test_loi_pipeline_cung_luc_co_lo_moi_van_bi_chan(mt, spark):
     du_lieu = inject_errors.doc_csv(f"{inject_errors.get_batch_3_dir('B', mt['raw'])}/patient.csv")
     du_lieu.loc[0, "age"] = 71                                    # bản sửa hợp lệ của viện B
     inject_errors.ghi_csv(du_lieu, f"{inject_errors.get_batch_3_dir('B', mt['raw'])}/patient.csv")
+    bao_tep_nen_tang(mt["raw"], vien="B", db_path=mt["db"])     # viện B báo gửi lại
     with inject_errors.gay_loi_pipeline("can_nang_pound"):
         kq, _ = _chay(mt, spark)
     breaking = get_violations(mt["db"], severity="BREAKING", since_id=moc)
@@ -326,7 +328,7 @@ def test_duyet_doi_ten_cot_thi_lo_qua_cong_va_dong_vi_pham(mt, spark):
 
     _chay(mt, spark)
     sach = _ai_tren_dia(mt)
-    vien = inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"])
+    vien = inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"], db_path=mt["db"])
     bang = f"raw_patient_hospital_{vien}"
     kq_loi, _ = _chay(mt, spark)
     assert kq_loi["bi_chan"] == [f"{bang} / {inject_errors.get_batch_3_dir(vien, mt['raw']).split('/')[-1]}"]
@@ -532,7 +534,7 @@ def test_glucose_sai_don_vi_qua_gate12_nhung_bi_gate3_chan(mt, spark, monkeypatc
     monkeypatch.setattr(readiness, "MIN_BN_LO", 5)
     _chay(mt, spark)
     sach = _bang_tren_dia(mt, AI_LAB)
-    vien = inject_errors.gay_loi("glucose_mmol", mt["raw"], mt["backup"])
+    vien = inject_errors.gay_loi("glucose_mmol", mt["raw"], mt["backup"], db_path=mt["db"])
     lo = f"hospital_{vien}/{inject_errors.get_batch_3_dir(vien, mt['raw']).split('/')[-1]}"
     moc = max([v["id"] for v in get_violations(mt["db"])], default=0)
     kq_loi, ai_loi = _chay(mt, spark)
@@ -546,7 +548,7 @@ def test_glucose_sai_don_vi_qua_gate12_nhung_bi_gate3_chan(mt, spark, monkeypatc
     assert ai_loi is not None                                       # encounters không có glucose: vẫn được ghi
     pd.testing.assert_frame_equal(_bang_tren_dia(mt, AI_LAB), sach)   # ai_ready_labs giữ phiên bản sạch
 
-    inject_errors.sua_lai(vien, mt["raw"], mt["backup"])
+    inject_errors.sua_lai(vien, mt["raw"], mt["backup"], db_path=mt["db"])
     kq, ai_df = _chay(mt, spark)
     assert ai_df is not None and len(ai_df) == 95
     ids = {v["id"] for v in glucose}
@@ -579,7 +581,7 @@ def test_chay_dinh_ky_chi_chay_khi_co_viec(mt, spark):
     assert run_pipeline.chay(chi_khi_co_moi=True, **tham_so) is None          # không có việc -> bỏ qua
     so_lan = len(pv.get_runs(db_path=mt["db"]))
 
-    inject_errors.gay_loi("thieu_can_nang", mt["raw"], mt["backup"])         # viện gửi lại file đợt 3
+    inject_errors.gay_loi("thieu_can_nang", mt["raw"], mt["backup"], db_path=mt["db"])         # viện gửi lại file đợt 3
     assert run_pipeline.ly_do_can_chay(mt["db"], mt["raw"]) == ["1 file raw bị sửa ở 1 viện (B)"]
     kq2 = run_pipeline.chay(chi_khi_co_moi=True, **tham_so)
     assert kq2["trang_thai"] == "PARTIAL" and len(pv.get_runs(db_path=mt["db"])) == so_lan + 1
@@ -623,7 +625,7 @@ def test_chi_dung_lai_vien_co_thay_doi_va_giong_dung_lai_toan_bo(mt, spark, monk
 
     # Viện B gửi đè đợt 3 (nội dung khác, gate2 chặn): cảnh báo file đã nhận bị sửa; chỉ B được dựng lại, không còn
     # đợt 3 của B
-    inject_errors.gay_loi("thieu_can_nang", mt["raw"], mt["backup"])
+    inject_errors.gay_loi("thieu_can_nang", mt["raw"], mt["backup"], db_path=mt["db"])
     kq_3, _ = _chay(mt, spark)
     assert kq_3["dung_lai"] == ["B"] and kq_3["so_dong"] == 85
     sua = [v for v in get_violations(mt["db"]) if v["error_type"] == "RAW_BATCH_MODIFIED"]

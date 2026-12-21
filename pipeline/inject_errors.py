@@ -185,7 +185,14 @@ def lam_hong(error_type, tep, hat_giong=HAT_GIONG):
     return f"Đã đổi {int(la_glucose.sum())} kết quả glucose sang mmol/L"
 
 
-def inject_error(error_type, hospital, raw_dir=None, backup_dir=None):
+def _bao_gui_lai(hospital, raw_dir, db_path):
+    """Viện (giả lập) gửi lại đợt 3: báo nền tảng tệp đã đổi, nếu không pipeline bỏ qua tệp (UNSUBMITTED_RAW_FILE)."""
+    from governance_client.tiep_nhan import bao_tep_nen_tang
+
+    bao_tep_nen_tang(raw_dir or RAW_DIR, vien=hospital, db_path=db_path)
+
+
+def inject_error(error_type, hospital, raw_dir=None, backup_dir=None, db_path=None):
     if error_type not in TEP_CUA_LOI:
         print("Lỗi không hợp lệ!")
         return
@@ -211,10 +218,11 @@ def inject_error(error_type, hospital, raw_dir=None, backup_dir=None):
         print(f"Đợt 3 của viện {hospital} không có dữ liệu để gây lỗi '{error_type}'")
         return
     ghi_csv(tep[ten_tep], duong_dan)
+    _bao_gui_lai(hospital, raw_dir, db_path)
     print(mo_ta)
 
 
-def sua_lai(hospital, raw_dir=None, backup_dir=None):
+def sua_lai(hospital, raw_dir=None, backup_dir=None, db_path=None):
     """Khôi phục đợt 3 từ backup"""
     batch_dir = get_batch_3_dir(hospital, raw_dir)
     backup_hosp_dir = lake.join(backup_dir or BACKUP_DIR, f"hospital_{hospital}")
@@ -230,6 +238,7 @@ def sua_lai(hospital, raw_dir=None, backup_dir=None):
             dst = lake.join(batch_dir, file)
             lake.copy(src, dst)
             print(f"Đã khôi phục: {file}")
+    _bao_gui_lai(hospital, raw_dir, db_path)
 
 
 # Mỗi loại lỗi gây cho viện có thứ hạng (theo số bệnh nhân) cố định
@@ -261,11 +270,11 @@ def xep_hang_vien(raw_dir=None):
     return sorted(so_benh_nhan, key=lambda m: (-so_benh_nhan[m], int(m) if m.isdigit() else 0, m))
 
 
-def gay_loi(error_type, raw_dir=None, backup_dir=None, vien=None):
+def gay_loi(error_type, raw_dir=None, backup_dir=None, vien=None, db_path=None):
     """Gây lỗi `error_type` cho đợt 3 của viện `vien` (mặc định theo MAPPING_HANG). Trả về mã viện."""
     if vien is None:
         vien = xep_hang_vien(raw_dir)[MAPPING_HANG[error_type] - 1]
-    inject_error(error_type, vien, raw_dir, backup_dir)
+    inject_error(error_type, vien, raw_dir, backup_dir, db_path)
     return vien
 
 

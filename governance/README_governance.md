@@ -46,7 +46,8 @@ Một lô lỗi bị chặn được lưu lại (is_breaking = 1) nhưng **khôn
 
 **Duyệt thay đổi schema:** đổi tên cột là hợp lệ (nội dung không đổi) thì kỹ sư dữ liệu gọi
 `schema_registry.approve_rename(người_duyệt, bảng, cột_mới, cột_hợp_đồng, lý_do)` (hoặc bấm trên dashboard):
-cần quyền ghi bảng đó, có ghi audit, lưu ở `schema_approvals`. Pipeline đổi tên khi đọc file của bảng đó nên lô
+cần vai trò `data_engineer` VÀ quyền ghi bảng đó (bệnh viện ghi được raw của mình nhưng không tự duyệt được; duyệt
+phiên bản code / cấu hình, chấp nhận rủi ro cũng chỉ `data_engineer`), có ghi audit, lưu ở `schema_approvals`. Pipeline đổi tên khi đọc file của bảng đó nên lô
 qua cổng, provenance của lô ghi ánh xạ đã áp, lineage có thêm cạnh từ cột mới.
 
 **Vòng đời vi phạm:** khi một lần chạy kết thúc (`provenance.finish_run` → `violation_engine.update_statuses_after_run`),

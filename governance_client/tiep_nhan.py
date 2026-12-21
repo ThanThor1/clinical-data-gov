@@ -52,6 +52,48 @@ def gui_dot(ma_vien: str, dot: str, tep: dict[str, pd.DataFrame], raw_dir: Optio
         with lake.open(duong_dan, "wb") as f:
             f.write(du_lieu)
         cac_tep.append({"loai": LOAI_THEO_TEP[ten], "duong_dan": to_catalog_path(duong_dan),
-                        "mau_file": to_catalog_path(lake.join(raw_dir, f"hospital_{ma_vien}", "*", ten)),
                         "so_dong": int(len(df)), "checksum": hashlib.sha256(du_lieu).hexdigest()})
+    # Nền tảng tự tính lại đường dẫn (raw/hospital_<mã>/<đợt>/<tệp>) và từ chối nếu khác đường dẫn báo lên
     return ket_noi.goi("ingest.submit", nguoi_gui="", ma_vien=ma_vien, dot=dot, cac_tep=cac_tep, gui_lai=gui_lai)
+
+
+def _dem_va_bam(duong_dan: str) -> tuple[int, str]:
+    """(số dòng dữ liệu không tính tiêu đề, SHA-256) của tệp CSV, đọc một lượt."""
+    bam, so_dong = hashlib.sha256(), 0
+    with lake.open(duong_dan, "rb") as f:
+        for khoi in iter(lambda: f.read(1 << 20), b""):
+            bam.update(khoi)
+            so_dong += khoi.count(b"\n")
+    return max(so_dong - 1, 0), bam.hexdigest()
+
+
+def bao_tep_nen_tang(raw_dir: Optional[str] = None, vien: Optional[str] = None,
+                     db_path: Optional[str] = None) -> int:
+    """
+    Dữ liệu do CHÍNH nền tảng nạp vào raw (dữ liệu demo nạp sẵn: pipeline/ingest_raw; lỗi giả lập / khôi phục:
+    pipeline/inject_errors): báo mọi tệp raw/hospital_<mã>/<đợt>/<tệp> (chỉ viện `vien` nếu truyền) như một lần gửi,
+    để pipeline (chỉ xử lý tệp đã báo gửi) nhận chúng. Chạy bằng token dịch vụ; tệp không đổi thì nền tảng bỏ qua.
+    Trả về số tệp nền tảng ghi nhận mới.
+    """
+    raw_dir = raw_dir or lake.tier_dir("raw")
+    cac_tep = []
+    for thu_muc_vien in sorted(lake.glob(lake.join(raw_dir, f"hospital_{vien}" if vien else "hospital_*"))):
+        ma = lake.basename(thu_muc_vien)[len("hospital_"):]
+        if not lake.isdir(thu_muc_vien):
+            continue
+        for dot in sorted(lake.listdir(thu_muc_vien)):
+            for ten, loai in LOAI_THEO_TEP.items():
+                duong_dan = lake.join(thu_muc_vien, dot, ten)
+                if not lake.isfile(duong_dan):
+                    continue
+                so_dong, checksum = _dem_va_bam(duong_dan)
+                cac_tep.append({"ma_vien": ma, "dot": dot, "loai": loai, "duong_dan": to_catalog_path(duong_dan),
+                                "so_dong": so_dong, "checksum": checksum})
+    if not cac_tep:
+        return 0
+    return ket_noi.goi("ingest.record_platform", cac_tep=cac_tep, db_path=db_path)
+
+
+def ban_gui_moi_nhat(db_path: Optional[str] = None) -> dict[str, str]:
+    """{đường dẫn catalog của tệp: checksum của bản báo gửi mới nhất}."""
+    return ket_noi.goi("ingest.latest", db_path=db_path)

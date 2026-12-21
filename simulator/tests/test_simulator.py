@@ -37,8 +37,10 @@ def _staging(thu_muc, cac_vien=("A", "B"), so_bn=20):
 @pytest.fixture
 def moi_truong(db_path, tmp_path, monkeypatch):
     import catalog_access.init_db as init_db
+    from governance import tiep_nhan
 
     monkeypatch.setattr(init_db, "DEFAULT_DB_PATH", db_path)      # API trong tiến trình dùng DB tạm này
+    monkeypatch.setattr(tiep_nhan, "GOC_RAW", str(tmp_path / "raw"))  # nền tảng tính đường dẫn tệp trong raw tạm
     monkeypatch.delenv("GOVERNANCE_API_URL", raising=False)
     return {"db": db_path, "staging": _staging(tmp_path / "staging"), "raw": str(tmp_path / "raw"),
             "trang_thai": str(tmp_path / "tt.json")}
@@ -116,3 +118,26 @@ def test_tung_buoc_khong_co_viec_va_lan_chay_dang_do(moi_truong):
     assert tung_buoc.bat_dau("Airflow thử") == tung_buoc.MA_BO_QUA      # lần chạy khác còn dở
     provenance.finish_run(run_id, "FAILED")
     assert tung_buoc.bat_dau("Airflow thử") == 0
+
+
+def test_api_bao_gui_tu_choi_duong_dan_vien_khac(moi_truong):
+    """Qua API (token viện A): báo một tệp nằm ở hospital_B, hay loại lạ -> ValueError, audit DENIED, không ghi nhận."""
+    from governance_api.cap_token_benh_vien import cap_token
+    from governance_client.kho import to_catalog_path
+
+    token = cap_token(["A"], 1)
+    dot = "2026-12-06_09-00-00"
+    sai = [
+        {"loai": "patient", "duong_dan": to_catalog_path(os.path.join(moi_truong["raw"], "hospital_B", dot,
+                                                                         "patient.csv")),
+         "so_dong": 1, "checksum": "a" * 64},
+        {"loai": "ghi_chu", "duong_dan": to_catalog_path(os.path.join(moi_truong["raw"], "hospital_A", dot,
+                                                                         "ghi_chu.csv")),
+         "so_dong": 1, "checksum": "a" * 64},
+    ]
+    for tep in sai:
+        with ket_noi.voi_token(token["A"]), pytest.raises(ValueError):
+            ket_noi.goi("ingest.submit", nguoi_gui="", ma_vien="A", dot=dot, cac_tep=[tep])
+        dong = get_audit_logs(limit=1, db_path=moi_truong["db"])[0]
+        assert (dong["ai"], dong["lam_gi"], dong["ket_qua"]) == ("benh_vien_A", "submit:raw", "DENIED")
+    assert get_submissions(db_path=moi_truong["db"]) == []

@@ -7,6 +7,8 @@ Nạp dữ liệu vào tầng RAW (giữ nguyên bản gốc như bệnh viện 
      gốc lấy từ sổ đăng ký nguồn (sources/*.yaml).
      Vị trí file là mẫu data/raw/hospital_<mã>/*/<file>.csv (mỗi đợt một thư mục),
      nhờ vậy read_table đọc được toàn bộ các đợt của một bảng.
+  3. Báo nền tảng các tệp vừa nạp như một lần gửi (raw_submissions, governance_client.tiep_nhan.bao_tep_nen_tang):
+     pipeline chỉ xử lý tệp đã được báo gửi, tệp nằm trong raw mà không ai báo bị bỏ qua (UNSUBMITTED_RAW_FILE).
 
 Chạy: python -m pipeline.ingest_raw   (từ gốc repo)
 """
@@ -20,6 +22,7 @@ import lake
 from governance_client.catalog import register_dataset
 from governance_client.hop_dong import catalog_metadata, source_of_hospital
 from governance_client.kho import to_catalog_path
+from governance_client.tiep_nhan import bao_tep_nen_tang
 from pipeline.split_snapshots import SAVE_DIR as RAW_DIR, danh_sach_vien, split_into_timestamps
 
 # Bản sao lưu của inject_errors chỉ đúng với lần chia đợt hiện tại -> chia lại thì xóa
@@ -53,8 +56,12 @@ def _dem_dong(duong_dan):
 
 
 def register_raw_tables(db_path=None, raw_dir=None):
-    """Đăng ký các bảng raw cho mỗi viện có trong raw_dir. Trả về danh sách tên bảng đã đăng ký."""
+    """
+    Đăng ký các bảng raw cho mỗi viện có trong raw_dir và báo nền tảng các tệp đã nạp (dữ liệu demo do nền tảng tự nạp,
+    ghi raw_submissions để pipeline nhận). Trả về danh sách tên bảng đã đăng ký.
+    """
     raw_dir = raw_dir or RAW_DIR
+    so_tep = bao_tep_nen_tang(raw_dir, db_path=db_path)
     cac_vien = danh_sach_vien(raw_dir)
     da_dang_ky = []
     for vien in cac_vien:
@@ -81,7 +88,7 @@ def register_raw_tables(db_path=None, raw_dir=None):
                 **thong_tin,
             )
             da_dang_ky.append(ten_bang)
-    print(f"  Đã đăng ký {len(da_dang_ky)} bảng raw của {len(cac_vien)} bệnh viện "
+    print(f"  Đã báo gửi {so_tep} tệp raw mới / đổi; đăng ký {len(da_dang_ky)} bảng raw của {len(cac_vien)} bệnh viện "
           f"(cột nhạy cảm theo hợp đồng, ví dụ raw_patient: {catalog_metadata('raw_patient_hospital_x')['sensitive_columns']})")
     return da_dang_ky
 

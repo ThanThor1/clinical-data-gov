@@ -458,7 +458,7 @@ def danh_gia_loi(spark, mt, sach):
     dong = []
     for loai_loi, (loai_bang, loi_ky_vong) in KY_VONG_LOI.items():
         with im_lang():
-            vien = inject_errors.gay_loi(loai_loi, mt.raw, mt.backup)
+            vien = inject_errors.gay_loi(loai_loi, mt.raw, mt.backup, db_path=mt.db)
         bang_raw = f"raw_{loai_bang}_hospital_{vien}"
         gate3 = loi_ky_vong in LOI_GATE3
         # gate1 / gate2: vi phạm ghi vào bảng raw của đúng lô; gate3: ghi vào bảng standardized, mô tả nêu đúng lô
@@ -507,7 +507,7 @@ def danh_gia_loi(spark, mt, sach):
             "thoi_gian_giay": round(giay, 1),
         })
         with im_lang():
-            inject_errors.sua_lai(vien, mt.raw, mt.backup)
+            inject_errors.sua_lai(vien, mt.raw, mt.backup, db_path=mt.db)
 
     bang = pd.DataFrame(dong)
     print(bang.drop(columns=["khong_governance", "chi_tiet_co_gov", "chi_tiet_khong_gov"]).to_string(index=False))
@@ -781,7 +781,7 @@ def danh_gia_hieu_nang(spark, mt, nhanh, pg_goc=None, theo_so_vien=False):
     ket_qua = {"so_lan_do": LAN_DO, "so_core_may": os.cpu_count()}
 
     # (a) Lập hồ sơ mọi lô: pandas từng file vs Spark mỗi loại một job, KHÔNG dùng hồ sơ đã lưu
-    cac_file = standardize.tim_file_gui(mt.raw)
+    cac_file = standardize.tim_file_gui(mt.raw, mt.db)
     t_pandas, t_spark = [], []
     for lan in range(LAN_DO):
         bat_dau = time.perf_counter()
@@ -873,7 +873,7 @@ def danh_gia_hieu_nang(spark, mt, nhanh, pg_goc=None, theo_so_vien=False):
             tam = tempfile.mkdtemp(prefix="danh_gia_so_vien_")
             try:
                 nho = MoiTruong(tam, cac_vien=tat_ca[:so_vien], pg_goc=pg_goc)
-                so_dong = sum(_dem_dong(f.duong_dan) for f in standardize.tim_file_gui(nho.raw))
+                so_dong = sum(_dem_dong(f.duong_dan) for f in standardize.tim_file_gui(nho.raw, nho.db))
                 stop_spark()
                 _, _, _, giay = nho.chay(get_spark("danh-gia-so-vien"), f"đánh giá: {so_vien} viện")
                 nho.don_dep()

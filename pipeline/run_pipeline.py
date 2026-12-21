@@ -61,7 +61,7 @@ def ly_do_can_chay(db_path: Optional[str] = None, raw_dir: Optional[str] = None)
     ly_do = []
     da_ghi = provenance.last_checksums(db_path=db_path)
     moi, bi_sua = [], []
-    for f in standardize.tim_file_gui(raw_dir or standardize.RAW_DIR):
+    for f in standardize.tim_file_gui(raw_dir or standardize.RAW_DIR, db_path):
         cu = da_ghi.get(to_catalog_path(f.duong_dan))
         if cu is None:
             moi.append(f)
