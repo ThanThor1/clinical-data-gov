@@ -30,3 +30,4 @@ từng dòng.
 - 16:10:47: dừng bằng SIGTERM ngay sau khi T018 XONG. Khởi động lại bằng đúng lệnh cũ `python -m experiments.chay --tn E1`.
 - 17:00:17: dừng bằng SIGTERM ngay sau khi T034 XONG (người dùng tắt máy). Mọi đơn vị T đã xong; còn C01–C04 và E1b. Chạy tiếp bằng đúng lệnh cũ.
 - 17:49:30: chạy tiếp sau khi máy khởi động lại (dịch vụ thực nghiệm bật lại bằng docker compose up, dữ liệu MinIO / PostgreSQL giữ nguyên), code `ea69c1e`, bắt đầu từ C01.
+- 18:52: sửa một câu cũ trong báo cáo (`phan_tich.py`: "ba lần lặp lỗi code" không còn đúng) rồi chạy lại phân tích; không đổi số liệu.
