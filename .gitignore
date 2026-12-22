@@ -5,6 +5,9 @@ data/**/*.parquet
 data/01_landing/challenge2012/*
 !data/01_landing/challenge2012/.gitkeep
 
+# Vùng landing trong kho khi LAKE_URI=local (tệp gốc bệnh viện gửi)
+data/landing/
+
 *.db
 __pycache__/
 .venv/

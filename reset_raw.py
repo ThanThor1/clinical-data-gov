@@ -47,7 +47,9 @@ def main(argv=None) -> None:
             if os.path.exists(db_file):
                 os.remove(db_file)
 
-    # 3 tầng + bản sao lưu lỗi giả lập nằm trên kho (MinIO hoặc data/ khi LAKE_URI=local)
+    # Vùng landing, 3 tầng + bản sao lưu lỗi giả lập nằm trên kho (MinIO hoặc data/ khi LAKE_URI=local). Lúc vận hành
+    # không ai xóa tệp trong vùng landing; đây là lệnh đặt lại TOÀN BỘ hệ thống
+    lake.rmtree(lake.landing_dir())
     for ten in ("raw", "standardized", "ai_ready", "_backup_inject"):
         thu_muc = lake.join(lake.lake_root(), ten)
         if lake.exists(thu_muc):

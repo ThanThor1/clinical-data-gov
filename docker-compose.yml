@@ -8,7 +8,7 @@
 #
 #   HỆ SINH THÁI DỮ LIỆU (data ecosystem)
 #     minio             : kho 3 tầng raw / standardized / ai_ready (bucket "lakehouse"); minio-init tạo bucket và
-#                         tài khoản kho của bệnh viện (chỉ ghi được raw/)
+#                         tài khoản kho của bệnh viện (chỉ ghi được raw/ và landing/)
 #     hospital-simulator: các bệnh viện gửi đợt dữ liệu mới vài phút một lần, thỉnh thoảng kèm lỗi, rồi gửi lại
 #                         bản đúng (profile "simulator"); chỉ ghi tệp, mỗi viện một tài khoản benh_vien_<mã>
 #     airflow           : DAG chạy pipeline định kỳ, mỗi bước một task, chỉ chạy khi có đợt mới (profile "airflow",
@@ -86,7 +86,7 @@ services:
       retries: 5
 
   minio-init:
-    # Một lần: bucket + tài khoản kho của bệnh viện chỉ được ghi tiền tố raw/ (ảnh minio có sẵn lệnh mc)
+    # Một lần: bucket + tài khoản kho của bệnh viện chỉ được ghi tiền tố raw/ và landing/ (ảnh minio có sẵn lệnh mc)
     image: ghcr.io/coollabsio/minio:latest
     entrypoint: ["sh", "/khoi_tao.sh"]
     depends_on:
@@ -221,7 +221,7 @@ services:
       governance-api:
         condition: service_healthy
     environment:
-      # Không có token dịch vụ, không có tài khoản quản trị kho: chỉ token của từng viện + tài khoản chỉ-ghi-raw
+      # Không có token dịch vụ, không có tài khoản quản trị kho: chỉ token của từng viện + tài khoản kho chỉ ghi raw/ + landing/
       LAKE_URI: ${LAKE_URI:-s3://lakehouse}
       S3_ENDPOINT: ${S3_ENDPOINT_IN_DOCKER:-http://minio:9000}
       S3_ACCESS_KEY: ${HOSPITAL_S3_ACCESS_KEY:-benh-vien}
