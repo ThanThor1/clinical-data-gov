@@ -96,3 +96,11 @@ def approve_config_version(nguoi_duyet: str, config_version: str, ly_do: str = "
                            db_path: Optional[str] = None) -> None:
     ket_noi.goi("drift.approve_config", nguoi_duyet=nguoi_duyet, config_version=config_version, ly_do=ly_do,
                 db_path=db_path)
+
+
+def get_code_approvals(db_path: Optional[str] = None) -> list[dict]:
+    return ket_noi.goi("drift.code_approvals", db_path=db_path)
+
+
+def get_config_approvals(db_path: Optional[str] = None) -> list[dict]:
+    return ket_noi.goi("drift.config_approvals", db_path=db_path)

@@ -220,6 +220,100 @@ def test_chuyen_vien_phan_tich_khong_duyet_duoc(app):
 
 
 # ---------------------------------------------------------------------------
+# Duyệt phiên bản code / hợp đồng làm lệch đầu ra trên trang Sự cố
+# ---------------------------------------------------------------------------
+
+def _lan_chay_bi_lech(mt, code_version=None):
+    """Một lần chạy mà bộ phát hiện lệch báo cân nặng gấp đôi ở standardized_patients (cùng đầu vào)."""
+    import json
+
+    from catalog_access import audit_context
+    from governance import pipeline_drift, provenance
+
+    truoc = provenance.get_latest_version("standardized_patients", mt["db"])
+    dau_vao = [("batch", b["id"]) for b in provenance.direct_input_batches(truoc["id"], mt["db"])]
+    ho_so = json.loads(truoc["profile_json"])
+    ho_so["cot"]["weight_kg"]["mean"] *= 2
+    ho_so["cot"]["age"]["null_pct"] += 50
+    ma = provenance.start_run("pipeline_service", "thử lệch đầu ra", mt["db"], code_version)
+    with audit_context(run_id=ma, batch=""):
+        pipeline_drift.check_pipeline_drift("standardized_patients", ho_so, dau_vao, mt["db"], code_version=code_version)
+    provenance.finish_run(ma, db_path=mt["db"])
+    return ma
+
+
+def _nut(at, nhan):
+    return next(b for b in at.button if b.label == nhan)
+
+
+def _nhan_tab_duyet_code(at):
+    return next(t.label for t in at.tabs if "Duyệt thay đổi code" in t.label)
+
+
+def test_ky_su_duyet_phien_ban_code_tren_dashboard(app, mt):
+    from governance.pipeline_drift import get_code_approvals
+
+    ma = _lan_chay_bi_lech(mt, "code-thu")
+    at = _mo_trang(app, "su_co")
+    assert _nhan_tab_duyet_code(at).endswith("(1)")
+    lech = next(d.value for d in at.dataframe if "chi_tiet" in d.value.columns)
+    assert len(lech) == 2 and set(lech["bang"]) == {"standardized_patients"} and set(lech["muc"]) == {"Chặn"}
+    assert any(ma in m.value for m in at.markdown)
+    assert any("mọi bảng và mọi cột" in w.value for w in at.warning)
+
+    o_ly_do, o_tich = "sc_ly_do_code_code-thu", "sc_da_xem_code_code-thu"
+    assert at.text_input(key=o_ly_do).value == "" and at.checkbox(key=o_tich).value is False
+    at.checkbox(key=o_tich).check()                                  # có tích, thiếu lý do
+    _nut(at, "Duyệt phiên bản code").click()
+    at.run()
+    assert any("phải ghi lý do" in e.value for e in at.error) and get_code_approvals(mt["db"]) == []
+    at.checkbox(key=o_tich).uncheck()                                # có lý do, chưa tích
+    at.text_input(key=o_ly_do).input("cố ý đổi đơn vị")
+    _nut(at, "Duyệt phiên bản code").click()
+    at.run()
+    assert any("tích ô xác nhận" in e.value for e in at.error) and get_code_approvals(mt["db"]) == []
+
+    at.checkbox(key=o_tich).check()
+    _nut(at, "Duyệt phiên bản code").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Đã duyệt phiên bản code" in s.value for s in at.success)
+    assert [(a["code_version"], a["approved_by"], a["reason"]) for a in get_code_approvals(mt["db"])] == [
+        ("code-thu", "engineer_alice", "cố ý đổi đơn vị")]
+    # Đã duyệt, chưa chạy lại: không còn form, không còn tính là đang chờ
+    assert any("Đã duyệt, chờ lần chạy sau" in m.value for m in at.markdown)
+    assert not any(b.label == "Duyệt phiên bản code" for b in at.button)
+    assert _nhan_tab_duyet_code(at).endswith("(0)")
+    da_duyet = next(d.value for d in at.dataframe if "phien_ban" in d.value.columns)
+    assert list(da_duyet["phien_ban"]) == ["code-thu"] and list(da_duyet["loai"]) == ["code"]
+
+
+def test_chi_hop_dong_doi_thi_duyet_phien_ban_hop_dong(app, mt, monkeypatch):
+    from governance import pipeline_drift, provenance
+
+    with monkeypatch.context() as mp:
+        for mo_dun in (provenance, pipeline_drift):
+            mp.setattr(mo_dun, "get_config_version", lambda: "hop-dong-thu")
+        _lan_chay_bi_lech(mt)
+    at = _mo_trang(app, "su_co")
+    at.text_input(key="sc_ly_do_hop_dong_hop-dong-thu").input("đổi ngưỡng")
+    at.checkbox(key="sc_da_xem_hop_dong_hop-dong-thu").check()
+    _nut(at, "Duyệt phiên bản hợp đồng").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert [a["config_version"] for a in pipeline_drift.get_config_approvals(mt["db"])] == ["hop-dong-thu"]
+    assert "hop-dong-thu" not in {a["code_version"] for a in pipeline_drift.get_code_approvals(mt["db"])}
+
+
+def test_chuyen_vien_phan_tich_khong_thay_form_duyet_code(app, mt):
+    _lan_chay_bi_lech(mt, "code-khac")
+    at = _mo_trang(app, "su_co", "analyst_dave")
+    assert any("không duyệt được thay đổi code" in i.value for i in at.info)
+    assert not any(b.label.startswith("Duyệt phiên bản") for b in at.button)
+    assert not any((t.key or "").startswith("sc_ly_do_code") for t in at.text_input)
+
+
+# ---------------------------------------------------------------------------
 # gate3 - Dữ liệu AI-ready
 # ---------------------------------------------------------------------------
 

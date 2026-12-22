@@ -133,6 +133,16 @@ def test_duyet_phien_ban_code_thi_khong_chan(db_path, phien_ban_truoc, code_moi)
                                                              "SUCCESS")
 
 
+def test_tra_cuu_cac_lan_da_duyet(db_path):
+    assert pd_.get_code_approvals(db_path) == [] and pd_.get_config_approvals(db_path) == []
+    pd_.approve_code_version("engineer_alice", "code-1", "cố ý", db_path)
+    pd_.approve_config_version("engineer_alice", "cau-hinh-1", "đổi ngưỡng", db_path)
+    code, cau_hinh = pd_.get_code_approvals(db_path), pd_.get_config_approvals(db_path)
+    assert [(a["code_version"], a["approved_by"], a["reason"]) for a in code] == [("code-1", "engineer_alice", "cố ý")]
+    assert [(a["config_version"], a["reason"]) for a in cau_hinh] == [("cau-hinh-1", "đổi ngưỡng")]
+    assert code[0]["approved_at"] and cau_hinh[0]["approved_at"]
+
+
 def test_khong_co_quyen_ghi_thi_khong_duoc_duyet(db_path, code_moi):
     with pytest.raises(PermissionError):
         pd_.approve_code_version("analyst_dave", code_moi, db_path=db_path)

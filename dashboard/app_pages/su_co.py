@@ -6,12 +6,16 @@ import pandas as pd
 import streamlit as st
 
 import chung
-from governance_client.cong import approve_rename, get_schema_approvals
+from governance_client.cong import (approve_code_version, approve_config_version, approve_rename, get_code_approvals,
+                                    get_config_approvals, get_schema_approvals)
 from governance_client.loi import AccessDenied
 from governance_client.vi_pham import acknowledge_violations, get_acknowledgements, revoke_acknowledgement
 
 # Mô tả vi phạm đổi tên cột (gates.py + schema_registry.py): "Cột 'admissionweight' bị đổi tên thành 'weight'"
 MAU_DOI_TEN = re.compile(r"Cột '([^']+)' bị đổi tên thành '([^']+)'")
+# Mô tả vi phạm lệch đầu ra (governance/pipeline_drift.py): code đổi (kể cả khi hợp đồng cũng đổi) hay chỉ hợp đồng đổi
+CUM_CODE_DOI, CUM_HOP_DONG_DOI = "code pipeline đổi", "hợp đồng dữ liệu đổi"
+TEN_LOAI_DUYET = {"code": "code", "hop_dong": "hợp đồng"}
 MAU_NEN = {"Chặn": "background-color: rgba(239, 68, 68, 0.12)", "Cảnh báo": "background-color: rgba(249, 115, 22, 0.08)"}
 
 st.title("Sự cố & vi phạm", icon=":material/report:")
@@ -32,6 +36,44 @@ def _chap_nhan(ids, ly_do):
     st.session_state["sc_thong_bao"] = (f"Đã chấp nhận rủi ro cho {kq['chap_nhan']} cảnh báo (đã ghi sổ audit). "
                                         "Các lần chạy sau gặp lại đúng vấn đề này sẽ tự đóng.")
     st.rerun()
+
+
+def _lech_theo_phien_ban(lech: pd.DataFrame) -> tuple[dict, list]:
+    """
+    Gom vi phạm lệch đầu ra theo phiên bản cần duyệt: ({(loại, phiên bản): [(vi phạm, lần chạy)]}, [mã vi phạm không
+    tra được phiên bản]). Phiên bản lấy từ lần chạy đã ghi vi phạm (pipeline_runs), không tách từ mô tả.
+    """
+    lan_chay = {r["run_id"]: r for r in chung.lan_chay(limit=5000)} if len(lech) else {}
+    nhom, khong_ro = {}, []
+    for _, v in lech.iterrows():
+        r = lan_chay.get(v["run_id"]) or {}
+        loai = ("code" if CUM_CODE_DOI in v["details"] else "hop_dong" if CUM_HOP_DONG_DOI in v["details"] else None)
+        phien_ban = r.get("code_version" if loai == "code" else "config_version")
+        if loai and phien_ban:
+            nhom.setdefault((loai, phien_ban), []).append((v, r))
+        else:
+            khong_ro.append(int(v["id"]))
+    return nhom, khong_ro
+
+
+def _duyet_phien_ban(loai: str, phien_ban: str, ly_do: str, da_xem: bool) -> None:
+    """Gửi duyệt một phiên bản code / hợp đồng; thiếu lý do hoặc chưa tích đã xem thì không gửi."""
+    if not ly_do.strip():
+        st.error("Chưa gửi duyệt: phải ghi lý do.")
+        return
+    if not da_xem:
+        st.error("Chưa gửi duyệt: phải xem hết các chỗ lệch rồi tích ô xác nhận.")
+        return
+    try:
+        (approve_code_version if loai == "code" else approve_config_version)(chung.nguoi_dung(), phien_ban,
+                                                                             ly_do.strip())
+    except (AccessDenied, PermissionError, ValueError) as loi:
+        st.error(f"Không duyệt được: {loi}")
+        return
+    st.session_state["sc_thong_bao"] = (
+        f"Đã duyệt phiên bản {TEN_LOAI_DUYET[loai]} `{phien_ban}` (đã ghi sổ audit). Vi phạm sẽ đóng ở lần chạy sau.")
+    st.rerun()
+
 
 vp = chung.vi_pham()
 vp["muc"] = vp["severity"].map(lambda m: chung.MUC_DO.get(m, (m,))[0])
@@ -59,10 +101,16 @@ if so_doi_ten:
 
 doi_ten = vp[(vp["error_type"] == "SCHEMA_COLUMN_RENAMED") & (vp["status"] == "OPEN")]
 da_cn = pd.DataFrame(get_acknowledgements())
+lech_dau_ra, lech_khong_ro = _lech_theo_phien_ban(
+    vp[(vp["error_type"] == "PIPELINE_OUTPUT_DRIFT") & (vp["status"] == "OPEN")])
+da_duyet_pb = ([{**a, "loai": "code", "phien_ban": a["code_version"]} for a in get_code_approvals()]
+               + [{**a, "loai": "hop_dong", "phien_ban": a["config_version"]} for a in get_config_approvals()])
+khoa_da_duyet = {(a["loai"], a["phien_ban"]) for a in da_duyet_pb}
 
-tab_ds, tab_duyet, tab_cn = st.tabs([
+tab_ds, tab_duyet, tab_code, tab_cn = st.tabs([
     ":material/list_alt: Sự cố đang mở & Danh sách",
     f":material/drive_file_rename_outline: Duyệt đổi tên cột ({len(doi_ten)})",
+    f":material/code: Duyệt thay đổi code ({len(lech_dau_ra.keys() - khoa_da_duyet)})",
     f":material/task_alt: Rủi ro đã chấp nhận ({len(da_cn)})",
 ])
 
@@ -223,6 +271,49 @@ with tab_duyet:
                      column_order=["approved_at", "table_name", "source_column", "target_column", "approved_by", "reason"],
                      column_config={"approved_at": "Lúc duyệt", "table_name": "Bảng", "source_column": "Cột viện gửi",
                                     "target_column": "Cột hợp đồng", "approved_by": "Người duyệt", "reason": "Lý do"})
+
+with tab_code:
+    st.caption("Code pipeline hoặc hợp đồng dữ liệu đổi làm kết quả lệch so với phiên bản trước. Lệch do lỗi thì sửa code, "
+               "không duyệt. Duyệt = xác nhận thay đổi là cố ý; lần chạy sau ghi kết quả mới và vi phạm chuyển sang Đã xử lý.")
+    if not CO_QUYEN_GHI:
+        st.info(f"Vai trò {chung.ten_vai_tro()} không được ghi dữ liệu nên không duyệt được thay đổi code.",
+                icon=":material/lock:")
+    elif not lech_dau_ra and not lech_khong_ro:
+        st.caption("Không có phiên bản code hay hợp đồng nào đang chờ duyệt.")
+    else:
+        for (loai_pb, phien_ban), cac_lech in lech_dau_ra.items():
+            with st.container(border=True):
+                st.markdown(f"**Phiên bản {TEN_LOAI_DUYET[loai_pb]}** `{phien_ban}` · {len(cac_lech)} chỗ lệch")
+                for r in {r["run_id"]: r for _, r in cac_lech}.values():
+                    st.markdown(f":material/schedule: Lần chạy `{r['run_id']}` · {r['started_at']}")
+                st.dataframe(pd.DataFrame([{"bang": v["affected_table"], "muc": v["muc"], "chi_tiet": v["details"]}
+                                           for v, _ in cac_lech]),
+                             hide_index=True, alt=f"Các chỗ lệch của phiên bản {phien_ban}",
+                             column_config={"bang": "Bảng", "muc": "Mức",
+                                            "chi_tiet": st.column_config.TextColumn("Chi tiết", width="large")})
+                if (loai_pb, phien_ban) in khoa_da_duyet:
+                    st.markdown(":green-badge[:material/check: Đã duyệt, chờ lần chạy sau]")
+                    continue
+                khoa = f"{loai_pb}_{phien_ban}"
+                with st.form(f"sc_duyet_{khoa}", border=False):
+                    ly_do = st.text_input("Lý do (bắt buộc)", key=f"sc_ly_do_{khoa}")
+                    da_xem = st.checkbox("Tôi đã xem hết các chỗ lệch ở trên", key=f"sc_da_xem_{khoa}")
+                    st.warning("Duyệt là cho qua phiên bản này với mọi bảng và mọi cột. Tầng AI-ready có thể chưa được so "
+                               "vì lần chạy đã dừng trước đó.", icon=":material/warning:")
+                    bam = st.form_submit_button(f"Duyệt phiên bản {TEN_LOAI_DUYET[loai_pb]}", type="primary",
+                                                icon=":material/check:")
+                if bam:
+                    _duyet_phien_ban(loai_pb, phien_ban, ly_do, da_xem)
+        if lech_khong_ro:
+            st.caption("Không tra được phiên bản (không còn lần chạy tương ứng) của vi phạm "
+                       + ", ".join(f"#{i}" for i in lech_khong_ro) + ": xem ở tab Sự cố đang mở & Danh sách.")
+    if da_duyet_pb:
+        st.dataframe(pd.DataFrame(da_duyet_pb).assign(loai=lambda d: d["loai"].map(TEN_LOAI_DUYET))
+                     .sort_values("approved_at", ascending=False),
+                     hide_index=True, alt="Các lần duyệt phiên bản code / hợp đồng",
+                     column_order=["approved_at", "loai", "phien_ban", "approved_by", "reason"],
+                     column_config={"approved_at": "Lúc duyệt", "loai": "Loại", "phien_ban": "Phiên bản",
+                                    "approved_by": "Người duyệt", "reason": "Lý do"})
 
 with tab_cn:
     st.caption("Mỗi dòng là một vấn đề kỹ sư đã xem xét và chấp nhận. Bỏ chấp nhận thì lần chạy sau cảnh báo mở lại.")

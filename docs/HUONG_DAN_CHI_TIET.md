@@ -302,6 +302,9 @@ PIPELINE_LOI_GIA_LAP=bmi_bo_chieu_cao python -m pipeline.build_ai_ready  # INFO 
 python -m governance.pipeline_drift --duyet <phiên bản code> --nguoi engineer_alice --ly-do "cố ý đổi đầu ra"
 ```
 
+Duyệt phiên bản code cũng làm được trên dashboard: trang **Sự cố & vi phạm** → tab *Duyệt thay đổi code* (xem mục "Khi có
+vi phạm BREAKING").
+
 Duyệt đổi tên cột (thay cho việc bắt bệnh viện gửi lại): trên dashboard, trang **Vi phạm** → "Duyệt thay đổi
 schema", hoặc từ code:
 
@@ -351,7 +354,7 @@ menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền 
 | Dữ liệu AI-ready | Bảng có qua gate3 không, cần lưu ý gì khi dùng (danh tính, học máy), nhãn theo nhóm, datasheet (tải JSON) |
 | Danh mục dữ liệu | Có những bảng nào, của ai, hợp đồng nào, cột nào nhạy cảm, cấu trúc thực tế |
 | Quyền của tôi | Tôi được đọc tầng nào, cột nào bị ẩn; đọc thử một bảng qua lớp phân quyền |
-| Sự cố & vi phạm | Cái gì đang hỏng (gom theo loại, kèm việc cần làm), ở viện / lô nào, ảnh hưởng bảng AI nào; duyệt đổi tên cột |
+| Sự cố & vi phạm | Cái gì đang hỏng (gom theo loại, kèm việc cần làm), ở viện / lô nào, ảnh hưởng bảng AI nào; duyệt đổi tên cột, duyệt thay đổi code |
 | Nguồn gốc (lineage) | Một biến AI-ready đến từ đâu (sơ đồ Graphviz); một cột nguồn hỏng thì ảnh hưởng gì |
 | Lịch sử tạo dữ liệu | Bảng tạo khi nào, từ bao nhiêu lô / viện, kiểm tra checksum, time travel Delta, các lần chạy |
 | Nhật ký audit | Sổ có toàn vẹn không, ai đã làm gì |
@@ -618,7 +621,8 @@ Mô tả lineage có số viết dạng mẫu `{hd:<bảng>:<đường.dẫn>}` 
 (nội dung từng phiên bản ở bảng `config_versions` để biết tệp nào đổi). Trường `version` gõ tay chỉ để hiển thị.
 Bộ phát hiện lệch đầu ra coi (phiên bản code, phiên bản cấu hình) là một cặp: chỉ hợp đồng đổi mà cùng đầu vào,
 đầu ra lệch → WARNING `PIPELINE_OUTPUT_DRIFT` kèm tên hợp đồng đã đổi (không chặn: đổi hợp đồng là cố ý); duyệt
-bằng `python -m governance.pipeline_drift --duyet-cau-hinh <phiên bản> --nguoi engineer_alice --ly-do "..."`. Hợp đồng có
+trên dashboard (trang *Sự cố & vi phạm*, tab *Duyệt thay đổi code*) hoặc bằng
+`python -m governance.pipeline_drift --duyet-cau-hinh <phiên bản> --nguoi engineer_alice --ly-do "..."`. Hợp đồng có
 `tier: ai_ready` được áp thêm luật quyền riêng tư: bảng chỉ được chứa đúng các cột đã khai báo và không được
 có cột nào là `sensitive` ở bất kỳ hợp đồng nào. Các hợp đồng `raw_*` cũng là **schema chuẩn** mà mọi nguồn phải
 được ánh xạ về.
@@ -699,7 +703,14 @@ lỗi (`hospital_<mã>/<thời điểm gửi>`) và bảng AI-ready bị ảnh h
 - dữ liệu sai → báo bệnh viện gửi lại → chạy lại pipeline;
 - bệnh viện chỉ đổi tên cột, nội dung không đổi → kỹ sư dữ liệu bấm *Duyệt đổi tên cột* → chạy lại pipeline;
 - `PIPELINE_OUTPUT_DRIFT` (code pipeline đổi, cùng đầu vào mà đầu ra lệch) → sửa code; nếu thay đổi là **cố ý**
-  thì duyệt phiên bản code: `python -m governance.pipeline_drift --duyet <phiên bản code> --nguoi <tài khoản>`.
+  thì kỹ sư dữ liệu duyệt phiên bản code, một trong hai cách:
+  - trên dashboard: trang *Sự cố & vi phạm* → tab *Duyệt thay đổi code*. Mỗi phiên bản đang chờ duyệt có danh sách
+    mọi chỗ lệch (bảng, mức, chi tiết); xem hết, ghi lý do, tích ô xác nhận rồi bấm *Duyệt phiên bản code*. Phiên bản
+    hợp đồng đổi (chỉ cảnh báo) duyệt ở cùng tab. Cuối tab là các lần đã duyệt;
+  - bằng lệnh: `python -m governance.pipeline_drift --duyet <phiên bản code> --nguoi <tài khoản> --ly-do "..."`.
+
+  Duyệt là cho qua phiên bản đó với **mọi** bảng và cột, kể cả bảng AI-ready chưa được so vì lần chạy đã dừng trước đó.
+
 Lần chạy sau tự chuyển vi phạm của lô / bảng đã qua cổng sang RESOLVED. Lô bị chặn không bao giờ lên tầng trên;
 schema của lô lỗi không trở thành chuẩn cho các lô sau.
 

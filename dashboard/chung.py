@@ -41,7 +41,8 @@ LOI = {
     "PRIVACY_UNDECLARED_COLUMN": ("Cột lạ ở tầng AI-ready", "Khai báo cột trong hợp đồng hoặc bỏ khỏi pipeline."),
     "PROVENANCE_UNVERIFIED": ("Bảng bị sửa ngoài pipeline", "Chạy lại pipeline để tạo lại bảng từ dữ liệu gốc."),
     "PIPELINE_OUTPUT_DRIFT": ("Code pipeline đổi làm kết quả lệch",
-                              "Sửa code; nếu cố ý đổi kết quả thì kỹ sư duyệt phiên bản code."),
+                              "Sửa code; nếu cố ý đổi kết quả thì kỹ sư duyệt ở tab \"Duyệt thay đổi code\" "
+                              "của trang Sự cố & vi phạm."),
     "RAW_BATCH_MODIFIED": ("File đã nhận bị gửi lại với nội dung khác",
                            "Xác nhận với viện đây là bản sửa có chủ đích. Bảng AI-ready đã dựng từ bản cũ: "
                            "mô hình đã huấn luyện trên đó cần đánh giá lại."),

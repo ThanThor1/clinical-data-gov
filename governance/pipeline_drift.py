@@ -25,7 +25,8 @@ sửa ngưỡng cohort) mà CÙNG đầu vào (hoặc phần cùng đầu vào t
 đổi hợp đồng là cố ý, nhưng phải để lại dấu vết để người dùng bảng AI-ready biết đầu ra đổi vì sao. Code cũng đổi thì
 xử lý như đổi code (ở trên). Bản ghi cũ chưa có phiên bản cấu hình ('') coi như cùng cấu hình.
 
-Thay đổi đầu ra là CỐ Ý (sửa lỗi, thêm nguồn ...) thì kỹ sư dữ liệu duyệt phiên bản code / phiên bản cấu hình:
+Thay đổi đầu ra là CỐ Ý (sửa lỗi, thêm nguồn ...) thì kỹ sư dữ liệu duyệt phiên bản code / phiên bản cấu hình trên
+dashboard (trang Sự cố & vi phạm, tab "Duyệt thay đổi code") hoặc bằng lệnh:
     python -m governance.pipeline_drift --duyet <phiên bản code> --nguoi engineer_alice --ly-do "..."
     python -m governance.pipeline_drift --duyet-cau-hinh <phiên bản cấu hình> --nguoi engineer_alice --ly-do "..."
 """
@@ -100,6 +101,23 @@ def approve_config_version(nguoi_duyet: str, config_version: str, ly_do: str = "
     """Duyệt: phiên bản cấu hình (hợp đồng) này CỐ Ý đổi đầu ra -> không ghi cảnh báo lệch nữa. Ghi audit."""
     _duyet("config_approvals", "approve_config_version", "phiên bản cấu hình", nguoi_duyet, config_version, ly_do,
            db_path)
+
+
+def _cac_lan_duyet(bang: str, db_path: Optional[str]) -> list[dict]:
+    conn = get_db_connection(db_path)
+    dong = conn.execute(f"SELECT * FROM {bang} ORDER BY approved_at").fetchall()
+    conn.close()
+    return [dict(d) for d in dong]
+
+
+def get_code_approvals(db_path: Optional[str] = None) -> list[dict]:
+    """Các phiên bản code đã duyệt (code_version, approved_by, reason, approved_at), cũ trước."""
+    return _cac_lan_duyet("code_approvals", db_path)
+
+
+def get_config_approvals(db_path: Optional[str] = None) -> list[dict]:
+    """Các phiên bản cấu hình (hợp đồng) đã duyệt (config_version, approved_by, reason, approved_at), cũ trước."""
+    return _cac_lan_duyet("config_approvals", db_path)
 
 
 def check_pipeline_drift(table_name: str, ho_so: dict, inputs: list[tuple[str, int]],
