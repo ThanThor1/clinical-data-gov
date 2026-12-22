@@ -308,6 +308,25 @@ def test_loi_pipeline_cung_luc_co_lo_moi_van_bi_chan(mt, spark):
     pd.testing.assert_frame_equal(_ai_tren_dia(mt), sach)          # tầng AI-ready không bị nhiễm bẩn
 
 
+def test_code_lam_lech_nhieu_bang_standardized_thi_bao_du_va_khong_ghi_bang_nao(mt, spark, monkeypatch):
+    """standardized_patients bị chặn vẫn kiểm nốt labs, vitals: người duyệt code thấy đủ chỗ lệch trong một lần chạy."""
+    _chay(mt, spark)
+    so_phien_ban = len(pv.get_dataset_versions(db_path=mt["db"]))
+    cac_bang = ("standardized_patients", "standardized_labs", "standardized_vitals")
+    delta_truoc = {b: lake.delta_table(lake.join(mt["std"], b)).version() for b in cac_bang}
+    goc = standardize.chuan_hoa_xet_nghiem
+    monkeypatch.setattr(standardize, "chuan_hoa_xet_nghiem",
+                        lambda lab: (lambda df: df.withColumn("lab_value", df["lab_value"] * 3))(goc(lab)))
+    with inject_errors.gay_loi_pipeline("can_nang_pound"):
+        kq = standardize.main(mt["db"], mt["raw"], mt["std"], spark)
+    breaking = [v for v in get_violations(mt["db"], severity="BREAKING") if v["run_id"] == kq["run_id"]]
+    assert {(v["error_type"], v["affected_table"]) for v in breaking} == {
+        ("PIPELINE_OUTPUT_DRIFT", "standardized_patients"), ("PIPELINE_OUTPUT_DRIFT", "standardized_labs")}
+    assert kq["phien_ban"] == {} and kq["so_dong"] is None
+    assert len(pv.get_dataset_versions(db_path=mt["db"])) == so_phien_ban
+    assert {b: lake.delta_table(lake.join(mt["std"], b)).version() for b in cac_bang} == delta_truoc
+
+
 def test_tat_loi_pipeline_thi_chay_lai_binh_thuong_va_dong_vi_pham(mt, spark):
     _chay(mt, spark)
     with inject_errors.gay_loi_pipeline("can_nang_pound"):
