@@ -379,8 +379,11 @@ def get_latest_version(table_name: str, db_path: Optional[str] = None) -> Option
 def trace_version(version_id: int, db_path: Optional[str] = None) -> Optional[dict]:
     """
     Cây provenance của một phiên bản: {"version": {...}, "inputs": [nút con...]}.
-    Nút con là phiên bản khác ({"version", "inputs"}) hoặc lô dữ liệu ({"batch": {...}}).
+    Nút con là phiên bản khác ({"version", "inputs"}) hoặc lô dữ liệu ({"batch": {...}}); lô sinh ra từ chuyển đổi nguồn
+    có thêm "tep_goc": các tệp gốc trong vùng landing (đường dẫn, checksum, ai gửi, lúc nào).
     """
+    from governance.tiep_nhan_goc import original_files
+
     dong = _truy_van("SELECT * FROM dataset_versions WHERE id = ?", (version_id,), db_path)
     if not dong:
         return None
@@ -396,6 +399,12 @@ def trace_version(version_id: int, db_path: Optional[str] = None) -> Optional[di
             lo = _truy_van("SELECT * FROM batch_ingestions WHERE id = ?", (d["input_id"],), db_path)
             if lo:
                 con.append({"batch": lo[0]})
+    cac_lo = [n for n in con if "batch" in n]
+    tep_goc = original_files([(n["batch"]["source_file"], n["batch"]["checksum"]) for n in cac_lo], db_path)
+    for n in cac_lo:
+        cua_lo = tep_goc.get((n["batch"]["source_file"], n["batch"]["checksum"]))
+        if cua_lo:
+            n["tep_goc"] = cua_lo
     return {"version": dong[0], "inputs": con}
 
 
@@ -437,10 +446,10 @@ def source_batches(version_id: int, db_path: Optional[str] = None) -> list[dict]
 
 def verify_version(version_id: int, db_path: Optional[str] = None) -> dict:
     """
-    Kiểm tra lại một phiên bản: file đầu ra và mọi file nguồn còn đúng checksum đã ghi không.
+    Kiểm tra lại một phiên bản: file đầu ra, mọi file nguồn và mọi tệp gốc trong vùng landing còn đúng checksum đã ghi không.
     Trả về {"ok": bool, "da_kiem": số file đã kiểm, "van_de": [mô tả...]}.
     """
-    van_de, da_kiem = [], 0
+    van_de, da_kiem, goc_da_kiem = [], 0, set()
 
     def _kiem(nhan: str, duong_dan_catalog: str, checksum: str, phien_ban_delta: Optional[int] = None):
         nonlocal da_kiem
@@ -464,6 +473,10 @@ def verify_version(version_id: int, db_path: Optional[str] = None) -> dict:
             if "batch" in con:
                 b = con["batch"]
                 _kiem(f"lô #{b['id']} {b['table_name']} / {b['batch']}", b["source_file"], b["checksum"])
+                for t in con.get("tep_goc", []):
+                    if t["file_path"] not in goc_da_kiem:           # một tệp gốc sinh ra nhiều tệp raw
+                        goc_da_kiem.add(t["file_path"])
+                        _kiem(f"tệp gốc của lô {b['batch']}", t["file_path"], t["checksum"])
             else:
                 _duyet(con)
 
@@ -485,6 +498,9 @@ def format_trace(nut: dict, thut_le: str = "") -> list[str]:
             b = con["batch"]
             dong.append(f"{thut_le}  └─ lô #{b['id']} {b['table_name']} / {b['batch']} | {b['row_count']} dòng "
                         f"| {b['status']} | sha256 {b['checksum'][:12]}… | {b['source_file']}")
+            for t in con.get("tep_goc", []):
+                dong.append(f"{thut_le}       └─ tệp gốc | sha256 {t['checksum'][:12]}… | {t['file_path']} "
+                            f"| {t['submitted_by']} gửi {t['submitted_at']}")
         else:
             dong.extend(format_trace(con, thut_le + "  "))
     return dong

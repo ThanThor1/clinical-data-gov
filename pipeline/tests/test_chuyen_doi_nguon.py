@@ -120,6 +120,24 @@ def test_raw_giong_cach_cu_tren_du_lieu_that(mt_goc, tmp_path):
     _so_raw(_raw_cach_cu(TAI_VE_THAT, tmp_path), mt_goc["raw"])
 
 
+def test_tep_raw_truy_duoc_ve_tep_goc(mt_goc):
+    from governance.tiep_nhan_goc import original_files
+
+    dot = _gui(mt_goc)
+    _chuyen(mt_goc)
+    gui = {(g["batch"], os.path.basename(g["file_path"])): g for g in get_submissions(hospital="c2012", db_path=mt_goc["db"])}
+    goc = {(d["batch"], d["file_type"]): d for d in get_source_submissions(db_path=mt_goc["db"])}
+    truy = original_files([(g["file_path"], g["checksum"]) for g in gui.values()], mt_goc["db"])
+    assert len(truy) == 12
+    for (d, ten), g in gui.items():
+        # Nhãn tử vong lấy từ tệp Outcomes nên patient.csv có hai tệp gốc, các tệp khác chỉ từ tar
+        loai = ["records", "outcomes"] if ten == "patient.csv" else ["records"]
+        assert {(t["file_path"], t["checksum"]) for t in truy[(g["file_path"], g["checksum"])]} == {
+            (goc[d, x]["file_path"], goc[d, x]["checksum"]) for x in loai}
+    # Tệp raw bị sửa sau khi chuyển (checksum khác) không được nhận vơ là sinh ra từ tệp gốc
+    assert original_files([(gui[dot[0], "lab.csv"]["file_path"], "0" * 64)], mt_goc["db"]) == {}
+
+
 def test_khong_chuyen_lai_va_gui_lai_thi_chuyen_lai(mt_goc):
     dot = _gui(mt_goc)
     _chuyen(mt_goc)
@@ -207,6 +225,21 @@ def test_ba_bang_ai_ready_giong_cach_cu(mt_goc, spark, tmp_path):
     kq = run_pipeline.chay_mot_lan(spark, mt_goc["db"], mt_goc["raw"], mt_goc["std"], mt_goc["ai"])
     assert len(kq["chuyen_doi"]["da_chuyen"]) == 3 and kq["standardize"]["bi_chan"] == []
     moi = _bang_ai(mt_goc["ai"])
+
+    # Truy nguồn gốc phiên bản AI-ready đi tới tệp gốc trong vùng landing; sửa tệp gốc thì phát hiện được
+    pb = provenance.get_latest_version("ai_ready_encounters", mt_goc["db"])
+    goc = {(d["file_path"], d["checksum"][:12]) for d in get_source_submissions(db_path=mt_goc["db"])}
+    dong = [x for x in provenance.format_trace(provenance.trace_version(pb["id"], mt_goc["db"])) if "tệp gốc" in x]
+    assert goc == {(p, c) for p, c in goc if any(p in x and c in x for x in dong)} and len(goc) == 6
+    kiem = provenance.verify_version(pb["id"], mt_goc["db"])
+    assert kiem["ok"], kiem
+    with open(sorted(goc)[0][0], "ab") as f:
+        f.write(b"x")
+    assert ["tệp gốc" in x for x in provenance.verify_version(pb["id"], mt_goc["db"])["van_de"]] == [True]
+    # Lineage mức cột từ tham số gốc vẫn như cũ
+    from governance.lineage import get_impact_paths
+    assert any(p.startswith("nguon_challenge2012.GCS -> raw_apache_hospital_c2012.gcs -> standardized_patients.gcs")
+               for p in get_impact_paths("nguon_challenge2012", "GCS", mt_goc["db"]))
 
     # Cách cũ: chuyển sẵn ra staging cạnh 3 viện mẫu, nạp raw, chạy trên DB và kho riêng
     from catalog_access.init_db import init_database

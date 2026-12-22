@@ -6,7 +6,8 @@ Bước đầu tiên của một lần chạy pipeline: chuyển TỆP GỐC c�
 Với mỗi đợt nền tảng báo RECEIVED (governance/tiep_nhan_goc.py):
   1. đọc tệp gốc, đối chiếu SHA-256 với bản bệnh viện đã báo gửi;
   2. chuyển đổi trên bộ nhớ (pipeline/source_adapters.bang_tu_tep_goc) theo ánh xạ trong sổ nguồn, lấy qua API;
-  3. cả đợt chuyển được mới ghi các tệp chuẩn vào raw, đăng ký như một đợt gửi bình thường, rồi báo CONVERTED.
+  3. cả đợt chuyển được mới ghi các tệp chuẩn vào raw, đăng ký như một đợt gửi bình thường, rồi báo CONVERTED kèm liên kết
+     từng tệp raw -> tệp gốc (đường dẫn, checksum) để truy vết.
 Tệp mất, sai checksum, hỏng hay sai định dạng -> đợt FAILED kèm lý do, không ghi gì vào raw (raw của bản gửi trước, nếu có,
 giữ nguyên); các đợt khác vẫn chuyển tiếp. Kho không đọc được (mất kết nối) -> giữ RECEIVED, lần chạy sau thử lại.
 Đợt đã CONVERTED không chuyển lại, kể cả khi ánh xạ trong sổ nguồn đổi; muốn chuyển lại thì yêu cầu đích danh.
@@ -30,7 +31,7 @@ from governance_client.hop_dong import source_of_hospital  # noqa: E402
 from governance_client.kho import from_catalog_path  # noqa: E402
 from governance_client.tiep_nhan import (bao_chuyen_doi_loi, dot_cho_chuyen_doi, ghi_dot_da_chuyen,  # noqa: E402
                                          yeu_cau_chuyen_doi_lai)
-from pipeline.source_adapters import bang_tu_tep_goc  # noqa: E402
+from pipeline.source_adapters import bang_tu_tep_goc, tep_goc_cua_bang  # noqa: E402
 
 
 class TepGocLoi(Exception):
@@ -84,7 +85,8 @@ def main(db_path: Optional[str] = None, raw_dir: Optional[str] = None) -> dict:
                 print(f"  ⚠ {nhan}: chưa đọc được tệp gốc ({type(loi).__name__}: {loi}), lần chạy sau thử lại")
                 continue
             # Ghi raw lỗi giữa chừng (mất kết nối kho) thì để lần chạy FAILED: đợt vẫn RECEIVED nên lần sau ghi lại đủ
-            ghi_dot_da_chuyen(dot_goc, bang, raw_dir, db_path)
+            ghi_dot_da_chuyen(dot_goc, bang, tep_goc_cua_bang(source_of_hospital(dot_goc["hospital"], db_path)), raw_dir,
+                              db_path)
         ket_qua["da_chuyen"].append(nhan)
         print(f"  ✅ {nhan}: " + ", ".join(f"{ten} {len(df)} dòng" for ten, df in bang.items()))
     return ket_qua

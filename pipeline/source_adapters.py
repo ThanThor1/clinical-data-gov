@@ -174,6 +174,12 @@ def bang_tu_tep_goc(nguon: dict, tep: dict) -> dict[str, pd.DataFrame]:
 LOAI_THEO_TEP = {"patient.csv": "patient", "vitalPeriodic.csv": "vital", "lab.csv": "lab", "apacheApsVar.csv": "apache"}
 
 
+def tep_goc_cua_bang(nguon: dict) -> dict[str, list[str]]:
+    """{tên tệp raw: [các tệp gốc nó lấy dữ liệu]} theo ánh xạ: mọi bảng từ `records`, cột có `file` thì thêm tệp đó."""
+    return {ten: ["records", *sorted({luat["file"] for luat in (nguon.get(loai) or {}).values() if luat.get("file")})]
+            for ten, loai in LOAI_THEO_TEP.items()}
+
+
 def chuyen_ra_staging(nguon: dict, landing_dir: str, staging_dir: str) -> dict:
     """Chuyển cả bộ dữ liệu tải về của một nguồn, ghi staging/hospital_<mã>/. Trả về số dòng từng bảng."""
     if len(nguon["hospitals"]) != 1:

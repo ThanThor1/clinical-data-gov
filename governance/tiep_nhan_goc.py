@@ -19,7 +19,7 @@ from typing import Optional
 
 import lake
 from catalog_access.access import AccessDenied, evaluate_access
-from catalog_access.audit import log_event
+from catalog_access.audit import get_audit_context, log_event
 from catalog_access.init_db import get_db_connection, now_str
 from governance.tiep_nhan import MAU_DOT, MAU_MA_VIEN
 from governance_client.kho import to_catalog_path
@@ -124,14 +124,21 @@ def pending_source_batches(db_path: Optional[str] = None) -> list[dict]:
             if any(d["status"] == RECEIVED for d in tep.values())]
 
 
-def finish_source_batch(cac_id: list[int], status: str, details: str = "", nguoi: str = "pipeline_service",
-                        db_path: Optional[str] = None) -> None:
-    """Pipeline báo kết quả chuyển đổi một đợt (cac_id: các dòng source_submissions đã dùng). Ghi audit convert:landing."""
+def finish_source_batch(cac_id: list[int], status: str, details: str = "", lien_ket: Optional[list[dict]] = None,
+                        nguoi: str = "pipeline_service", db_path: Optional[str] = None) -> None:
+    """
+    Pipeline báo kết quả chuyển đổi một đợt (cac_id: các dòng source_submissions đã dùng). Ghi audit convert:landing.
+    lien_ket (bắt buộc khi CONVERTED): [{"duong_dan", "checksum": của tệp raw sinh ra, "tep_goc": [mã tệp gốc]}] - ghi
+    source_conversions để truy tệp raw về tệp gốc.
+    """
     if status not in (CONVERTED, FAILED):
         raise ValueError(f"Kết quả chuyển đổi '{status}' không hợp lệ (chỉ nhận {CONVERTED}, {FAILED})")
     cac_id = [int(i) for i in cac_id]
     if not cac_id:
         raise ValueError("Thiếu mã các tệp gốc đã xử lý")
+    lien_ket = lien_ket or []
+    if status == CONVERTED and not (lien_ket and all(t["tep_goc"] and set(t["tep_goc"]) <= set(cac_id) for t in lien_ket)):
+        raise ValueError("Đợt CONVERTED phải kèm liên kết từng tệp raw tới tệp gốc của chính đợt đó")
     dau_hoi = ",".join("?" * len(cac_id))
     conn = get_db_connection(db_path)
     try:
@@ -141,11 +148,41 @@ def finish_source_batch(cac_id: list[int], status: str, details: str = "", nguoi
             raise ValueError(f"Các tệp gốc {cac_id} không thuộc cùng một đợt gửi")
         conn.execute(f"UPDATE source_submissions SET status = ?, details = ? WHERE id IN ({dau_hoi})",
                      (status, details, *cac_id))
+        for t in lien_ket:
+            for ma in t["tep_goc"]:
+                conn.execute("INSERT INTO source_conversions (run_id, raw_file, raw_checksum, source_submission_id, "
+                             "converted_at) VALUES (?, ?, ?, ?, ?)",
+                             (get_audit_context()["run_id"] or "", t["duong_dan"], t["checksum"], int(ma), now_str()))
         conn.commit()
     finally:
         conn.close()
     log_event(ai=nguoi, hanh_dong="convert:landing", bang=f"hospital_{dong[0]['hospital']}/{dong[0]['batch']}",
               ket_qua="SUCCESS" if status == CONVERTED else "FAILED", db_path=db_path)
+
+
+def original_files(cac_tep_raw: list[tuple[str, str]], db_path: Optional[str] = None) -> dict[tuple[str, str], list[dict]]:
+    """
+    Tệp gốc trong vùng landing của các tệp raw [(đường dẫn, checksum)]: {(đường dẫn, checksum): [{"file_type",
+    "file_path", "checksum", "submitted_by", "submitted_at"}]}. Tệp raw không sinh ra từ chuyển đổi (nguồn csv_wide, hoặc
+    bị sửa sau khi chuyển) không có trong kết quả. Cùng nội dung raw được chuyển nhiều lần -> lấy lần gần nhất.
+    """
+    can_tim, ket_qua = set(cac_tep_raw), {}
+    duong_dan = sorted({p for p, _ in can_tim})
+    conn = get_db_connection(db_path)
+    try:
+        for i in range(0, len(duong_dan), 500):                # SQLite giới hạn số tham số trong một câu lệnh
+            phan = duong_dan[i:i + 500]
+            for d in conn.execute(
+                    "SELECT c.raw_file, c.raw_checksum, s.file_type, s.file_path, s.checksum, s.submitted_by, "
+                    "s.submitted_at FROM source_conversions c JOIN source_submissions s ON s.id = c.source_submission_id "
+                    f"WHERE c.raw_file IN ({','.join('?' * len(phan))}) ORDER BY c.id", phan).fetchall():
+                khoa = (d["raw_file"], d["raw_checksum"])
+                if khoa in can_tim:
+                    ket_qua.setdefault(khoa, {})[d["file_type"]] = {
+                        k: d[k] for k in ("file_type", "file_path", "checksum", "submitted_by", "submitted_at")}
+    finally:
+        conn.close()
+    return {khoa: list(theo_loai.values()) for khoa, theo_loai in ket_qua.items()}
 
 
 def requeue_source_batch(ma_vien: str, dot: str, nguoi: str = "pipeline_service",

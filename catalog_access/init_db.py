@@ -444,6 +444,18 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
         details TEXT NOT NULL DEFAULT ''
     );
     """)
+    # 11. Truy vết tệp raw -> tệp gốc: mỗi tệp raw sinh ra từ chuyển đổi (đường dẫn + checksum) nối với từng tệp gốc nó
+    #     lấy dữ liệu (source_submissions.id)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS source_conversions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL DEFAULT '',
+        raw_file TEXT NOT NULL,
+        raw_checksum TEXT NOT NULL,
+        source_submission_id INTEGER NOT NULL,
+        converted_at TEXT NOT NULL
+    );
+    """)
 
     conn.commit()
     config_store.seed_from_files(path)
