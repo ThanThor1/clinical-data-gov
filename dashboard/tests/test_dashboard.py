@@ -23,7 +23,7 @@ def du_lieu(mt_dung_chung, spark):
     """DB tạm dùng chung cho cả file: 1 lần chạy sạch + 1 lần chạy có lỗi đổi tên cột ở viện B."""
     mt = mt_dung_chung
     run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"])
-    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"])
+    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"], db_path=mt["db"])
     run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"])
     return mt
 
@@ -382,6 +382,8 @@ def test_ky_su_chap_nhan_rui_ro_cho_canh_bao(app, mt):
 
 def test_demo_gay_loi_roi_khoi_phuc(app, mt):
     from governance.provenance import file_checksum
+    from governance.tiep_nhan import latest_submissions
+    from governance_client.kho import to_catalog_path
 
     at = _mo_trang(app, "demo")
     # Fixture đã gây lỗi đổi tên cột cho viện B (không khôi phục): trang nhận ra viện đang có lỗi
@@ -394,10 +396,12 @@ def test_demo_gay_loi_roi_khoi_phuc(app, mt):
     assert any("Đã gây lỗi" in s.value for s in at.success)
     goc = os.path.join(mt["backup"], f"hospital_{vien}", "vitalPeriodic.csv")
     dot_3 = inject_errors.get_batch_3_dir(vien, mt["raw"])
-    assert file_checksum(goc) != file_checksum(os.path.join(dot_3, "vitalPeriodic.csv"))
+    tep = os.path.join(dot_3, "vitalPeriodic.csv")
+    assert file_checksum(goc) != file_checksum(tep)
+    assert latest_submissions(mt["db"])[to_catalog_path(tep)] == file_checksum(tep)      # đã báo gửi: pipeline sẽ xử lý
 
     at.button(key=f"demo_go_{vien}").click()
     at.run()
     assert not at.exception, at.exception
-    assert file_checksum(goc) == file_checksum(os.path.join(dot_3, "vitalPeriodic.csv"))
+    assert file_checksum(goc) == file_checksum(tep) == latest_submissions(mt["db"])[to_catalog_path(tep)]
     assert any("Đã khôi phục" in s.value for s in at.success)

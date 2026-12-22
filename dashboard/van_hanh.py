@@ -141,17 +141,21 @@ def nhat_ky(so_dong: int = 12) -> str:
 
 # ---------------------------------------------------------------------------
 # Lỗi giả lập (đợt 3 của một viện eICU)
+# Báo gửi lại tệp đã sửa là việc của dịch vụ (ingest.record_platform), người dùng không gọi được -> token dịch vụ, như
+# tiến trình con chạy pipeline. Chỉ trang Demo (vai trò có quyền ghi) gọi các hàm này.
 # ---------------------------------------------------------------------------
 
 def gay_loi(loai: str, vien: str) -> None:
-    inject_errors.gay_loi(loai, vien=vien)
+    with ket_noi.voi_token_dich_vu():
+        inject_errors.gay_loi(loai, vien=vien)
     trang_thai = _doc_json("loi_gia_lap.json")
     trang_thai[vien] = {"loai": loai, "luc": datetime.now().strftime("%H:%M:%S")}
     _ghi_json("loi_gia_lap.json", trang_thai)
 
 
 def go_loi(vien: str) -> None:
-    inject_errors.sua_lai(vien)
+    with ket_noi.voi_token_dich_vu():
+        inject_errors.sua_lai(vien)
     trang_thai = _doc_json("loi_gia_lap.json")
     trang_thai.pop(vien, None)
     _ghi_json("loi_gia_lap.json", trang_thai)

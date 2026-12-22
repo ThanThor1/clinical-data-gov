@@ -8,7 +8,8 @@ Kết nối tới governance-api.
 
 Người dùng dashboard đăng nhập rồi gọi trong khối `voi_token(token)`: mọi lời gọi trong khối mang token người đó.
 Ứng dụng nhiều luồng (Streamlit) đặt `dat_nguon_token(ham)`: token lấy từ phiên của người dùng mỗi lần gọi, và
-KHÔNG BAO GIỜ rơi về token dịch vụ (chưa đăng nhập -> API trả 401).
+KHÔNG BAO GIỜ rơi về token dịch vụ (chưa đăng nhập -> API trả 401). Việc của hệ sinh thái làm từ dashboard (trang Demo
+gây / gỡ lỗi giả lập trên tầng raw) phải nói rõ bằng khối `voi_token_dich_vu()`.
 
 goi("nhom.ten", **tham_so) gửi POST /api/v1/nhom/ten kèm ngữ cảnh lần chạy (X-Run-Id, X-Batch), in lại các dòng
 nền tảng in ra (nhat_ky), trả về kết quả JSON; lỗi -> AccessDenied / PermissionError / ValueError / FileNotFoundError /
@@ -118,6 +119,13 @@ def _token_mac_dinh() -> str:
     if la_tu_xa():
         return os.environ.get("GOVERNANCE_SERVICE_TOKEN", "")
     return _TOKEN_NOI_BO
+
+
+@contextmanager
+def voi_token_dich_vu():
+    """Các lời gọi trong khối mang token dịch vụ của tiến trình này, kể cả khi đã đặt dat_nguon_token."""
+    with voi_token(_token_mac_dinh()):
+        yield
 
 
 def _gui(duong_dan: str, than: dict, db_path: Optional[str]):
