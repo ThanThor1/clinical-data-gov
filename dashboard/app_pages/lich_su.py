@@ -6,6 +6,16 @@ import streamlit as st
 import chung
 from governance_client.provenance import (delta_history, format_trace, get_batches, get_dataset_versions,
                                           source_batches, trace_version, verify_version)
+from governance_client.tiep_nhan import get_submissions
+
+KET_QUA_LO = {"ACCEPTED": "Qua cổng", "BLOCKED": "Bị chặn", "SKIPPED": "Bỏ qua", "": "Chưa xử lý"}
+SO_DONG_GUI = 500                    # số tệp gửi gần nhất hiện trong tab Đợt gửi
+CO_QUYEN_GHI = bool(chung.vai_tro().get("can_write"))
+
+
+def _to_mau_bi_chan(cot: str):
+    return lambda r: ["background-color: rgba(239, 68, 68, 0.12)" if r[cot] == "Bị chặn" else ""] * len(r)
+
 
 st.title("Lịch sử tạo dữ liệu (provenance)", icon=":material/history:")
 st.caption("Mỗi lần chạy pipeline ghi lại từng lô nguồn (file, checksum SHA-256, số dòng, kết quả cổng) và từng phiên "
@@ -17,8 +27,10 @@ if not phien_ban:
     st.info("Chạy `python run_demo.py --reset` trước.", title="Chưa có phiên bản bảng nào", icon=":material/info:")
     st.stop()
 
-tab_pb, tab_chay = st.tabs([":material/inventory_2: Nguồn gốc & Checksum phiên bản",
-                            ":material/schedule: Các lần chạy & Lô nguồn"])
+cac_tab = st.tabs([":material/inventory_2: Nguồn gốc & Checksum phiên bản",
+                   ":material/schedule: Các lần chạy & Lô nguồn"]
+                  + ([":material/upload_file: Đợt gửi của bệnh viện"] if CO_QUYEN_GHI else []))
+tab_pb, tab_chay = cac_tab[:2]
 
 with tab_pb:
     pb = pd.DataFrame(phien_ban)
@@ -88,13 +100,36 @@ with tab_chay:
         dem = lo_run["status"].value_counts()
         st.caption(f"{len(lo_run):,} lô · qua cổng {dem.get('ACCEPTED', 0):,} · bị chặn {dem.get('BLOCKED', 0):,} · "
                    f"bỏ qua {dem.get('SKIPPED', 0):,} (cùng đợt với lô bị chặn)")
-        lo_run["status"] = lo_run["status"].map({"ACCEPTED": "Qua cổng", "BLOCKED": "Bị chặn", "SKIPPED": "Bỏ qua"})
+        lo_run["status"] = lo_run["status"].map(KET_QUA_LO)
         lo_run["checksum"] = lo_run["checksum"].str[:16] + "…"
-        st.dataframe(lo_run.style.apply(lambda r: ["background-color: rgba(239, 68, 68, 0.12)" if r["status"] == "Bị chặn"
-                                                   else ""] * len(r), axis=1),
+        st.dataframe(lo_run.style.apply(_to_mau_bi_chan("status"), axis=1),
                      hide_index=True, height=300, alt="Các lô dữ liệu của lần chạy",
                      column_order=["table_name", "batch", "status", "row_count", "schema_version", "contract", "mapping",
                                    "checksum", "source_file"],
                      column_config={"table_name": "Bảng", "batch": "Đợt gửi", "status": "Kết quả", "row_count": "Số dòng",
                                     "schema_version": "Cấu trúc", "contract": "Hợp đồng", "mapping": "Đổi tên đã duyệt",
                                     "checksum": "SHA-256", "source_file": "File nguồn"})
+
+if CO_QUYEN_GHI:
+    with cac_tab[2]:
+        st.caption("Mỗi dòng là một tệp đã gửi lên tầng raw. Kết quả là của đúng nội dung (checksum) đã gửi; bản bị bản gửi sau "
+                   "thay thế trước khi pipeline chạy thì vẫn là Chưa xử lý.")
+        cac_vien = sorted({b.rsplit("_hospital_", 1)[1] for b, tang in chung.bang_tang().items()
+                           if tang == "raw" and "_hospital_" in b})
+        vien = st.selectbox("Bệnh viện", ["Tất cả"] + cac_vien, key="ls_gui_vien", width=300)
+        gui = pd.DataFrame(get_submissions(limit=SO_DONG_GUI, hospital=None if vien == "Tất cả" else vien))
+        if gui.empty:
+            st.caption("Chưa có tệp nào được gửi.")
+        else:
+            gui["ket_qua"] = gui["ket_qua"].map(KET_QUA_LO)
+            gui["resubmission"] = gui["resubmission"].astype(bool)
+            dem = gui["ket_qua"].value_counts()
+            st.caption(f"{len(gui):,} tệp" + (" gần nhất" if len(gui) == SO_DONG_GUI else "") + " · "
+                       + " · ".join(f"{ten.lower()} {dem.get(ten, 0):,}" for ten in KET_QUA_LO.values()))
+            st.dataframe(gui.style.apply(_to_mau_bi_chan("ket_qua"), axis=1), hide_index=True, height=400,
+                         alt="Các tệp bệnh viện đã gửi",
+                         column_order=["submitted_at", "hospital", "batch", "table_name", "row_count", "submitted_by",
+                                       "resubmission", "ket_qua"],
+                         column_config={"submitted_at": "Lúc gửi", "hospital": "Bệnh viện", "batch": "Đợt",
+                                        "table_name": "Bảng", "row_count": "Số dòng", "submitted_by": "Người gửi",
+                                        "resubmission": "Gửi lại", "ket_qua": "Kết quả"})

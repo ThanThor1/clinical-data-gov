@@ -180,13 +180,17 @@ def latest_submissions(db_path: Optional[str] = None) -> dict[str, str]:
 
 
 def get_submissions(limit: int = 200, hospital: Optional[str] = None, db_path: Optional[str] = None) -> list[dict]:
-    """Các lần gửi gần nhất (mới nhất trước)."""
-    cau, tham_so = "SELECT * FROM raw_submissions", []
+    """
+    Các lần gửi gần nhất (mới nhất trước). ket_qua: kết quả cổng mới nhất của ĐÚNG tệp đó (cùng đường dẫn, cùng
+    checksum) trong batch_ingestions (ACCEPTED | BLOCKED | SKIPPED); '' nếu pipeline chưa xử lý bản gửi này.
+    """
+    cau, tham_so = ("SELECT s.*, COALESCE((SELECT b.status FROM batch_ingestions b WHERE b.source_file = s.file_path "
+                    "AND b.checksum = s.checksum ORDER BY b.id DESC LIMIT 1), '') AS ket_qua FROM raw_submissions s"), []
     if hospital:
-        cau += " WHERE hospital = ?"
+        cau += " WHERE s.hospital = ?"
         tham_so.append(str(hospital))
     conn = get_db_connection(db_path)
     try:
-        return [dict(d) for d in conn.execute(cau + " ORDER BY id DESC LIMIT ?", (*tham_so, int(limit))).fetchall()]
+        return [dict(d) for d in conn.execute(cau + " ORDER BY s.id DESC LIMIT ?", (*tham_so, int(limit))).fetchall()]
     finally:
         conn.close()

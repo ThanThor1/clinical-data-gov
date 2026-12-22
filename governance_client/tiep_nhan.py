@@ -97,3 +97,8 @@ def bao_tep_nen_tang(raw_dir: Optional[str] = None, vien: Optional[str] = None,
 def ban_gui_moi_nhat(db_path: Optional[str] = None) -> dict[str, str]:
     """{đường dẫn catalog của tệp: checksum của bản báo gửi mới nhất}."""
     return ket_noi.goi("ingest.latest", db_path=db_path)
+
+
+def get_submissions(limit: int = 200, hospital: Optional[str] = None, db_path: Optional[str] = None) -> list[dict]:
+    """Các tệp bệnh viện đã gửi gần nhất, kèm ket_qua (kết quả cổng của đúng bản gửi đó, '' nếu chưa xử lý)."""
+    return ket_noi.goi("ingest.submissions", limit=limit, hospital=hospital, db_path=db_path)

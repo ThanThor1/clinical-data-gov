@@ -155,6 +155,32 @@ def test_provenance_kiem_tra_checksum(app):
     assert any("khớp checksum" in s.value for s in at.success)
 
 
+def test_tab_dot_gui_cho_biet_ket_qua_tung_tep(app, mt):
+    from governance.provenance import record_batch
+    from governance.tiep_nhan import record_platform_files
+
+    # Hai tệp viện C gửi thêm: một tệp bị chặn, một tệp pipeline chưa xử lý (các tệp nạp sẵn đã qua cổng)
+    for loai, ten in (("lab", "lab.csv"), ("vital", "vitalPeriodic.csv")):
+        record_platform_files([{"ma_vien": "C", "dot": "dot-thu", "loai": loai, "duong_dan": f"raw/thu/{ten}", "so_dong": 7,
+                                "checksum": f"thu-{loai}"}], db_path=mt["db"])
+    record_batch("raw_lab_hospital_C", "Bệnh viện C", "hospital_C/dot-thu", "raw/thu/lab.csv", 7, "BLOCKED",
+                 db_path=mt["db"], checksum="thu-lab")
+
+    at = _mo_trang(app, "lich_su")
+    at.selectbox(key="ls_gui_vien").set_value("C").run()
+    assert not at.exception, at.exception
+    gui = next(d.value for d in at.dataframe if "submitted_by" in d.value.columns)
+    assert set(gui["hospital"]) == {"C"}
+    thu = gui[gui["batch"] == "dot-thu"].set_index("table_name")["ket_qua"]
+    assert dict(thu) == {"raw_lab_hospital_C": "Bị chặn", "raw_vital_hospital_C": "Chưa xử lý"}
+    assert set(gui[gui["batch"] != "dot-thu"]["ket_qua"]) == {"Qua cổng"}
+
+
+def test_chuyen_vien_phan_tich_khong_thay_tab_dot_gui(app):
+    at = _mo_trang(app, "lich_su", "analyst_dave")
+    assert len(at.tabs) == 2 and not any("Đợt gửi" in t.label for t in at.tabs)
+
+
 # ---------------------------------------------------------------------------
 # Đăng nhập bằng mật khẩu
 # ---------------------------------------------------------------------------

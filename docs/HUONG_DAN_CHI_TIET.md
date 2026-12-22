@@ -356,7 +356,7 @@ menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền 
 | Quyền của tôi | Tôi được đọc tầng nào, cột nào bị ẩn; đọc thử một bảng qua lớp phân quyền |
 | Sự cố & vi phạm | Cái gì đang hỏng (gom theo loại, kèm việc cần làm), ở viện / lô nào, ảnh hưởng bảng AI nào; duyệt đổi tên cột, duyệt thay đổi code |
 | Nguồn gốc (lineage) | Một biến AI-ready đến từ đâu (sơ đồ Graphviz); một cột nguồn hỏng thì ảnh hưởng gì |
-| Lịch sử tạo dữ liệu | Bảng tạo khi nào, từ bao nhiêu lô / viện, kiểm tra checksum, time travel Delta, các lần chạy |
+| Lịch sử tạo dữ liệu | Bảng tạo khi nào, từ bao nhiêu lô / viện, kiểm tra checksum, time travel Delta, các lần chạy; các đợt bệnh viện đã gửi kèm kết quả cổng (chỉ kỹ sư) |
 | Nhật ký audit | Sổ có toàn vẹn không, ai đã làm gì |
 | Cấu hình | Sửa hợp đồng, sổ nguồn, phân quyền có phiên bản (kiểm tra, so sánh, khôi phục); quản lý tài khoản (chỉ kỹ sư dữ liệu) |
 

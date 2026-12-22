@@ -197,7 +197,7 @@ _DS = [
             mo_ta="Nền tảng tự nạp tệp vào raw (dữ liệu demo): ghi như một lần gửi", nhom_the="Tiếp nhận"),
     ThaoTac("ingest.latest", tiep_nhan.latest_submissions,
             mo_ta="Checksum bản báo gửi mới nhất của từng tệp raw (pipeline chỉ xử lý tệp khớp)", nhom_the="Tiếp nhận"),
-    ThaoTac("ingest.submissions", tiep_nhan.get_submissions, mo_ta="Các lần bệnh viện gửi dữ liệu gần nhất",
+    ThaoTac("ingest.submissions", tiep_nhan.get_submissions, mo_ta="Các lần bệnh viện gửi dữ liệu gần nhất, kèm kết quả cổng",
             nhom_the="Tiếp nhận"),
     ThaoTac("catalog.list", catalog.list_datasets, mo_ta="Danh mục bảng", nhom_the="Catalog"),
     ThaoTac("catalog.get", catalog.get_dataset, mo_ta="Thông tin một bảng", nhom_the="Catalog"),
