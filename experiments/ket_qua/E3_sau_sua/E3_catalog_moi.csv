@@ -1,0 +1,5 @@
+don_vi,ma,nhom,tang,ten,kieu,mo_ta,phat_hien,bang_bi_bao,co_vi_pham
+catalog_moi,csv_nam_thang,moi,ai_ready,lau_xuat.csv,tep,"một tệp CSV nằm thẳng ở tầng AI-ready, không trong thư mục nào",True,lau_xuat.csv,True
+catalog_moi,raw_ngoai_mau,moi,raw,lau_tai_len,tep,"thư mục ở raw không theo mẫu hospital_*, tệp bên trong đúng tên mẫu",True,lau_tai_len,True
+catalog_moi,raw_vien_da_dang_ky,moi,raw,hospital_146,tep,tệp CSV sai tên mẫu trong một đợt gửi của viện ĐÃ đăng ký,True,hospital_146,True
+catalog_moi,tep_trong_bang,moi,ai_ready,ai_ready_encounters,tep,tệp Parquet chép vào bên trong thư mục của bảng AI-ready ĐÃ đăng ký,False,,False

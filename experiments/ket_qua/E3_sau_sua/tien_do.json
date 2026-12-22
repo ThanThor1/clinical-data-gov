@@ -1,0 +1,32 @@
+{
+  "tn": "E3_sau_sua",
+  "ke_hoach": [
+    "nen",
+    "catalog",
+    "catalog_moi",
+    "thoi_gian"
+  ],
+  "don_vi": {
+    "nen": {
+      "trang_thai": "XONG",
+      "giay": 298.6,
+      "lan_thu": 1
+    },
+    "catalog": {
+      "trang_thai": "XONG",
+      "giay": 2.9,
+      "lan_thu": 1
+    },
+    "catalog_moi": {
+      "trang_thai": "XONG",
+      "giay": 0.8,
+      "lan_thu": 1
+    },
+    "thoi_gian": {
+      "trang_thai": "XONG",
+      "giay": 7.5,
+      "lan_thu": 1
+    }
+  },
+  "cap_nhat": "2026-12-22 21:13:31"
+}
