@@ -119,7 +119,8 @@ Time,Parameter,Value
 `s3://lakehouse/raw/` (hoặc `../../data/raw` khi chạy không có MinIO) có thư mục theo mẫu
 `hospital_<mã>/<thời_điểm>/<tên_bảng>.csv`. Bản demo chia các lượt ICU của 186 viện eICU và `hospital_c2012` thành
 ba batch giả lập; số file/bảng catalog thực tế phụ thuộc nguồn và bảng tùy chọn có mặt. CSV eICU được giữ nội dung
-trong khi chia; dữ liệu Challenge 2012 đã được adapter chuyển từ EAV sang schema raw trước bước chia batch.
+trong khi chia; Challenge 2012 được gửi dưới dạng tệp gốc vào vùng landing (`landing/hospital_c2012/<thời_điểm>/`), bước đầu
+của pipeline chuyển từ EAV sang schema raw.
 
 #### Sau khi chuẩn hóa (tầng standardized, bảng Delta Lake)
 
@@ -188,7 +189,7 @@ Dữ liệu được lưu thành 3 tầng, mỗi tầng là một mức xử lý
 
 | Tầng | Chứa gì | Ai được đọc |
 |---|---|---|
-| **Raw** | CSV theo từng nguồn/bệnh viện/đợt. Với nguồn eICU, dữ liệu được chia từ bộ gộp; với nguồn khác schema như Challenge 2012, adapter chuẩn hóa định dạng trước khi ghi raw. Tầng này là đầu vào theo hợp đồng raw của pipeline, không nhất thiết là byte-for-byte bản tải nguồn ban đầu. | Kỹ sư dữ liệu |
+| **Raw** | CSV theo từng nguồn/bệnh viện/đợt. Với nguồn eICU, dữ liệu được chia từ bộ gộp; với nguồn khác schema như Challenge 2012, pipeline chuyển tệp gốc trong vùng landing về lược đồ chuẩn rồi ghi raw, mỗi tệp raw truy được về tệp gốc. Tầng này là đầu vào theo hợp đồng raw của pipeline, không nhất thiết là byte-for-byte bản tải nguồn ban đầu. | Kỹ sư dữ liệu |
 | **Standardized** | Dữ liệu các đợt đã qua gate và chuẩn hóa, gộp mọi viện theo schema chung: `patients` một dòng/lượt, `vitals` một dòng/lần đo, `labs` một dòng/kết quả. Còn mã nội bộ `patient_id`/`person_id`. | Kỹ sư dữ liệu, chuyên viên phân tích (bị ẩn cột mã bệnh nhân) |
 | **AI-ready** | Bảng tổng quát đã giả danh: encounters một dòng/lượt; vitals và labs mỗi dòng/một sự kiện, nối bằng `patient_hash` | Người dùng AI theo quyền được cấp |
 
@@ -219,7 +220,7 @@ Mọi bước đều báo lên governance-api, nền tảng ghi vào metadata DB
 | Công nghệ | Dùng để làm gì trong dự án |
 |---|---|
 | **Apache Spark** | Xử lý phân tán ở raw → standardized và standardized → AI-ready: profile, kiểm soát schema/biến đổi, nối và giả danh hóa; tầng AI-ready không tính bộ đặc trưng của một task. Chạy local (`local[*]`) hoặc Spark standalone |
-| **MinIO** | Kho lưu trữ đối tượng tương thích S3, chứa cả 3 tầng trong bucket `lakehouse` |
+| **MinIO** | Kho lưu trữ đối tượng tương thích S3, chứa cả 3 tầng và vùng landing trong bucket `lakehouse` |
 | **Delta Lake** | Định dạng bảng của tầng standardized và AI-ready. Ghi có giao dịch (lỗi giữa chừng không để lại bảng hỏng) và lưu các phiên bản cũ |
 | **FastAPI** (`governance-api`) | Cửa duy nhất vào nền tảng quản trị: cổng kiểm tra, lineage, provenance, vi phạm, phân quyền, audit, cấu hình |
 | **PostgreSQL** (`metadata-db`) | Lưu metadata: catalog, lịch sử schema, lineage, provenance, vi phạm, audit log, cấu hình có phiên bản (SQLite khi chạy một máy) |
@@ -234,13 +235,16 @@ Sơ đồ dưới đây là cùng luồng ở mục 0.4, nhưng ghi bằng tên 
 
 ```
  CHUẨN BỊ / GIẢ LẬP NGUỒN (pandas; ngoài Spark)
- data/01_landing ─▶ split_hospitals + source_adapters ─▶ data/02_staging/hospital_<mã>/
+ data/01_landing ─▶ split_hospitals (eICU) ─▶ data/02_staging/hospital_<mã>/
                               │                                  │
                               │ one-shot: ingest_raw / split_snapshots (xóa raw hospital_* cũ)
                               └─ continuous: simulator, token riêng, batch nhỏ + lỗi/retry ─┘
 ═══════════════════════════════════════════════════════▼══════════════════════════════
  NỀN TẢNG DỮ LIỆU                                      MinIO s3://lakehouse / local lake
 
+ vùng landing   landing/hospital_c2012/<đợt>/   (tệp gốc của nguồn khác định dạng, giữ nguyên từng byte)
+      │  pandas: chuyen_doi_nguon theo sổ nguồn (bước đầu của mỗi lần chạy); đợt hỏng → FAILED
+      ▼
  RAW            raw/hospital_<mã>/<đợt>/{patient, lab, vitalPeriodic, apacheApsVar}.csv
                 + đăng ký catalog
       │  Spark: profile → gate1 (schema) + gate2 (giá trị) theo batch
@@ -280,12 +284,12 @@ Challenge 2012 có mặt để chứng minh nền tảng xử lý được **ngu
 
 Bộ eICU landing là **các file gộp của 186 viện**. Để tạo kịch bản đa viện, repo có hai cách giả lập khác nhau:
 
-1. **Nạp demo một lần:** `split_hospitals.py` cắt eICU theo `hospitalid` vào `data/02_staging/hospital_<mã>/`; `source_adapters.py` chuyển Challenge 2012 từ EAV thành các CSV theo schema raw, theo `../../sources/challenge2012.yaml`; `ingest_raw.py` gọi `split_snapshots.py`, chia ID lượt ICU của mỗi viện thành tối đa ba batch ở mốc 08:00, 14:00, 20:00 và ghi qua `lake/` vào local raw hoặc S3/MinIO.
-2. **Giả lập gửi liên tục:** `../../simulator` đọc cùng staging nhưng mỗi nhịp gửi vài bệnh viện và một nhóm lượt ICU mới; mặc định 3 phút/nhịp, 3 viện/nhịp, 5–15 lượt/viện, 15% xác suất batch lỗi. Với xác suất mặc định 80%, batch lỗi được gửi lại đúng sau 1–3 nhịp. Trạng thái mô phỏng được lưu để khởi động lại và tiếp tục.
+1. **Nạp demo một lần:** `split_hospitals.py` cắt eICU theo `hospitalid` vào `data/02_staging/hospital_<mã>/`; `ingest_raw.py` gọi `split_snapshots.py`, chia ID lượt ICU của mỗi viện thành tối đa ba batch ở mốc 08:00, 14:00, 20:00 và ghi qua `lake/` vào local raw hoặc S3/MinIO. Challenge 2012 được `simulator/tep_goc.py` chia cùng cách nhưng gửi tệp gốc vào vùng landing.
+2. **Giả lập gửi liên tục:** `../../simulator` đọc cùng staging (riêng `c2012` đọc bộ tải về và gửi tệp gốc) nhưng mỗi nhịp gửi vài bệnh viện và một nhóm lượt ICU mới; mặc định 3 phút/nhịp, 3 viện/nhịp, 5–15 lượt/viện, 15% xác suất batch lỗi. Với xác suất mặc định 80%, batch lỗi được gửi lại đúng sau 1–3 nhịp. Trạng thái mô phỏng được lưu để khởi động lại và tiếp tục.
 
-Hai bước chia/chuyển ở đầu là **chuẩn bị dữ liệu demo**, không phải Spark và không mô phỏng việc bệnh viện thu thập
-bệnh án. Nguồn thật cần được cấp phép/tải từ PhysioNet và đặt ở landing; pipeline nhận dữ liệu bắt đầu khi các file
-raw được ghi vào lake. Trong mô hình liên tục, `../../simulator` chỉ ghi file raw, không chạy Spark hay chuẩn hóa.
+Bước chia ở đầu là **chuẩn bị dữ liệu demo**, không phải Spark và không mô phỏng việc bệnh viện thu thập
+bệnh án. Nguồn thật cần được cấp phép/tải từ PhysioNet và đặt ở `data/01_landing`; pipeline nhận dữ liệu bắt đầu khi
+các file raw hoặc tệp gốc được ghi vào lake. Trong mô hình liên tục, `../../simulator` chỉ ghi file, không chạy Spark hay chuẩn hóa.
 
 ### 1.3. Mỗi viện gửi gì, gửi thế nào
 
@@ -301,9 +305,9 @@ s3://lakehouse/raw/hospital_108/
 ```
 
 - **Đường dẫn** biểu diễn nguồn/batch/loại bảng; local lake dùng `../../data/raw`, cấu hình MinIO dùng `s3://lakehouse/raw/`.
-- Trong simulator, mỗi bệnh viện dùng token `benh_vien_<mã>` và thông tin ghi S3 giới hạn ở tiền tố raw; API kiểm tra quyền, catalog và audit khi nhận batch. Đây là mô hình demo có credential riêng, không phải chỉ một tài khoản chung.
+- Trong simulator, mỗi bệnh viện dùng token `benh_vien_<mã>` và thông tin ghi S3 giới hạn ở tiền tố raw và landing; API kiểm tra quyền, catalog và audit khi nhận batch. Đây là mô hình demo có credential riêng, không phải chỉ một tài khoản chung.
 - `split_snapshots.py` tạo ba mốc giả lập cách nhau sáu giờ; `../../simulator` tạo thời gian gửi thực tế, tăng dần theo từng viện. Không nhầm timestamp demo với thời điểm bệnh án thật.
-- Gói eICU được chia giữ dữ liệu CSV; Challenge 2012 được chuyển schema trong staging trước, vì vậy raw của nguồn này không phải bản byte-for-byte của `set-a.tar.gz`.
+- Gói eICU được chia giữ dữ liệu CSV; raw của Challenge 2012 do pipeline chuyển đổi mà có, bản gốc từng byte nằm ở vùng landing và nối với tệp raw qua bảng `source_conversions`.
 
 **Quy ước đường dẫn** là "hợp đồng giao nhận" giữa bệnh viện và nền tảng:
 
@@ -827,12 +831,14 @@ Tài liệu này bao quát các module xử lý pipeline; theo phạm vi đã th
 | Thành phần | Nhiệm vụ trong luồng |
 |---|---|
 | `../../pipeline/split_hospitals.py` | Bước giả lập cho eICU: đọc CSV gộp ở `../../data/01_landing`, chia theo `hospitalid`, gắn lab/vitals/APACHE với viện qua `patientunitstayid`, ghi các CSV staging. Có thể dùng `--top`; xóa các thư mục `hospital_*` staging cũ trước khi tạo lại. |
-| `../../pipeline/source_adapters.py` | Đọc `sources/*.yaml`; bỏ qua nguồn `csv_wide` đã theo schema, chuyển nguồn `eav_long` như Challenge 2012 từ tar EAV sang `patient.csv`, `vitalPeriodic.csv`, `lab.csv` và APACHE tùy cấu hình. Dùng `pandas`; xử lý giá trị thiếu/mã, đổi `hh:mm` sang phút, ánh xạ nhãn/biến; ví dụ GCS dùng giá trị thấp nhất trong 24 giờ đầu theo cấu hình nguồn. Ghi staging, không ghi trực tiếp Delta. |
+| `../../pipeline/source_adapters.py` | Đọc `sources/*.yaml`; bỏ qua nguồn `csv_wide` đã theo schema, chuyển nguồn `eav_long` như Challenge 2012 từ tar EAV sang `patient.csv`, `vitalPeriodic.csv`, `lab.csv` và APACHE tùy cấu hình. Dùng `pandas`; xử lý giá trị thiếu/mã, đổi `hh:mm` sang phút, ánh xạ nhãn/biến; ví dụ GCS dùng giá trị thấp nhất trong 24 giờ đầu theo cấu hình nguồn. Hàm chuyển đổi tính trên bộ nhớ, dùng chung cho `chuyen_doi_nguon.py` (vận hành) và `main()` ghi ra staging (chỉ `run_eval.py` / `experiments/`). |
+| `../../pipeline/chuyen_doi_nguon.py` | Bước đầu của mỗi lần chạy: lấy các đợt tệp gốc `RECEIVED` trong vùng landing, đối chiếu SHA-256, chuyển đổi, ghi raw, đăng ký như một đợt gửi, đổi status `CONVERTED` / `FAILED`. `--lam-lai` yêu cầu chuyển lại một đợt. |
+| `../../pipeline/xem_chuyen_doi.py` | In vài dòng gốc của một lượt nằm và các dòng tương ứng ở 4 tệp chuẩn, để trình bày trước và sau. |
 | `../../pipeline/split_snapshots.py` | Chia ID lượt ICU của mỗi viện thành ba mảng bằng `numpy.array_split`, đưa patient và các event liên quan vào cùng đợt; tạo tên thư mục giả lập cách nhau 6 giờ và ghi qua `../../lake`. Xóa các thư mục `hospital_*` raw cũ trước khi chạy. |
 | `../../pipeline/ingest_raw.py` | Kích hoạt chia staging thành raw, đếm dòng và đăng ký bảng raw theo cặp loại dữ liệu × bệnh viện vào catalog; lấy metadata từ hợp đồng và sổ nguồn. `apacheApsVar.csv` là tùy chọn. |
 | `../../pipeline/standardize.py` | Spark đọc raw, profile theo lô/checksum, chạy gate1 + gate2, chỉ xử lý lô được nhận, chuẩn hóa ba bảng Delta, kiểm pipeline drift và ghi provenance/catalog/lineage. |
 | `../../pipeline/build_ai_ready.py` | Spark xác minh nguồn standardized, giả danh hóa, dựng ba bảng tổng quát; chạy drift/gate3 theo từng bảng rồi ghi Delta/version/catalog/lineage. |
-| `../../pipeline/tung_buoc.py` | Adapter CLI cho DAG Airflow chạy mỗi bước ở tiến trình riêng nhưng chung `run_id`: `bat-dau`, `standardize`, `ai-ready`, `hoan-tat`, `ket-thuc`, `tom-tat`. Lỗi (kể cả SIGTERM) đóng run `FAILED`; không có việc thì trả mã 99 để DAG skip. |
+| `../../pipeline/tung_buoc.py` | Adapter CLI cho DAG Airflow chạy mỗi bước ở tiến trình riêng nhưng chung `run_id`: `bat-dau`, `chuyen-doi`, `standardize`, `ai-ready`, `hoan-tat`, `ket-thuc`, `tom-tat`. Lỗi (kể cả SIGTERM) đóng run `FAILED`; không có việc thì trả mã 99 để DAG skip. |
 | `../../simulator/benh_vien.py` (ngoài `pipeline/`) | Mô phỏng bệnh viện gửi incremental vào raw qua `governance_client.tiep_nhan.gui_dot`; mỗi viện có token riêng, gửi theo trạng thái lưu bền, có thể cố ý làm hỏng batch và gửi lại bản sửa. Không xử lý Spark. |
 | `../../pipeline/spark_session.py` | Cấu hình Spark/Delta, local hoặc standalone, S3A/MinIO và OpenLineage; mặc định `local[*]`, Java 17+ cần cho Spark. |
 | `../../pipeline/run_pipeline.py` | Điều phối một lần raw → standardized → ai_ready trong cùng run; dò raw mới/bị sửa, thay đổi code/hợp đồng hoặc phê duyệt schema; khóa chống chạy chồng và reconcile catalog. Đây là entry point vận hành ưu tiên. |
@@ -866,9 +872,8 @@ OpenLineage Spark `1.55.0`. Biến môi trường như `SPARK_MASTER`, `SPARK_DR
 
 ```bash
 python -m pipeline.split_hospitals       # mô phỏng eICU -> data/02_staging
-python -m pipeline.source_adapters       # adapter nguồn khác schema -> staging
 python -m pipeline.ingest_raw            # chia batch giả lập + đăng ký raw
-python -m pipeline.run_pipeline          # vận hành chuẩn: raw -> standardized -> ai_ready
+python -m pipeline.run_pipeline          # vận hành chuẩn: vùng landing -> raw -> standardized -> ai_ready
 
 # Khi gỡ lỗi, có thể chạy riêng hai job Spark:
 python -m pipeline.standardize            # raw -> standardized

@@ -49,7 +49,10 @@ Ba điểm nối, tất cả qua HTTP (`POST /api/v1/<nhóm>/<thao tác>`, tài 
    `hospital_submitter`: chỉ ghi raw của chính viện mình). Client hỏi quyền ghi, ghi tệp vào
    `raw/hospital_<mã>/<thời điểm gửi>/`, rồi báo `POST /api/v1/ingest/submit` (tệp, số dòng, checksum); nền tảng
    kiểm lại quyền, ghi bảng `raw_submissions`, đăng ký bảng raw vào catalog và ghi audit `submit:raw` /
-   `resubmit:raw`. Ở kho MinIO viện cũng chỉ có tài khoản `benh-vien` với chính sách chỉ ghi tiền tố `raw/`.
+   `resubmit:raw`. Ở kho MinIO viện cũng chỉ có tài khoản `benh-vien` với chính sách chỉ ghi tiền tố `raw/` và
+   `landing/`.
+   Viện thuộc nguồn **khác định dạng** (sổ nguồn: `format` khác `csv_wide`) không gửi vào raw mà gửi **tệp gốc** vào
+   vùng landing (`POST /api/v1/ingest/submit_source`, bảng `source_submissions`); xem mục 1.2.
 
 Cấu hình (hợp đồng, sổ nguồn, phân quyền) nằm trong metadata-db, **có phiên bản** (bảng `config_documents`); các tệp
 YAML trong repo chỉ dùng để nạp lần đầu (mục 6). Danh tính: pipeline dùng token dịch vụ `GOVERNANCE_SERVICE_TOKEN`;
@@ -62,13 +65,16 @@ vẫn đi qua đúng các endpoint, chỉ không qua mạng – dùng cho kiểm
 ### 1.1. Luồng dữ liệu
 
 ```
-data/01_landing/                       (bản gốc, KHÔNG sửa)
+data/01_landing/                       (bộ dữ liệu tải về, KHÔNG sửa)
    ├─ patient.csv, lab.csv, vitalPeriodic.csv        eICU demo: CSV dạng bảng, 2,07 triệu dòng, 186 viện
    ├─ apacheApsVar.csv                                eICU demo, không bắt buộc: thành phần GCS (cột gcs)
    └─ challenge2012/set-a.tar.gz, Outcomes-a.txt     Challenge 2012: dạng dài Time,Parameter,Value, 4.000 lượt
-   │ split_hospitals (eICU) + source_adapters (nguồn khác chuẩn, theo sources/*.yaml: đổi tên tham số,
-   │ đổi mã 0/1, -1 → trống, hh:mm → phút) → cùng schema chuẩn; split_snapshots: mỗi nguồn gửi 3 đợt
-   ▼
+   │ eICU: split_hospitals tách theo viện, mỗi viện gửi 3 đợt thẳng vào raw
+   │ Challenge 2012: viện c2012 gửi TỆP GỐC, 3 đợt, vào vùng landing (giữ nguyên từng byte):
+   │      s3://lakehouse/landing/hospital_c2012/<đợt>/<12 ký tự đầu SHA-256>_{set-a.tar.gz,Outcomes-a.txt}
+   │      │ chuyen_doi_nguon (bước đầu của pipeline), theo sources/*.yaml: đổi tên tham số, đổi mã 0/1, -1 → trống,
+   │      │ hh:mm → phút; đợt hỏng → FAILED, không ghi gì vào raw
+   ▼      ▼
 s3://lakehouse/raw/hospital_<mã>/<thời điểm gửi>/{patient,lab,vitalPeriodic,apacheApsVar}.csv  ← tầng RAW (MinIO)
    │ standardize  (Apache Spark, tài khoản pipeline_service)
    │   đổi tên cột đã được kỹ sư dữ liệu DUYỆT (schema_approvals) khi đọc; cảnh báo nguồn định nghĩa khác
@@ -105,14 +111,15 @@ s3://lakehouse/ai_ready/ai_ready_{encounters,vitals,labs}/     (Delta Lake, mỗ
 metadata DB (PostgreSQL trong docker-compose; SQLite metadata.db khi chạy một máy) – chỉ governance-api đọc / ghi:
              datasets, schema_versions, schema_approvals, lineage_edges, violations, audit_log, pipeline_runs,
              batch_ingestions, batch_profiles, dataset_versions, dataset_version_inputs, code_approvals,
-             readiness_reports, config_documents (cấu hình có phiên bản), openlineage_events (sự kiện đã nhận)
+             readiness_reports, config_documents (cấu hình có phiên bản), openlineage_events (sự kiện đã nhận),
+             raw_submissions, source_submissions (tệp gốc trong vùng landing), source_conversions (tệp raw → tệp gốc)
 dashboard/app.py (Streamlit, client của governance-api): Tổng quan · Demo trực tiếp · Dữ liệu AI-ready · Sự cố & vi
              phạm (kèm duyệt đổi tên cột) · Catalog · Truy cập dữ liệu · Lineage · Provenance · Audit
 Spark chạy local[*] trên một máy, hoặc trên cụm Spark standalone (1 master + 2 worker) bằng docker-compose.
 ```
 
 **Một luồng chạy duy nhất.** Các bước của một lần chạy chỉ định nghĩa ở `pipeline/run_pipeline.py::chay_mot_lan`:
-(1) raw → standardized, (2) standardized → AI-ready, (3) tra lại bảng AI-ready bị ảnh hưởng cho vi phạm của lần chạy,
+(0) tệp gốc trong vùng landing → raw, (1) raw → standardized, (2) standardized → AI-ready, (3) tra lại bảng AI-ready bị ảnh hưởng cho vi phạm của lần chạy,
 (4) đối chiếu catalog với kho. Lịch chạy, Airflow, nút chạy trên dashboard, `run_demo.py`, `run_eval.py` và kiểm thử
 đều gọi hàm này. Mỗi cổng chỉ chạy ở một chỗ: gate1 + gate2 trên từng lô raw (bước 1), gate3 trên từng bảng AI-ready
 (bước 2).
@@ -126,6 +133,39 @@ Trạng thái vi phạm: **OPEN** → **RESOLVED** (lô / bảng qua cổng ở 
 ghi lại đúng lỗi đó), tự cập nhật khi mỗi lần chạy kết thúc.
 Lỗi theo tỷ lệ chỉ BREAKING khi vượt ngưỡng (1% dòng, hoặc `max_null_pct` với ô trống) **và** có ít nhất
 `min_bad_rows` (mặc định 5) dòng lỗi – lô chỉ vài bệnh nhân không bị chặn oan vì 1–2 ô trống.
+
+### 1.2. Nguồn khác định dạng: vùng landing và bước chuyển đổi
+
+Vùng landing nằm cạnh ba tầng trong kho nhưng **không phải một tầng dữ liệu**: nó chỉ giữ tệp gốc như bệnh viện gửi,
+không sửa, không xóa. (Đừng nhầm với `data/01_landing` trên đĩa, nơi đặt bộ dữ liệu tải về.)
+
+1. **Gửi.** Viện `c2012` gửi mỗi đợt gồm một `set-a.tar.gz` (các tệp `Time,Parameter,Value` của bệnh nhân trong đợt) và phần
+   tương ứng của `Outcomes-a.txt`. Nền tảng kiểm quyền đúng viện, tự tính lại đường dẫn, ghi audit `submit:landing` và
+   bảng `source_submissions` với `status = RECEIVED`. Tên tệp mang 12 ký tự đầu của SHA-256, nên bản gửi lại nằm cạnh bản
+   cũ chứ không ghi đè. Viện này gửi thẳng vào raw thì bị từ chối, vì tệp raw đó sẽ không truy được về tệp gốc.
+2. **Chuyển đổi** (`pipeline/chuyen_doi_nguon.py`, bước đầu của mỗi lần chạy, không cần Spark). Với từng đợt `RECEIVED`: đối
+   chiếu SHA-256, chuyển trên bộ nhớ theo ánh xạ trong sổ nguồn, ghi 4 tệp chuẩn vào `raw/hospital_c2012/<đợt>/`, đăng ký
+   như một đợt gửi bình thường, rồi đổi status sang `CONVERTED`. Sau đó đợt này qua gate1 / gate2 như mọi lô khác.
+3. **Đợt lỗi** (tệp hỏng, sai checksum, giá trị không phải số): `FAILED` kèm lý do, không ghi tệp nào vào raw; nếu là bản gửi
+   lại thì raw của bản trước giữ nguyên. Các đợt khác vẫn chạy tiếp. Mất kết nối kho thì giữ `RECEIVED`, lần sau thử lại.
+4. **Chạy lại.** Đợt `CONVERTED` không chuyển lại; bệnh viện gửi lại nội dung khác thì chuyển lại. Sửa ánh xạ trong sổ nguồn
+   **không** tự chuyển lại các đợt cũ; muốn áp dụng thì yêu cầu từng đợt:
+   `python -m pipeline.chuyen_doi_nguon --lam-lai c2012/<đợt>` (dùng được cho cả đợt `FAILED`), lần chạy sau sẽ chuyển.
+5. **Truy vết.** Bảng `source_conversions` nối từng tệp raw (đường dẫn, checksum) với tệp gốc: `patient.csv` lấy từ cả hai
+   tệp gốc, ba tệp còn lại chỉ từ `set-a.tar.gz`. Cây nguồn gốc của một phiên bản AI-ready (trang *Lịch sử tạo dữ liệu*)
+   đi tới tệp gốc, và phép kiểm tra checksum cũng kiểm các tệp gốc. Lineage mức cột từ tham số gốc vẫn sinh từ sổ nguồn.
+
+Xem trước và sau của một lượt nằm ICU (in dữ liệu bệnh nhân nên có hỏi quyền đọc raw và ghi audit):
+
+```bash
+python -m pipeline.xem_chuyen_doi --ma 132539 --so-dong 10
+```
+
+`run_eval.py` và `experiments/` vẫn chuyển cả bộ dữ liệu một lần ra staging bằng `python -m pipeline.source_adapters` như
+trước, để kết quả đo cũ không đổi. Hai cách dùng chung một hàm chuyển đổi và cho giá trị giống nhau
+(`pipeline/tests/test_chuyen_doi_nguon.py`).
+
+### 1.3. Phân vùng và ghi tăng dần
 
 **Phân vùng.** Ba bảng standardized **phân vùng theo `source_hospital`** (mỗi viện một phân vùng): kết quả của một
 viện chỉ phụ thuộc lô của chính viện đó, nên lần chạy lại chỉ ghi đè phân vùng của các viện có thay đổi bằng Delta
@@ -146,7 +186,7 @@ governance_client/ HỆ SINH THÁI – SDK gọi governance-api: tính hồ sơ 
                   đọc / ghi bảng có hỏi quyền, chuyển tiếp sự kiện OpenLineage
 contracts/        hợp đồng dữ liệu YAML cho từng bảng (raw / standardized / ai_ready); hợp đồng raw = schema chuẩn
 sources/          sổ đăng ký nguồn: mỗi hệ thống nguồn một file YAML (định dạng gốc, giấy phép, ánh xạ về schema chuẩn)
-pipeline/         HỆ SINH THÁI – SparkSession, tách viện, bộ chuyển nguồn, chia đợt, nạp raw, chuẩn hóa (Spark), tạo
+pipeline/         HỆ SINH THÁI – SparkSession, tách viện, chuyển đổi nguồn, chia đợt, nạp raw, chuẩn hóa (Spark), tạo
                   AI-ready (Spark), gây lỗi giả lập; chỉ nói chuyện với nền tảng qua governance_client
 dashboard/        giao diện Streamlit (client của governance-api)
 simulator/        HỆ SINH THÁI – bộ giả lập bệnh viện: vài phút một lần vài viện gửi đợt mới (thỉnh thoảng kèm lỗi,
@@ -197,7 +237,7 @@ curl -LO https://physionet.org/files/challenge-2012/1.0.0/set-a.tar.gz
 curl -LO https://physionet.org/files/challenge-2012/1.0.0/Outcomes-a.txt
 ```
 
-Chưa có hai file này thì pipeline vẫn chạy với riêng eICU (bộ chuyển báo "Bỏ qua nguồn challenge2012").
+Chưa có hai file này thì pipeline vẫn chạy với riêng eICU (bộ giả lập báo "Bỏ qua nguồn challenge2012").
 
 **Bảng APACHE (không bắt buộc, cần cho cột `gcs` của bảng `ai_ready_encounters`):** cùng bộ eICU-CRD Demo,
 không cần đăng ký:
@@ -219,7 +259,8 @@ Thư mục `data/` không được commit (xem `.gitignore`). Khi dùng dữ li�
 Ba tầng **raw** (CSV), **standardized** và **AI-ready** (bảng Delta Lake) nằm trong bucket `lakehouse` của
 **MinIO** (kho đối tượng tương thích S3). Không có Hadoop / HDFS: Spark chỉ dùng jar `hadoop-aws` làm thư viện client
 S3 (`s3a://`); dashboard và `read_table` đọc Delta bằng thư viện `deltalake` (không cần Java). Đầu vào
-`data/01_landing`, `data/02_staging` vẫn nằm trên đĩa. Mọi truy cập file đi qua lớp `lake/`.
+`data/01_landing`, `data/02_staging` vẫn nằm trên đĩa. Cạnh ba tầng, bucket có thêm **vùng landing** (`landing/`) giữ tệp
+gốc của nguồn khác định dạng (mục 1.2); chạy `LAKE_URI=local` thì là `data/landing/`. Mọi truy cập file đi qua lớp `lake/`.
 
 ```bash
 cp .env.example .env                 # tài khoản MinIO, LAKE_URI, S3_ENDPOINT
@@ -246,8 +287,8 @@ Chạy các kịch bản 1, 1b, 2–9 và in ✅ / ❌ cho từng kịch bản:
 1. Dữ liệu thật của 187 nguồn gửi đi qua 3 tầng. Các lô kém chất lượng **có sẵn** trong eICU bị chặn đúng lô
    (6 lô vital: viện 246 thiếu 64–100% nhịp tim, 3 lô có nhiều nhịp tim < 20); 6.520 bệnh nhân lên AI-ready
    (2.520 eICU + 4.000 Challenge 2012).
-   **1b.** Nguồn không đồng nhất: Challenge 2012 (dạng dài, giới tính 0/1, -1 là thiếu, thời gian hh:mm) được bộ
-   chuyển đưa về schema chuẩn theo `sources/challenge2012.yaml`; lineage đi từ tham số gốc
+   **1b.** Nguồn không đồng nhất: Challenge 2012 (dạng dài, giới tính 0/1, -1 là thiếu, thời gian hh:mm) gửi tệp gốc
+   vào vùng landing, bước đầu của pipeline chuyển về lược đồ chuẩn theo `sources/challenge2012.yaml`; lineage đi từ tham số gốc
    (`nguon_challenge2012.Weight → raw_patient_hospital_c2012.admissionweight → … → ai_ready_encounters.weight_kg`);
    cảnh báo `SEMANTIC_MISMATCH` vì nhãn của nguồn này là tử vong trong **bệnh viện**, không phải lúc ra ICU
    (ảnh hưởng cột `unitdischargestatus` của `ai_ready_encounters`), và vì `SaO2`
@@ -285,8 +326,9 @@ Trong lúc chạy, giao diện Spark ở http://localhost:4040.
 
 ```bash
 python -m pipeline.split_hospitals        # data/01_landing -> data/02_staging (--top k: chỉ k viện)
-python -m pipeline.source_adapters        # nguồn khác chuẩn (Challenge 2012) -> data/02_staging/hospital_c2012
 python -m pipeline.ingest_raw             # chia 3 đợt -> raw trên MinIO, đăng ký catalog
+python -c "from simulator.tep_goc import nap_demo; nap_demo()"   # Challenge 2012: gửi tệp gốc, 3 đợt, vào vùng landing
+python -m pipeline.chuyen_doi_nguon       # xem các đợt tệp gốc đang chờ (run_pipeline sẽ chuyển đổi)
 python -m pipeline.standardize            # raw -> standardized (Spark + Delta)
 python -m pipeline.build_ai_ready         # standardized -> ai_ready (Spark + Delta)
 
@@ -352,7 +394,7 @@ menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền 
 | Tổng quan | Hệ thống có ổn không? Dữ liệu AI-ready dùng được chưa? Việc gì cần xử lý (kèm cách xử lý)? Biểu đồ lỗi chặn theo lần chạy và sự cố đang mở theo loại |
 | Demo trực tiếp (chỉ kỹ sư) | Chọn một tình huống lỗi (đổi tên cột, xóa cột, sai kiểu, giá trị phi lý, thiếu giá trị, sai đơn vị đo) → làm hỏng đợt 3 của một viện → chạy pipeline ở nền → xem lỗi bị chặn ở cổng nào, bảng AI nào được bảo vệ → khôi phục dữ liệu gốc. Có kịch bản trình bày 5 phút |
 | Dữ liệu AI-ready | Bảng có qua gate3 không, cần lưu ý gì khi dùng (danh tính, học máy), nhãn theo nhóm, datasheet (tải JSON) |
-| Danh mục dữ liệu | Có những bảng nào, của ai, hợp đồng nào, cột nào nhạy cảm, cấu trúc thực tế |
+| Danh mục dữ liệu | Có những bảng nào, của ai, hợp đồng nào, cột nào nhạy cảm, cấu trúc thực tế; tab *Nguồn và ánh xạ*: tham số gốc → cột chuẩn, cách đổi giá trị, cột khác nghĩa, các đợt gửi tệp gốc kèm trạng thái chuyển đổi |
 | Quyền của tôi | Tôi được đọc tầng nào, cột nào bị ẩn; đọc thử một bảng qua lớp phân quyền |
 | Sự cố & vi phạm | Cái gì đang hỏng (gom theo loại, kèm việc cần làm), ở viện / lô nào, ảnh hưởng bảng AI nào; duyệt đổi tên cột, duyệt thay đổi code |
 | Nguồn gốc (lineage) | Một biến AI-ready đến từ đâu (sơ đồ Graphviz); một cột nguồn hỏng thì ảnh hưởng gì |
@@ -385,7 +427,7 @@ dữ liệu demo hay `metadata.db` thật.
 Pipeline vận hành chạy một lệnh: raw -> standardized -> AI-ready trong **một** lần chạy, và chỉ chạy khi có việc:
 file raw mới (đường dẫn chưa từng thấy) hoặc bị sửa (checksum khác lần ghi trước của chính file đó), code pipeline hoặc sổ nguồn đổi, **hợp đồng dữ liệu đổi** (phiên bản
 cấu hình = băm nội dung `contracts/*.yaml` khác lần chạy trước; lý do ghi rõ tệp nào đổi), vừa duyệt đổi
-tên cột, hoặc vừa duyệt đúng phiên bản code của lần chạy trước. Cuối mỗi lần chạy, catalog được đối chiếu với kho lưu trữ: bảng / thư mục có trong kho mà không có trong
+tên cột, vừa duyệt đúng phiên bản code của lần chạy trước, hoặc có tệp gốc chờ chuyển đổi trong vùng landing. Cuối mỗi lần chạy, catalog được đối chiếu với kho lưu trữ: bảng / thư mục có trong kho mà không có trong
 catalog → WARNING `UNREGISTERED_DATASET` (`governance/catalog_reconcile.py`, chạy riêng: `python -m governance.catalog_reconcile`). Có khóa (`PIPELINE_LOCK_FILE`, mặc định `.pipeline.lock`) nên hai lần chạy không chồng nhau.
 
 ```bash
@@ -409,11 +451,12 @@ chạy hiện trên dashboard (Lịch sử tạo dữ liệu) với mô tả "ch
 
 ```bash
 python -m pipeline.run_pipeline --chi-kiem-tra             # cảm biến: 0 có việc, 99 không có việc
-RUN_ID=$(python -m pipeline.tung_buoc bat-dau "thử" | tail -1)  # mở lần chạy (99 nếu lần chạy khác còn dở)
+RUN_ID=$(python -m pipeline.tung_buoc bat-dau --ghi-chu "thử" | tail -1)  # mở lần chạy (99 nếu lần chạy khác còn dở)
+python -m pipeline.tung_buoc chuyen-doi  --run-id $RUN_ID  # tệp gốc trong vùng landing -> raw
 python -m pipeline.tung_buoc standardize --run-id $RUN_ID  # raw -> standardized (gate1 + gate2)
 python -m pipeline.tung_buoc ai-ready    --run-id $RUN_ID  # standardized -> AI-ready (gate3)
 python -m pipeline.tung_buoc hoan-tat    --run-id $RUN_ID  # lineage, đối chiếu catalog, đóng vi phạm đã hết
-python -m pipeline.tung_buoc ket-thuc    $RUN_ID           # chốt trạng thái (bước trước lỗi -> FAILED)
+python -m pipeline.tung_buoc ket-thuc    --run-id $RUN_ID  # chốt trạng thái (bước trước lỗi -> FAILED)
 python -m pipeline.tung_buoc tom-tat                       # tóm tắt vi phạm đang mở
 ```
 
@@ -482,26 +525,29 @@ docker compose logs -f hospital-simulator                     # viện nào gử
 ```
 
 - **minio-init** (một lần): tạo bucket `lakehouse` và tài khoản kho `HOSPITAL_S3_ACCESS_KEY` với chính sách
-  `chi-ghi-raw` – chỉ `PutObject` vào `lakehouse/raw/*`, không đọc, không ghi tầng khác.
+  `chi-ghi-raw` – chỉ `PutObject` vào `lakehouse/raw/*` và `lakehouse/landing/*`, không đọc, không ghi tầng khác. Nâng
+  cấp từ bản cũ: chạy lại `docker compose up -d minio-init` để tài khoản này được ghi vùng landing.
 - **chuan-bi-staging** (một lần): tách `data/01_landing` theo bệnh viện vào `data/02_staging` – nguồn dữ liệu của
-  bộ giả lập.
-- **cap-token-benh-vien** (một lần, phía nền tảng): ký token cho tài khoản `benh_vien_<mã>` của mọi viện bằng khóa
-  của governance-api, ghi vào volume `hospital-credentials` (bộ giả lập chỉ đọc). Chạy tay:
+  bộ giả lập (Challenge 2012 không qua bước này: bộ giả lập đọc thẳng bộ tải về và gửi tệp gốc).
+- **cap-token-benh-vien** (một lần, phía nền tảng): ký token cho tài khoản `benh_vien_<mã>` của mọi viện (trong staging và
+  trong sổ nguồn) bằng khóa của governance-api, ghi vào volume `hospital-credentials` (bộ giả lập chỉ đọc). Chạy tay:
   `python -m governance_api.cap_token_benh_vien --ra benh_vien.json [--vien 146 167] [--ngay 30]`.
 - **hospital-simulator**: mỗi `SIMULATOR_MOI_PHUT` phút, `SIMULATOR_SO_VIEN` viện ngẫu nhiên gửi đợt mới (5–15
   bệnh nhân tiếp theo của viện, kèm lab / sinh hiệu) vào `raw/hospital_<mã>/<thời điểm gửi>/`. Với xác suất
   `SIMULATOR_TY_LE_LOI` đợt bị làm hỏng bằng một lỗi của `pipeline/inject_errors.py` (đổi tên cột, đổi kiểu, xóa
   cột, nhịp tim 500, thiếu cân nặng, glucose sai đơn vị); 1–3 nhịp sau viện **gửi lại bản đúng** vào cùng thư mục
-  (audit `resubmit:raw`). Không có token dịch vụ, không có tài khoản quản trị kho. Trạng thái (đã gửi tới bệnh nhân
+  (audit `resubmit:raw`). Viện `c2012` gửi tệp gốc vào `landing/hospital_c2012/<thời điểm gửi>/`, các lỗi trên được gây
+  ngay trong tệp gốc (`simulator/tep_goc.py`), thêm một lỗi riêng: tệp `tar.gz` bị cắt cụt. Lỗi đổi kiểu và tệp cắt cụt bị
+  bắt ở bước chuyển đổi (đợt `FAILED`), các lỗi còn lại đi tới cổng như ở eICU. Không có token dịch vụ, không có tài khoản quản trị kho. Trạng thái (đã gửi tới bệnh nhân
   nào, đợt nào chờ gửi lại) nằm trong volume `simulator-state`, khởi động lại vẫn chạy tiếp. Chạy trên máy:
   `python -m simulator --chuan-bi --moi-phut 1 --so-nhip 5`.
 - **airflow** (http://localhost:8088, demo không cần đăng nhập): DAG `clinical_data_gov_pipeline`, lịch
   `AIRFLOW_LICH` (mặc định 5 phút), không chạy bù, một lần chạy một lúc:
 
   ```
-  kiem_tra_co_viec ─► bat_dau_lan_chay ─► raw_sang_standardized ─► standardized_sang_ai_ready ─► hoan_tat
-        │ (không có đợt mới: skipped)                                                              │
-        └──────────────────────────────────────── ket_thuc_lan_chay (luôn chạy) ─► tom_tat_vi_pham ◄┘
+  kiem_tra_co_viec ─► bat_dau_lan_chay ─► chuyen_doi_nguon ─► raw_sang_standardized ─► standardized_sang_ai_ready
+     (không có việc: skipped)                                                                    │
+                            tom_tat_vi_pham ◄─ ket_thuc_lan_chay (luôn chạy) ◄─ hoan_tat ◄───────┘
   ```
 
   Mỗi task là một lệnh `pipeline.tung_buoc` trong venv riêng của pipeline trong ảnh Airflow
@@ -539,7 +585,7 @@ docker compose logs -f hospital-simulator                     # viện nào gử
 | `PIPELINE_LOCK_FILE` | Tệp khóa để hai lần chạy pipeline không chồng nhau | `.pipeline.lock` ở gốc repo |
 | `DASHBOARD_STATE_DIR` | Trạng thái / nhật ký của lần chạy khởi động từ trang Demo | `.dashboard/` |
 | `CODE_VERSION` | Phiên bản code khi không có git (luôn kèm băm nội dung mã nguồn pipeline) | rỗng |
-| `HOSPITAL_S3_ACCESS_KEY` / `HOSPITAL_S3_SECRET_KEY` | tài khoản MinIO của bệnh viện (chỉ ghi `raw/`), minio-init tạo | `benh-vien` / `doi-mat-khau-benh-vien` |
+| `HOSPITAL_S3_ACCESS_KEY` / `HOSPITAL_S3_SECRET_KEY` | tài khoản MinIO của bệnh viện (chỉ ghi `raw/`, `landing/`), minio-init tạo | `benh-vien` / `doi-mat-khau-benh-vien` |
 | `HOSPITAL_TOKENS_FILE` | tệp JSON `{mã viện: token}` của bộ giả lập; không đặt + API trong tiến trình → tự ký | rỗng |
 | `SIMULATOR_MOI_PHUT` / `SIMULATOR_SO_VIEN` / `SIMULATOR_TY_LE_LOI` | chu kỳ gửi / số viện mỗi nhịp / xác suất đợt kèm lỗi | `3` / `3` / `0.15` |
 | `SIMULATOR_STATE_FILE` | trạng thái bộ giả lập | `.simulator/trang_thai.json` |
@@ -647,10 +693,12 @@ Mỗi hệ thống nguồn một file (`python -m governance.sources` để xem)
 | `name`, `system`, `license`, `url` | tên, mô tả, giấy phép, nơi tải – hiện trong catalog |
 | `collection_period`, `person_id` | thời gian thu thập, nguồn có mã người hay không – đưa vào datasheet của gate3 |
 | `format` | `csv_wide` (đúng schema chuẩn) hoặc `eav_long` (dạng dài, cần bộ chuyển) |
-| `landing`, `files` | thư mục và các file gốc (bộ chuyển đọc thẳng `.tar.gz`, không giải nén) |
+| `landing`, `files` | thư mục đặt bộ tải về trên đĩa (bộ giả lập lấy tệp gốc ở đây) và tên các tệp gốc mà mỗi đợt gửi phải có đủ |
 | `missing_value`, `id_parameter`, `time_column` | giá trị "không có" của nguồn, tham số mã lượt nằm ICU, cột thời gian `hh:mm` |
 | `patient`, `vital`, `lab`, `apache` | ánh xạ: cột chuẩn ← tham số gốc (`from`), đổi mã (`values`), luật gộp nhiều lần đo (`rule: first` – giá trị đầu tiên, `rule: min_24h` – thấp nhất trong 24 giờ đầu), labname chuẩn (`to`), hệ số đổi đơn vị (`scale`) |
 | `semantics` | định nghĩa của nguồn cho các cột dễ hiểu khác nhau (so với `semantics` trong hợp đồng) |
+
+Xem ánh xạ của từng nguồn trên dashboard: trang *Danh mục dữ liệu*, tab *Nguồn và ánh xạ*.
 
 Thêm nguồn mới cùng định dạng: thêm một file YAML. Định dạng mới: thêm một hàm vào `BO_CHUYEN` của
 `pipeline/source_adapters.py`. Sửa file nguồn là đổi phiên bản code pipeline (xem mục 7).
@@ -769,7 +817,8 @@ tiết (CSV + `tong_hop.json`): ghi vào thư mục `--out`, ví dụ `ket_qua_e
 - Đăng nhập dashboard dùng mật khẩu băm trong `policies.yaml`: chưa có SSO, xác thực hai lớp hay khóa tài khoản
   sau nhiều lần sai (các lần sai đều đã ghi audit). Lớp kiểm soát quyền nằm ở code đọc / ghi (`read_table`,
   `write_table`); ai có tài khoản quản trị MinIO thì vẫn đọc được file, nên khi triển khai thật cần phân quyền chi
-  tiết hơn ở tầng lưu trữ (hiện MinIO chỉ tách tài khoản bệnh viện: chỉ ghi được `raw/`).
+  tiết hơn ở tầng lưu trữ (hiện MinIO chỉ tách tài khoản bệnh viện: chỉ ghi được `raw/` và `landing/`; các viện chung một
+  tài khoản kho nên "viện nào ghi thư mục viện nấy" do nền tảng kiểm lúc báo gửi).
 - Kho dữ liệu là một MinIO đơn nút; governance-api hiện là một tiến trình trên một PostgreSQL, chưa nhân bản.
 - Người có **cả** khóa sổ audit và quyền ghi DB vẫn có thể ghi lại toàn bộ chuỗi băm. Nên định kỳ lưu
   băm dòng cuối (`hash_cuoi`) ra một nơi khác để đối chiếu.
