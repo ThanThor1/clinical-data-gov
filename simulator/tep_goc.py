@@ -28,7 +28,7 @@ from typing import Callable, Optional
 import numpy as np
 import yaml
 
-from governance_client.tiep_nhan import gui_tep_goc
+from governance_client.tiep_nhan import gui_tep_goc, yeu_cau_chuyen_doi_lai
 from pipeline.inject_errors import HAT_GIONG, MG_DL_MOI_MMOL_L, TEN_GLUCOSE, TEP_CUA_LOI
 from pipeline.split_snapshots import moc_3_dot
 
@@ -151,11 +151,32 @@ def cac_vien_tep_goc(thu_muc_nguon: Optional[str] = None) -> dict[str, BenhVienT
     return ket_qua
 
 
-def gui_3_dot(bv: BenhVienTepGoc, landing_dir: Optional[str] = None, db_path: Optional[str] = None) -> list[str]:
-    """Gửi toàn bộ dữ liệu gốc của viện thành 3 đợt, chia bệnh nhân như split_snapshots. Trả về tên các đợt."""
+def gui_3_dot(bv: BenhVienTepGoc, landing_dir: Optional[str] = None, db_path: Optional[str] = None,
+              raw_vua_xoa: bool = False) -> list[str]:
+    """
+    Gửi toàn bộ dữ liệu gốc của viện thành 3 đợt, chia bệnh nhân như split_snapshots. Trả về tên các đợt.
+    raw_vua_xoa: tầng raw vừa bị xóa để nạp lại -> đợt đã CONVERTED từ trước cũng phải chuyển lại.
+    """
     da_gui = []
     for dot, cac_id in zip(moc_3_dot(), np.array_split(bv.ids, 3), strict=True):
         if len(cac_id):
-            gui_tep_goc(bv.ma, dot, bv.cua([int(i) for i in cac_id]), landing_dir, db_path=db_path)
+            kq = gui_tep_goc(bv.ma, dot, bv.cua([int(i) for i in cac_id]), landing_dir, db_path=db_path)
+            if raw_vua_xoa and not kq["so_tep"]:
+                yeu_cau_chuyen_doi_lai(bv.ma, dot, db_path)
             da_gui.append(dot)
+    return da_gui
+
+
+def nap_demo(landing_dir: Optional[str] = None, db_path: Optional[str] = None) -> list[str]:
+    """
+    Nạp dữ liệu demo của các nguồn khác định dạng (run_demo.py, reset_raw.py): gửi tệp gốc vào vùng landing thành 3 đợt
+    bằng tài khoản dịch vụ, chạy SAU ingest_raw (bước đó xóa mọi thư mục hospital_* trong raw). Lần chạy pipeline sau sẽ
+    chuyển đổi. Trả về mã các viện đã gửi.
+    """
+    da_gui = []
+    for ma, bv in cac_vien_tep_goc().items():
+        cac_dot = gui_3_dot(bv, landing_dir, db_path, raw_vua_xoa=True)
+        print(f"  ✅ {bv.nguon['name']} ({bv.nguon['format']}): viện {ma} gửi tệp gốc của {len(bv.ids)} lượt nằm ICU vào vùng "
+              f"landing, {len(cac_dot)} đợt")
+        da_gui.append(ma)
     return da_gui
