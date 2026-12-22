@@ -405,3 +405,30 @@ def test_demo_gay_loi_roi_khoi_phuc(app, mt):
     assert not at.exception, at.exception
     assert file_checksum(goc) == file_checksum(tep) == latest_submissions(mt["db"])[to_catalog_path(tep)]
     assert any("Đã khôi phục" in s.value for s in at.success)
+
+
+def test_danh_muc_nguon_va_anh_xa(app, du_lieu):
+    """Tab Nguồn và ánh xạ: bảng ánh xạ, cột khác nghĩa, các đợt gửi tệp gốc kèm trạng thái; chỉ đọc metadata."""
+    from governance import tiep_nhan_goc
+
+    dot = "2026-12-06_09-00-00"
+    ten_tep = {"records": "set-a.tar.gz", "outcomes": "Outcomes-a.txt"}
+    tiep_nhan_goc.record_source_submission("benh_vien_c2012", "c2012", dot, [
+        {"loai": loai, "checksum": "b" * 64, "duong_dan": tiep_nhan_goc.duong_dan_tep_goc("c2012", dot, ten, "b" * 64)}
+        for loai, ten in ten_tep.items()], db_path=du_lieu["db"])
+    dong = tiep_nhan_goc.get_source_submissions(db_path=du_lieu["db"])
+    tiep_nhan_goc.finish_source_batch([d["id"] for d in dong], "FAILED", "tệp bị cắt cụt", db_path=du_lieu["db"])
+
+    at = _mo_trang(app, "danh_muc", "guest_charlie")
+    assert at.selectbox(key="dm_nguon_anh_xa").value == "challenge2012"
+    bang = {tuple(b.value.columns): b.value for b in at.dataframe}
+    anh_xa = next(b for c, b in bang.items() if "tham_so" in c)
+    can_nang = anh_xa[anh_xa["cot"] == "admissionweight"].iloc[0]
+    assert (can_nang["tham_so"], can_nang["bang"]) == ("Weight", "raw_patient_hospital_c2012")
+    assert "first" in can_nang["cach_doi"]
+    assert set(next(b for c, b in bang.items() if "nghia_nguon" in c)["cot"]) == {"unitdischargestatus", "sao2", "gcs"}
+    gui = next(b for c, b in bang.items() if "file_path" in c and "details" in c)
+    assert set(gui["status"]) == {"Lỗi"} and set(gui["details"]) == {"tệp bị cắt cụt"}
+    # Nguồn đúng lược đồ chuẩn: không có bảng ánh xạ
+    at.selectbox(key="dm_nguon_anh_xa").select("eicu_demo").run()
+    assert not at.exception and not any("tham_so" in b.value.columns for b in at.dataframe)

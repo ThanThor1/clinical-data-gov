@@ -177,10 +177,28 @@ def test_dot_loi_khong_ghi_raw_va_khong_can_dot_khac(mt_goc):
     assert _trang_thai(mt_goc) == {dot[0]: "FAILED", dot[1]: "FAILED", dot[2]: "CONVERTED"}
     ly_do = {d["batch"]: d["details"] for d in reversed(get_source_submissions(db_path=mt_goc["db"]))}
     assert "EOFError" in ly_do[dot[0]] and "SHA-256" in ly_do[dot[1]] and ly_do[dot[2]] == ""
-    # Giá trị không phải số: FAILED, nêu tên tệp và giá trị
+    # Giá trị không phải số: FAILED, nêu tham số sai nhưng không lộ mã bệnh nhân / giá trị đo vào metadata
     gui_tep_goc("c2012", dot[0], bv.cua(bv.ids[:10], "doi_kieu"), mt_goc["landing"], gui_lai=True, db_path=mt_goc["db"])
     _chuyen(mt_goc)
-    assert " kg'" in next(d["details"] for d in get_source_submissions(db_path=mt_goc["db"]) if d["batch"] == dot[0])
+    ly_do = next(d["details"] for d in get_source_submissions(db_path=mt_goc["db"]) if d["batch"] == dot[0])
+    assert ly_do.endswith("file thứ 1 trong gói: giá trị không phải số ở tham số Weight") and "2000" not in ly_do
+
+
+def test_xem_truoc_va_sau_khi_chuyen(mt_goc, capsys):
+    from pipeline.xem_chuyen_doi import xem
+
+    dot = _gui(mt_goc)
+    assert not xem(200012, db_path=mt_goc["db"], raw_dir=mt_goc["raw"])              # chưa chuyển đổi
+    _chuyen(mt_goc)
+    capsys.readouterr()
+    assert xem(200012, 4, mt_goc["db"], mt_goc["raw"])
+    ra = capsys.readouterr().out
+    truoc, sau = ra.split("SAU:")
+    assert "Time,Parameter,Value" in truoc and "00:00,RecordID,200012" in truoc and "200012,10,3,5,-1,0" in truoc
+    assert dot[1] in truoc and dot[1] in sau and all(t in sau for t in TEP_RAW)
+    assert "200012" in sau and "200013" not in ra                                     # chỉ in đúng lượt được hỏi
+    a = get_audit_logs(limit=1, db_path=mt_goc["db"])[0]
+    assert (a["ai"], a["lam_gi"], a["bang_nao"]) == ("pipeline_service", "read:raw", "raw_patient_hospital_c2012")
 
 
 def test_mat_ket_noi_kho_thi_giu_received(mt_goc, monkeypatch):

@@ -124,6 +124,8 @@ _DS = [
             "Cấu hình"),
     ThaoTac("config.user_remove", config_admin.xoa_nguoi_dung, "nguoi", "nguoi", "Xóa một tài khoản", "Cấu hình"),
     ThaoTac("sources.all", sources.load_sources, mo_ta="Sổ đăng ký nguồn hiện hành", nhom_the="Cấu hình"),
+    ThaoTac("sources.describe", sources.describe_source,
+            mo_ta="Bảng ánh xạ tham số gốc -> cột chuẩn và các cột khác nghĩa của một nguồn", nhom_the="Cấu hình"),
     ThaoTac("sources.check_semantics", sources.check_source_semantics, "dich_vu",
             mo_ta="Cảnh báo nguồn định nghĩa cột khác hợp đồng", nhom_the="Cấu hình"),
 

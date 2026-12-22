@@ -36,7 +36,9 @@ STAGING_DIR = os.path.join(ROOT, "data", "02_staging")
 def doc_eav(tep_tar, ma_id: str) -> pd.DataFrame:
     """
     Mọi file <id>.txt trong file .tar.gz (đường dẫn, hoặc đối tượng file đang mở) thành MỘT bảng dài: _id, Time,
-    Parameter, Value. File không đúng định dạng (thiếu mã, trùng mã, giá trị không phải số) -> ValueError nêu tên file.
+    Parameter, Value. File không đúng định dạng (thiếu mã, trùng mã, giá trị không phải số) -> ValueError.
+    Thông báo lỗi được lưu vào metadata nên chỉ nêu thứ tự file trong gói và tên tham số, không nêu mã bệnh nhân
+    (tên file) hay giá trị đo.
     """
     cac_phan, da_co = [], set()
     with (tarfile.open(tep_tar, "r:gz") if isinstance(tep_tar, (str, os.PathLike))
@@ -45,18 +47,18 @@ def doc_eav(tep_tar, ma_id: str) -> pd.DataFrame:
             if not (muc.isfile() and muc.name.endswith(".txt")):
                 continue
             df = pd.read_csv(tar.extractfile(muc))
+            nhan = f"file thứ {len(cac_phan) + 1} trong gói"
             thieu = {"Time", "Parameter", "Value"} - set(df.columns)
             if thieu:
-                raise ValueError(f"{muc.name}: thiếu cột {', '.join(sorted(thieu))}")
+                raise ValueError(f"{nhan}: thiếu cột {', '.join(sorted(thieu))}")
             so = pd.to_numeric(df["Value"], errors="coerce")
             sai = df[so.isna() & df["Value"].notna()]
             if len(sai):
-                raise ValueError(f"{muc.name}: {len(sai)} giá trị không phải số, ví dụ {sai['Parameter'].iloc[0]} = "
-                                 f"'{sai['Value'].iloc[0]}'")
+                raise ValueError(f"{nhan}: giá trị không phải số ở tham số "
+                                 f"{', '.join(sorted(sai['Parameter'].astype(str).unique()))}")
             ma = df.loc[df["Parameter"] == ma_id, "Value"]
             if ma.empty or int(ma.iloc[0]) in da_co:
-                raise ValueError(f"{muc.name}: " + (f"không có tham số {ma_id}" if ma.empty else
-                                                    f"{ma_id} {int(ma.iloc[0])} bị trùng"))
+                raise ValueError(f"{nhan}: " + (f"không có tham số {ma_id}" if ma.empty else f"{ma_id} bị trùng"))
             da_co.add(int(ma.iloc[0]))
             df.insert(0, "_id", int(ma.iloc[0]))
             cac_phan.append(df)

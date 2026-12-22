@@ -136,6 +136,11 @@ def native_table(nguon: dict, tep: str = "records") -> str:
     return f"nguon_{nguon['name']}" + ("" if tep == "records" else f"_{tep}")
 
 
+def describe_source(ten: str, db_path: Optional[str] = None) -> dict:
+    """{"mapping": bảng ánh xạ tham số gốc -> cột chuẩn, "semantics": các cột khác nghĩa} của một nguồn."""
+    return ket_noi.goi("sources.describe", ten=ten, db_path=db_path)
+
+
 def check_source_semantics(cac_vien: Iterable[str], db_path: Optional[str] = None) -> list[dict]:
     return ket_noi.goi("sources.check_semantics", cac_vien=sorted(cac_vien), db_path=db_path)
 
