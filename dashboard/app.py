@@ -37,6 +37,7 @@ from governance_client.loi import GovernanceAPIError  # noqa: E402
 st.set_page_config(page_title="Quản trị dữ liệu lâm sàng", page_icon=":material/health_and_safety:", layout="wide")
 
 # Mọi lời gọi API (kể cả từ fragment tự làm mới) mang token của người đang đăng nhập, không bao giờ token dịch vụ
+# (trừ việc gây / gỡ lỗi giả lập của trang Demo: van_hanh.py)
 ket_noi.dat_nguon_token(lambda: st.session_state.get("token"))
 
 

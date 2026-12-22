@@ -707,10 +707,11 @@ def _phan_cung_dau_vao(spark, table_name, ca_bang, ma_lo, db_path):
 def _kiem_tra_va_ghi(spark, bang, dau_vao, std_dir, db_path, cac_vien=None, pham_vi=None):
     """
     Kiểm tra lệch đầu ra cho từng bảng standardized, rồi ghi Delta + provenance + catalog các bảng qua cổng.
-    `bang`: {tên bảng: DataFrame | None} (chỉ các viện trong pham_vi khi ghi một phần). Bệnh nhân bị chặn -> không
-    ghi gì. Trả về {tên bảng: (id phiên bản, hồ sơ cả bảng)}.
+    `bang`: {tên bảng: DataFrame | None} (chỉ các viện trong pham_vi khi ghi một phần). Bệnh nhân bị chặn ->
+    vẫn kiểm nốt các bảng còn lại (người duyệt code thấy đủ chỗ lệch) rồi mới dừng, không ghi gì.
+    Trả về {tên bảng: (id phiên bản, hồ sơ cả bảng)}.
     """
-    qua_cong = {}
+    qua_cong, benh_nhan_bi_chan = {}, False
     for ten, df in bang.items():
         duong_dan = lake.join(std_dir, ten)
         if df is None and (pham_vi is None or not is_delta_table(duong_dan)):
@@ -722,8 +723,9 @@ def _kiem_tra_va_ghi(spark, bang, dau_vao, std_dir, db_path, cac_vien=None, pham
             qua_cong[ten] = (phan_ghi, ho_so)
         else:
             print(f"{ten.upper()} BỊ CHẶN, không ghi bảng.")
-            if ten == "standardized_patients":
-                return {}
+            benh_nhan_bi_chan = benh_nhan_bi_chan or ten == "standardized_patients"
+    if benh_nhan_bi_chan:
+        return {}
     return {ten: (_ghi_bang_standardized(spark, ten, phan_ghi, ho_so, [("batch", m) for m in dau_vao[ten]],
                                          std_dir, db_path, cac_vien, pham_vi), ho_so)
             for ten, (phan_ghi, ho_so) in qua_cong.items()}

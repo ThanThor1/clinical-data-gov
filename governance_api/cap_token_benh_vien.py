@@ -2,11 +2,13 @@
 Cấp token cho tài khoản các bệnh viện (benh_vien_<mã>, vai trò hospital_submitter) - việc của NỀN TẢNG, chạy nơi có
 khóa ký token của governance-api (GOVERNANCE_API_SECRET / GOVERNANCE_API_KEY_FILE).
 
-    python -m governance_api.cap_token_benh_vien --ra /credentials/benh_vien.json              # mọi viện trong staging
+    python -m governance_api.cap_token_benh_vien --ra /credentials/benh_vien.json              # mọi viện
     python -m governance_api.cap_token_benh_vien --ra benh_vien.json --vien 146 167 --ngay 7
 
 Tệp ra (quyền 600): {"<mã viện>": "<token>"}. Bộ giả lập bệnh viện (simulator/) chỉ được đọc tệp này: token mang
-danh tính của từng viện, chỉ ghi được tầng raw của chính viện đó, hết hạn sau --ngay ngày.
+danh tính của từng viện, chỉ ghi được tầng raw / vùng landing của chính viện đó, hết hạn sau --ngay ngày.
+Mặc định cấp cho mọi viện trong staging (eICU) và mọi viện sổ nguồn ghi đích danh (nguồn khác định dạng gửi tệp gốc,
+không qua staging: c2012).
 """
 
 import argparse
@@ -26,16 +28,20 @@ def cap_token(cac_vien, so_ngay: float = 30) -> dict:
 
 
 def main(argv=None) -> int:
-    from pipeline.split_snapshots import STAGING_DIR, danh_sach_vien
+    from governance.sources import SOURCES_DIR, load_sources
+    from pipeline.split_snapshots import STAGING_DIR, danh_sach_vien, sap_xep_vien
 
     p = argparse.ArgumentParser(description="Cấp token cho tài khoản bệnh viện")
     p.add_argument("--ra", required=True, help="tệp JSON ghi token")
-    p.add_argument("--vien", nargs="*", help="mã viện (mặc định: mọi viện trong thư mục staging)")
+    p.add_argument("--vien", nargs="*", help="mã viện (mặc định: mọi viện trong staging và trong sổ nguồn)")
     p.add_argument("--staging", default=STAGING_DIR, help="thư mục staging để lấy danh sách viện")
     p.add_argument("--ngay", type=float, default=30, help="số ngày token còn hạn")
     a = p.parse_args(argv)
 
-    cac_vien = a.vien or danh_sach_vien(a.staging)
+    cac_vien = a.vien
+    if not cac_vien and danh_sach_vien(a.staging):
+        trong_so = [m for n in load_sources(SOURCES_DIR) if n["hospitals"] != "default" for m in n["hospitals"]]
+        cac_vien = sap_xep_vien({*danh_sach_vien(a.staging), *trong_so})
     if not cac_vien:
         print(f"Không có viện nào (staging trống: {a.staging})", file=sys.stderr)
         return 1

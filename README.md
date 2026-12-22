@@ -8,6 +8,10 @@ PhysioNet/CinC Challenge 2012 (4.000 lượt nằm ICU, dạng dài "thời gian
 khác), tổng khoảng 2,5 triệu dòng. Dữ liệu đi qua ba tầng **raw → standardized → AI-ready** trên kho **MinIO**, được xử
 lý bằng **Apache Spark**, lưu thành bảng **Delta Lake**, và được kiểm soát ở mọi bước.
 
+Bệnh viện dùng đúng lược đồ chuẩn (eICU) gửi thẳng vào tầng raw. Bệnh viện dùng định dạng khác (Challenge 2012) gửi
+**tệp gốc** vào **vùng landing**, nơi tệp được giữ nguyên từng byte; bước đầu tiên của pipeline chuyển tệp gốc về lược đồ
+chuẩn theo sổ nguồn rồi mới ghi vào raw, và mỗi tệp raw truy được về tệp gốc của nó.
+
 Tầng AI-ready gồm ba bảng **tổng quát** (task-agnostic): `ai_ready_encounters` (mỗi lượt nằm ICU một dòng),
 `ai_ready_vitals` (mỗi lần đo sinh hiệu một dòng), `ai_ready_labs` (mỗi kết quả xét nghiệm một dòng) – đã giả danh
 hóa, qua kiểm tra và truy được nguồn gốc. **Phạm vi dừng ở tầng AI-ready**: hệ thống không lọc nhóm bệnh nhân, không xây
@@ -21,7 +25,7 @@ hóa, qua kiểm tra và truy được nguồn gốc. **Phạm vi dừng ở t�
 
 | Mã | Mục tiêu | Đáp ứng ở đâu |
 |---|---|---|
-| M1 | Danh mục siêu dữ liệu cho nguồn không đồng nhất | Sổ đăng ký nguồn `sources/*.yaml`, bộ chuyển `pipeline/source_adapters.py`, danh mục ba tầng `catalog_access/catalog.py`, đối chiếu kho `governance/catalog_reconcile.py` |
+| M1 | Danh mục siêu dữ liệu cho nguồn không đồng nhất | Sổ đăng ký nguồn `sources/*.yaml`, tiếp nhận tệp gốc vào vùng landing `governance/tiep_nhan_goc.py`, bước chuyển đổi `pipeline/chuyen_doi_nguon.py`, danh mục ba tầng `catalog_access/catalog.py`, đối chiếu kho `governance/catalog_reconcile.py` |
 | M2 | Lineage từ hệ thống nguồn tới dữ liệu AI-ready | Lineage mức cột thu tự động từ Spark bằng OpenLineage (`governance/openlineage_ingest.py`, `governance/lineage.py`); provenance theo W3C PROV (`governance/provenance.py`) |
 | M3 | Hợp đồng dữ liệu và cổng chất lượng | Hợp đồng có phiên bản `contracts/*.yaml`; gate1 + gate2 trên từng lô (`governance/gates.py`), gate3 mức bộ dữ liệu (`governance/readiness.py`) |
 | M4 | Giám sát thay đổi cấu trúc và phiên bản | `governance/schema_registry.py` (phát hiện và duyệt đổi tên cột theo từng viện); phiên bản code, hợp đồng, bảng Delta |
@@ -60,7 +64,7 @@ simulator/         bộ giả lập bệnh viện gửi dữ liệu liên tục
 dashboard/         giao diện Streamlit
 contracts/         hợp đồng dữ liệu (YAML) cho ba tầng
 sources/           sổ đăng ký nguồn (YAML)
-orchestration/     DAG Airflow; script khởi tạo MinIO (bucket, tài khoản bệnh viện chỉ ghi raw/)
+orchestration/     DAG Airflow; script khởi tạo MinIO (bucket, tài khoản bệnh viện chỉ ghi raw/ và landing/)
 run_demo.py        toàn bộ kịch bản minh họa bằng một lệnh
 run_eval.py        thực nghiệm E1–E8
 ```
@@ -88,7 +92,7 @@ python run_eval.py --out ket_qua_eval     # thực nghiệm E1–E8
 pytest -m "not spark"                     # kiểm thử nhanh (toàn bộ: pytest)
 ```
 
-Mặc định ba tầng dữ liệu nằm trên MinIO `s3://lakehouse` (tài khoản `minioadmin`). Đặt `LAKE_URI=local` để chạy trên
+Mặc định ba tầng dữ liệu (và vùng landing) nằm trên MinIO `s3://lakehouse` (tài khoản `minioadmin`). Đặt `LAKE_URI=local` để chạy trên
 thư mục `data/` mà không cần Docker; kiểm thử luôn chạy ở chế độ này.
 
 Triển khai đủ nền tảng bằng Docker Compose (PostgreSQL, governance-api, dashboard, cụm Spark, bộ giả lập bệnh viện,
@@ -98,7 +102,7 @@ Airflow): [mục 5 của hướng dẫn chi tiết](docs/HUONG_DAN_CHI_TIET.md#5
 
 | # | Kịch bản |
 |---|---|
-| 1, 1b | Dữ liệu thật của hai nguồn qua ba tầng; lô kém chất lượng có sẵn bị chặn đúng lô; nguồn khác định dạng được chuyển về schema chuẩn, cảnh báo khác định nghĩa |
+| 1, 1b | Dữ liệu thật của hai nguồn qua ba tầng; lô kém chất lượng có sẵn bị chặn đúng lô; nguồn khác định dạng gửi tệp gốc, pipeline chuyển về lược đồ chuẩn, cảnh báo khác định nghĩa |
 | 2, 3 | Bệnh viện đổi tên cột → bị chặn đúng lô; kỹ sư duyệt đổi tên → lô qua cổng, vi phạm RESOLVED |
 | 4 | Phân quyền: nhà nghiên cứu đọc raw bị từ chối, chuyên viên phân tích bị ẩn cột định danh |
 | 5 | Provenance: truy ngược AI-ready về lô nguồn; bảng ghi ngoài quy trình bị chặn; time travel |

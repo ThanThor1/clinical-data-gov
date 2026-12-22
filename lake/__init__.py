@@ -7,6 +7,10 @@ Công tắc là biến môi trường LAKE_URI:
     s3://<bucket>     -> bucket khác trên MinIO
     local             -> 3 tầng nằm trong thư mục data/ của repo (kiểm thử dùng chế độ này, không cần Docker)
 
+Cạnh 3 tầng, kho còn có VÙNG LANDING (landing/hospital_<mã>/<đợt>/): tệp gốc của nguồn có định dạng khác, giữ nguyên
+từng byte như bệnh viện gửi, chờ pipeline chuyển sang tầng raw (pipeline/chuyen_doi_nguon.py). Vùng landing không phải
+một tầng dữ liệu; đừng nhầm với data/01_landing (bộ dữ liệu tải về, luôn trên đĩa local).
+
 Kết nối MinIO (chỉ dùng khi LAKE_URI bắt đầu bằng s3://):
     S3_ENDPOINT     http://localhost:9000 (mặc định); trong Docker compose là http://minio:9000
     S3_ACCESS_KEY   mặc định minioadmin   (cùng giá trị MINIO_ROOT_USER của dịch vụ minio)
@@ -49,6 +53,11 @@ def lake_root() -> str:
 def tier_dir(ten_tang: str) -> str:
     """Thư mục của một tầng: raw, standardized hoặc ai_ready."""
     return join(lake_root(), ten_tang)
+
+
+def landing_dir() -> str:
+    """Vùng landing trong kho: tệp gốc của nguồn khác định dạng (không sửa, không xóa)."""
+    return join(lake_root(), "landing")
 
 
 def s3_endpoint() -> str:

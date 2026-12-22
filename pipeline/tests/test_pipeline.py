@@ -308,6 +308,25 @@ def test_loi_pipeline_cung_luc_co_lo_moi_van_bi_chan(mt, spark):
     pd.testing.assert_frame_equal(_ai_tren_dia(mt), sach)          # tầng AI-ready không bị nhiễm bẩn
 
 
+def test_code_lam_lech_nhieu_bang_standardized_thi_bao_du_va_khong_ghi_bang_nao(mt, spark, monkeypatch):
+    """standardized_patients bị chặn vẫn kiểm nốt labs, vitals: người duyệt code thấy đủ chỗ lệch trong một lần chạy."""
+    _chay(mt, spark)
+    so_phien_ban = len(pv.get_dataset_versions(db_path=mt["db"]))
+    cac_bang = ("standardized_patients", "standardized_labs", "standardized_vitals")
+    delta_truoc = {b: lake.delta_table(lake.join(mt["std"], b)).version() for b in cac_bang}
+    goc = standardize.chuan_hoa_xet_nghiem
+    monkeypatch.setattr(standardize, "chuan_hoa_xet_nghiem",
+                        lambda lab: (lambda df: df.withColumn("lab_value", df["lab_value"] * 3))(goc(lab)))
+    with inject_errors.gay_loi_pipeline("can_nang_pound"):
+        kq = standardize.main(mt["db"], mt["raw"], mt["std"], spark)
+    breaking = [v for v in get_violations(mt["db"], severity="BREAKING") if v["run_id"] == kq["run_id"]]
+    assert {(v["error_type"], v["affected_table"]) for v in breaking} == {
+        ("PIPELINE_OUTPUT_DRIFT", "standardized_patients"), ("PIPELINE_OUTPUT_DRIFT", "standardized_labs")}
+    assert kq["phien_ban"] == {} and kq["so_dong"] is None
+    assert len(pv.get_dataset_versions(db_path=mt["db"])) == so_phien_ban
+    assert {b: lake.delta_table(lake.join(mt["std"], b)).version() for b in cac_bang} == delta_truoc
+
+
 def test_tat_loi_pipeline_thi_chay_lai_binh_thuong_va_dong_vi_pham(mt, spark):
     _chay(mt, spark)
     with inject_errors.gay_loi_pipeline("can_nang_pound"):
@@ -353,7 +372,7 @@ def test_nguon_khong_dong_nhat_len_toi_ai_ready(mt, spark, tmp_path):
     landing = tmp_path / "landing_c2012"
     landing.mkdir()
     ky_vong = make_eav_source(landing)
-    source_adapters.chuyen_eav_long(source_of_hospital("c2012"), str(landing), str(tmp_path / "staging"))
+    source_adapters.chuyen_ra_staging(source_of_hospital("c2012"), str(landing), str(tmp_path / "staging"))
     ingest_raw.main(mt["db"], str(tmp_path / "staging"), mt["raw"])
     kq, ai_df = _chay(mt, spark)
 
@@ -585,6 +604,23 @@ def test_chay_dinh_ky_chi_chay_khi_co_viec(mt, spark):
     assert run_pipeline.ly_do_can_chay(mt["db"], mt["raw"]) == ["1 file raw bị sửa ở 1 viện (B)"]
     kq2 = run_pipeline.chay(chi_khi_co_moi=True, **tham_so)
     assert kq2["trang_thai"] == "PARTIAL" and len(pv.get_runs(db_path=mt["db"])) == so_lan + 1
+
+
+def test_duyet_code_xong_thi_lich_tu_chay_lai_dung_mot_lan(mt, spark):
+    from governance.pipeline_drift import approve_code_version
+    from pipeline import run_pipeline
+
+    tham_so = dict(db_path=mt["db"], raw_dir=mt["raw"], std_dir=mt["std"], ai_dir=mt["ai"], spark=spark)
+    run_pipeline.chay(**tham_so)
+    with inject_errors.gay_loi_pipeline("can_nang_pound"):
+        run_pipeline.chay(chi_khi_co_moi=True, **tham_so)                      # code đổi -> chạy, bị chặn
+        assert run_pipeline.chay(chi_khi_co_moi=True, **tham_so) is None       # chưa duyệt: không chạy lặp
+        approve_code_version("engineer_alice", pv.get_code_version(), "cố ý đổi đơn vị", mt["db"])
+        kq = run_pipeline.chay(chi_khi_co_moi=True, **tham_so)
+        assert kq["ly_do"] == ["phiên bản code vừa được duyệt"] and kq["ai_ready_encounters"] == 95
+        assert run_pipeline.ly_do_can_chay(mt["db"], mt["raw"]) == []
+    lech = [v for v in get_violations(mt["db"]) if v["error_type"] == "PIPELINE_OUTPUT_DRIFT"]
+    assert lech and {v["status"] for v in lech} == {"RESOLVED"}
 
 
 def test_chay_dinh_ky_khong_chay_chong(mt, spark):

@@ -1,0 +1,27 @@
+{
+  "min_bn_lo": 10,
+  "toi_da": 10,
+  "seed": 42,
+  "theo_loai": {
+    "glucose_mmol": {
+      "du_dieu_kien": [
+        "146",
+        "c2012"
+      ],
+      "chon": [
+        "146",
+        "c2012"
+      ],
+      "n": 2
+    },
+    "can_nang_pound_nguon": {
+      "du_dieu_kien": [
+        "c2012"
+      ],
+      "chon": [
+        "c2012"
+      ],
+      "n": 1
+    }
+  }
+}

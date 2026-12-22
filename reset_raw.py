@@ -1,5 +1,6 @@
 """
-Đặt lại hệ thống về trạng thái CHỈ CÓ dữ liệu tầng Raw (chưa chạy Standardized / AI-ready),
+Đặt lại hệ thống về trạng thái CHỈ CÓ dữ liệu bệnh viện vừa gửi: eICU ở tầng Raw, tệp gốc Challenge 2012 ở vùng landing
+(pipeline chuyển đổi sang Raw ở đầu lần chạy đầu tiên); chưa chạy Standardized / AI-ready,
 để mở dashboard (`streamlit run dashboard/app.py`) và bấm "Chạy pipeline" trực tiếp trên UI.
 
 Mặc định dùng kho MinIO (`s3://lakehouse`, cần `docker compose up -d minio minio-init`);
@@ -23,7 +24,8 @@ if str(ROOT) not in sys.path:
 import lake  # noqa: E402
 from catalog_access.init_db import DEFAULT_DB_PATH, init_database, is_postgres  # noqa: E402
 from governance_client import ket_noi  # noqa: E402
-from pipeline import ingest_raw, source_adapters, split_hospitals  # noqa: E402
+from pipeline import ingest_raw, split_hospitals  # noqa: E402
+from simulator import tep_goc  # noqa: E402
 
 
 def main(argv=None) -> None:
@@ -47,7 +49,9 @@ def main(argv=None) -> None:
             if os.path.exists(db_file):
                 os.remove(db_file)
 
-    # 3 tầng + bản sao lưu lỗi giả lập nằm trên kho (MinIO hoặc data/ khi LAKE_URI=local)
+    # Vùng landing, 3 tầng + bản sao lưu lỗi giả lập nằm trên kho (MinIO hoặc data/ khi LAKE_URI=local). Lúc vận hành
+    # không ai xóa tệp trong vùng landing; đây là lệnh đặt lại TOÀN BỘ hệ thống
+    lake.rmtree(lake.landing_dir())
     for ten in ("raw", "standardized", "ai_ready", "_backup_inject"):
         thu_muc = lake.join(lake.lake_root(), ten)
         if lake.exists(thu_muc):
@@ -67,16 +71,14 @@ def main(argv=None) -> None:
         init_database(seed_sample_data=False)
     print(f"   governance-api: {ket_noi.api_url() or 'trong tiến trình'} | metadata DB: {ket_noi.suc_khoe().get('db')}")
 
-    print(f"3. Tách dữ liệu eICU ({'toàn bộ' if top_k is None else f'top {top_k} viện'}) và Challenge 2012...")
+    print(f"3. Tách dữ liệu eICU ({'toàn bộ' if top_k is None else f'top {top_k} viện'}) theo bệnh viện...")
     split_hospitals.main(top_k)
-    nguon_khac = source_adapters.main()
-    if not nguon_khac:
-        print("   (Bỏ qua Challenge 2012: chưa có dữ liệu nguồn trong data/01_landing)")
 
-    print("4. Nạp dữ liệu vào tầng Raw...")
+    print("4. Nạp dữ liệu vào tầng Raw, gửi tệp gốc Challenge 2012 vào vùng landing...")
     ingest_raw.main()
+    tep_goc.nap_demo()
 
-    print("\nHoàn tất! Dữ liệu chỉ mới có ở tầng Raw (Standardized & AI-ready đang trống).")
+    print("\nHoàn tất! Dữ liệu chỉ mới có ở tầng Raw và vùng landing (Standardized & AI-ready đang trống).")
     print("Tiếp theo: chạy `streamlit run dashboard/app.py` và bấm 'Chạy pipeline' trên giao diện.")
 
 

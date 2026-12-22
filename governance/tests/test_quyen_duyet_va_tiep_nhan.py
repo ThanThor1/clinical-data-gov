@@ -147,3 +147,28 @@ def test_ghi_tep_nen_tang_tu_nap_bo_qua_tep_khong_doi(db_path):
     assert [s["resubmission"] for s in tiep_nhan.get_submissions(db_path=db_path)] == [1, 0]
     with pytest.raises(ValueError):
         tiep_nhan.record_platform_files([{**tep, "loai": "xray"}], db_path=db_path)
+
+
+def test_ket_qua_cua_tung_ban_gui_theo_dung_duong_dan_va_checksum(db_path):
+    """Kết quả là lần xử lý mới nhất của ĐÚNG bản gửi; bản gửi lại có nội dung khác thì vẫn chưa xử lý."""
+    from governance.provenance import record_batch
+
+    def gui(loai, checksum):
+        duong_dan = f"raw/hospital_A/d1/{tiep_nhan.TEP_THEO_LOAI[loai]}"
+        tiep_nhan.record_platform_files([{"ma_vien": "A", "dot": "d1", "loai": loai, "duong_dan": duong_dan,
+                                          "so_dong": 3, "checksum": checksum}], db_path=db_path)
+        return duong_dan
+
+    def xu_ly(duong_dan, checksum, ket_qua):
+        record_batch("raw_x_hospital_A", "A", "hospital_A/d1", duong_dan, 3, ket_qua, db_path=db_path, checksum=checksum)
+
+    xu_ly(gui("patient", "p1"), "p1", "BLOCKED")
+    xu_ly(gui("patient", "p1"), "p1", "ACCEPTED")                    # xử lý lại (ví dụ vừa duyệt đổi tên): lấy lần mới nhất
+    xu_ly(gui("lab", "l1"), "l1", "BLOCKED")
+    gui("lab", "l2")                                                 # gửi lại, pipeline chưa chạy
+    gui("vital", "p1")                                               # trùng checksum với tệp khác, khác đường dẫn
+    ds = tiep_nhan.get_submissions(hospital="A", db_path=db_path)
+    assert [(s["table_name"], s["checksum"], s["ket_qua"]) for s in ds] == [
+        ("raw_vital_hospital_A", "p1", ""), ("raw_lab_hospital_A", "l2", ""), ("raw_lab_hospital_A", "l1", "BLOCKED"),
+        ("raw_patient_hospital_A", "p1", "ACCEPTED")]
+    assert tiep_nhan.get_submissions(hospital="B", db_path=db_path) == []

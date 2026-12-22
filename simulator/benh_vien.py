@@ -1,5 +1,6 @@
 """
-Giả lập các bệnh viện gửi dữ liệu liên tục (NGOÀI nền tảng và ngoài pipeline: chỉ ghi tệp vào tầng raw).
+Giả lập các bệnh viện gửi dữ liệu liên tục (NGOÀI nền tảng và ngoài pipeline: chỉ ghi tệp vào tầng raw / vùng
+landing).
 
 Cứ --moi-phut phút một nhịp:
   1. các viện có đợt bị lỗi đến hạn sửa -> GỬI LẠI đúng đợt đó bằng dữ liệu đúng (pipeline thấy checksum đổi, kiểm
@@ -11,13 +12,17 @@ Cứ --moi-phut phút một nhịp:
      xóa cột, nhịp tim 500, thiếu cân nặng, glucose sai đơn vị); với xác suất --ty-le-sua viện sẽ gửi lại bản đúng
      sau 1-3 nhịp, còn lại lỗi nằm đó (lô bị chặn mãi tới khi kỹ sư xử lý).
 
+Viện thuộc nguồn khác định dạng (Challenge 2012, viện c2012) gửi TỆP GỐC của các bệnh nhân trong đợt vào vùng landing
+(simulator/tep_goc.py), không chuyển đổi gì; pipeline chuyển về lược đồ chuẩn sau khi nhận.
+
 Mỗi viện gửi bằng TÀI KHOẢN RIÊNG benh_vien_<mã>: token đọc từ --token (JSON {mã: token}, nền tảng cấp bằng
 python -m governance_api.cap_token_benh_vien). Token chỉ cho ghi raw của chính viện đó; nền tảng kiểm quyền, đăng ký
 catalog, ghi audit mỗi lần gửi (governance_client/tiep_nhan.py). Không có tệp token và API chạy trong tiến trình (chạy
 thử một máy) thì tự cấp token tạm.
 
-Dữ liệu lấy từ data/02_staging/hospital_<mã>/ (chuẩn bị bằng --chuan-bi: tách eICU theo viện + chuyển nguồn khác về
-schema chuẩn). Trạng thái (đã gửi tới bệnh nhân nào, đợt nào chờ sửa) ở --trang-thai, chạy lại container thì gửi tiếp.
+Dữ liệu lấy từ data/02_staging/hospital_<mã>/ (chuẩn bị bằng --chuan-bi: tách eICU theo viện); nguồn khác định dạng đọc
+thẳng bộ tải về trong data/01_landing. Trạng thái (đã gửi tới bệnh nhân nào, đợt nào chờ sửa) ở --trang-thai, chạy lại
+container thì gửi tiếp.
 
     python -m simulator --chuan-bi                       # chuẩn bị staging nếu còn trống rồi chạy mãi
     python -m simulator --moi-phut 0.2 --so-nhip 3       # thử nhanh: 3 nhịp, 12 giây một nhịp
@@ -44,9 +49,11 @@ import pandas as pd  # noqa: E402
 
 from governance_client import ket_noi  # noqa: E402
 from governance_client.loi import AccessDenied, GovernanceAPIError  # noqa: E402
-from governance_client.tiep_nhan import gui_dot  # noqa: E402
+from governance_client.tiep_nhan import gui_dot, gui_tep_goc  # noqa: E402
 from pipeline.inject_errors import TEP_CUA_LOI, lam_hong  # noqa: E402
-from pipeline.split_snapshots import STAGING_DIR, danh_sach_vien  # noqa: E402
+from pipeline.split_snapshots import STAGING_DIR, danh_sach_vien, sap_xep_vien  # noqa: E402
+from simulator.tep_goc import (CAC_LOI_GOC, BenhVienTepGoc, cac_nguon_khac_dinh_dang,  # noqa: E402
+                               cac_vien_tep_goc)
 
 CAC_TEP = ("patient.csv", "lab.csv", "vitalPeriodic.csv", "apacheApsVar.csv")
 CAC_LOI = tuple(TEP_CUA_LOI)
@@ -62,15 +69,13 @@ def _xin_dung(*_):
 
 
 def chuan_bi_staging(staging_dir: str = STAGING_DIR) -> list[str]:
-    """Tách dữ liệu landing theo viện (eICU) và chuyển nguồn khác về schema chuẩn, nếu staging còn trống."""
+    """Tách dữ liệu eICU theo viện nếu staging còn trống (nguồn khác định dạng gửi tệp gốc nên không cần chuẩn bị)."""
     if danh_sach_vien(staging_dir):
         return danh_sach_vien(staging_dir)
-    from pipeline import source_adapters, split_hospitals
+    from pipeline import split_hospitals
 
-    print("Staging trống: tách dữ liệu landing theo bệnh viện...", flush=True)
+    print("Staging trống: tách dữ liệu tải về theo bệnh viện...", flush=True)
     split_hospitals.main(staging_dir=staging_dir)
-    # Sổ nguồn đọc từ tệp trong repo: việc của phía bệnh viện / giả lập, không cần gọi nền tảng
-    source_adapters.main(staging_dir, str(ROOT / "sources"))
     return danh_sach_vien(staging_dir)
 
 
@@ -94,7 +99,9 @@ class GiaLap:
     def __init__(self, staging_dir: str = STAGING_DIR, raw_dir: Optional[str] = None,
                  tep_trang_thai: Optional[str] = None, tep_token: Optional[str] = None, hat_giong: Optional[int] = None,
                  so_vien: int = 3, it_nhat: int = 5, nhieu_nhat: int = 15, ty_le_loi: float = 0.15,
-                 ty_le_sua: float = 0.8):
+                 ty_le_sua: float = 0.8, landing_dir: Optional[str] = None,
+                 vien_tep_goc: Optional[dict[str, BenhVienTepGoc]] = None):
+        """vien_tep_goc: các viện gửi tệp gốc vào vùng landing (simulator/tep_goc.cac_vien_tep_goc())."""
         self.staging_dir = staging_dir
         self.raw_dir = raw_dir
         self.tep_trang_thai = tep_trang_thai or os.path.join(ROOT, ".simulator", "trang_thai.json")
@@ -102,8 +109,12 @@ class GiaLap:
         self.ngau_nhien = random.Random(hat_giong)
         self.so_vien, self.it_nhat, self.nhieu_nhat = so_vien, it_nhat, nhieu_nhat
         self.ty_le_loi, self.ty_le_sua = ty_le_loi, ty_le_sua
-        self.cac_vien = danh_sach_vien(staging_dir)
-        self._benh_vien: dict[str, BenhVien] = {}
+        self.landing_dir = landing_dir
+        # Staging chuẩn bị bằng bản cũ có thể còn bản đã chuyển sẵn của viện gửi tệp gốc: không dùng
+        khac_dinh_dang = {str(m) for n in cac_nguon_khac_dinh_dang() for m in n["hospitals"]}
+        self._benh_vien: dict[str, BenhVien | BenhVienTepGoc] = dict(vien_tep_goc or {})
+        self.cac_vien = sap_xep_vien({*(m for m in danh_sach_vien(staging_dir) if m not in khac_dinh_dang),
+                                      *self._benh_vien})
         self._token: dict[str, str] = {}
         self.trang_thai = self._doc_trang_thai()
 
@@ -139,7 +150,7 @@ class GiaLap:
         self._token.update(cap_token([ma], 1))
         return self._token[ma]
 
-    def benh_vien(self, ma: str) -> BenhVien:
+    def benh_vien(self, ma: str) -> BenhVien | BenhVienTepGoc:
         if ma not in self._benh_vien:
             self._benh_vien[ma] = BenhVien(ma, self.staging_dir)
         return self._benh_vien[ma]
@@ -156,7 +167,10 @@ class GiaLap:
     def _gui(self, ma: str, dot: str, tep: dict, gui_lai: bool) -> bool:
         try:
             with ket_noi.voi_token(self.token_cua(ma)):
-                gui_dot(ma, dot, tep, self.raw_dir, gui_lai=gui_lai)
+                if isinstance(self.benh_vien(ma), BenhVienTepGoc):
+                    gui_tep_goc(ma, dot, tep, self.landing_dir, gui_lai=gui_lai)
+                else:
+                    gui_dot(ma, dot, tep, self.raw_dir, gui_lai=gui_lai)
             return True
         except (AccessDenied, PermissionError, FileNotFoundError, GovernanceAPIError) as loi:
             print(f"  ✗ viện {ma} không gửi được đợt {dot}: {loi}", flush=True)
@@ -191,14 +205,19 @@ class GiaLap:
             tu = tt["da_gui"].get(ma, 0)
             den = min(tu + self.ngau_nhien.randint(self.it_nhat, self.nhieu_nhat), len(bv.ids))
             tep, dot, loi = bv.dot(tu, den), self._ten_dot(ma), None
+            goc = isinstance(bv, BenhVienTepGoc)
             if self.ngau_nhien.random() < self.ty_le_loi:
-                loai = self.ngau_nhien.choice(CAC_LOI)
-                if lam_hong(loai, tep, hat_giong=self.ngau_nhien.randrange(1 << 30)):
+                loai = self.ngau_nhien.choice(CAC_LOI_GOC if goc else CAC_LOI)
+                if goc:
+                    tep_loi = bv.cua(bv.ids[tu:den], loai, self.ngau_nhien.randrange(1 << 30))
+                    if tep_loi is not None:
+                        tep, loi = tep_loi, loai
+                elif lam_hong(loai, tep, hat_giong=self.ngau_nhien.randrange(1 << 30)):
                     loi = loai
             if not self._gui(ma, dot, tep, gui_lai=False):
                 continue
             tt["da_gui"][ma] = den
-            mo_ta = f"→ viện {ma} gửi đợt {dot}: {den - tu} bệnh nhân"
+            mo_ta = f"→ viện {ma} gửi đợt {dot}: {den - tu} bệnh nhân" + (" (tệp gốc)" if goc else "")
             if loi:
                 mo_ta += f" ⚠ kèm lỗi {loi}"
                 if self.ngau_nhien.random() < self.ty_le_sua:
@@ -225,7 +244,7 @@ def main(argv=None) -> int:
     p.add_argument("--staging", default=STAGING_DIR)
     p.add_argument("--token", default=os.environ.get("HOSPITAL_TOKENS_FILE"), help="tệp JSON token của các viện")
     p.add_argument("--trang-thai", default=os.environ.get("SIMULATOR_STATE_FILE"))
-    p.add_argument("--chuan-bi", action="store_true", help="chuẩn bị staging từ landing nếu còn trống")
+    p.add_argument("--chuan-bi", action="store_true", help="chuẩn bị staging từ dữ liệu tải về nếu còn trống")
     p.add_argument("--chi-chuan-bi", action="store_true", help="chỉ chuẩn bị staging rồi thoát")
     a = p.parse_args(argv)
 
@@ -242,7 +261,7 @@ def main(argv=None) -> int:
 
     gia_lap = GiaLap(a.staging, tep_trang_thai=a.trang_thai, tep_token=a.token, hat_giong=a.hat_giong,
                      so_vien=a.so_vien, it_nhat=a.it_nhat, nhieu_nhat=a.nhieu_nhat, ty_le_loi=a.ty_le_loi,
-                     ty_le_sua=a.ty_le_sua)
+                     ty_le_sua=a.ty_le_sua, vien_tep_goc=cac_vien_tep_goc())
     print(f"Giả lập {len(gia_lap.cac_vien)} bệnh viện: {a.so_vien} viện / nhịp, {a.moi_phut:g} phút / nhịp, "
           f"lỗi {a.ty_le_loi:.0%}", flush=True)
     while not _DUNG:

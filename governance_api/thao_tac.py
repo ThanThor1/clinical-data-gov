@@ -19,7 +19,7 @@ from catalog_access import access, audit, catalog
 from catalog_access.auth import authenticate
 from governance import (catalog_reconcile, config_admin, config_store, contracts, gates, lineage, openlineage_ingest,
                         pipeline_drift, profiling, provenance, readiness, schema_registry, sources, tiep_nhan,
-                        violation_engine)
+                        tiep_nhan_goc, violation_engine)
 
 
 @dataclass(frozen=True)
@@ -124,6 +124,8 @@ _DS = [
             "Cấu hình"),
     ThaoTac("config.user_remove", config_admin.xoa_nguoi_dung, "nguoi", "nguoi", "Xóa một tài khoản", "Cấu hình"),
     ThaoTac("sources.all", sources.load_sources, mo_ta="Sổ đăng ký nguồn hiện hành", nhom_the="Cấu hình"),
+    ThaoTac("sources.describe", sources.describe_source,
+            mo_ta="Bảng ánh xạ tham số gốc -> cột chuẩn và các cột khác nghĩa của một nguồn", nhom_the="Cấu hình"),
     ThaoTac("sources.check_semantics", sources.check_source_semantics, "dich_vu",
             mo_ta="Cảnh báo nguồn định nghĩa cột khác hợp đồng", nhom_the="Cấu hình"),
 
@@ -142,6 +144,10 @@ _DS = [
             "Duyệt phiên bản code cố ý đổi đầu ra", "Cổng kiểm tra"),
     ThaoTac("drift.approve_config", pipeline_drift.approve_config_version, "nguoi", "nguoi_duyet",
             "Duyệt phiên bản cấu hình cố ý đổi đầu ra", "Cổng kiểm tra"),
+    ThaoTac("drift.code_approvals", pipeline_drift.get_code_approvals, mo_ta="Phiên bản code đã duyệt",
+            nhom_the="Cổng kiểm tra"),
+    ThaoTac("drift.config_approvals", pipeline_drift.get_config_approvals, mo_ta="Phiên bản cấu hình đã duyệt",
+            nhom_the="Cổng kiểm tra"),
     ThaoTac("profiles.load", profiles_load, "dich_vu", mo_ta="Hồ sơ đã tính theo checksum file",
             nhom_the="Cổng kiểm tra"),
     ThaoTac("profiles.save", profiles_save, "dich_vu", mo_ta="Lưu hồ sơ vừa tính", nhom_the="Cổng kiểm tra"),
@@ -193,8 +199,18 @@ _DS = [
             mo_ta="Nền tảng tự nạp tệp vào raw (dữ liệu demo): ghi như một lần gửi", nhom_the="Tiếp nhận"),
     ThaoTac("ingest.latest", tiep_nhan.latest_submissions,
             mo_ta="Checksum bản báo gửi mới nhất của từng tệp raw (pipeline chỉ xử lý tệp khớp)", nhom_the="Tiếp nhận"),
-    ThaoTac("ingest.submissions", tiep_nhan.get_submissions, mo_ta="Các lần bệnh viện gửi dữ liệu gần nhất",
+    ThaoTac("ingest.submissions", tiep_nhan.get_submissions, mo_ta="Các lần bệnh viện gửi dữ liệu gần nhất, kèm kết quả cổng",
             nhom_the="Tiếp nhận"),
+    ThaoTac("ingest.submit_source", tiep_nhan_goc.record_source_submission, "nguoi", "nguoi_gui",
+            "Bệnh viện báo đã gửi tệp gốc của một đợt vào vùng landing: kiểm quyền đúng viện, ghi audit", "Tiếp nhận"),
+    ThaoTac("ingest.source_pending", tiep_nhan_goc.pending_source_batches, "dich_vu",
+            mo_ta="Các đợt tệp gốc chờ pipeline chuyển đổi", nhom_the="Tiếp nhận"),
+    ThaoTac("ingest.source_finish", tiep_nhan_goc.finish_source_batch, "dich_vu",
+            mo_ta="Pipeline báo kết quả chuyển đổi một đợt tệp gốc (CONVERTED / FAILED kèm lý do)", nhom_the="Tiếp nhận"),
+    ThaoTac("ingest.source_requeue", tiep_nhan_goc.requeue_source_batch, "dich_vu",
+            mo_ta="Yêu cầu chuyển đổi lại một đợt tệp gốc", nhom_the="Tiếp nhận"),
+    ThaoTac("ingest.source_submissions", tiep_nhan_goc.get_source_submissions,
+            mo_ta="Các lần gửi tệp gốc gần nhất kèm trạng thái chuyển đổi", nhom_the="Tiếp nhận"),
     ThaoTac("catalog.list", catalog.list_datasets, mo_ta="Danh mục bảng", nhom_the="Catalog"),
     ThaoTac("catalog.get", catalog.get_dataset, mo_ta="Thông tin một bảng", nhom_the="Catalog"),
     ThaoTac("catalog.reconcile", catalog_reconcile.reconcile_catalog, "dich_vu",
@@ -216,7 +232,8 @@ _DS = [
     ThaoTac("provenance.config_changes", provenance.config_changes, nhom_the="Provenance"),
     ThaoTac("provenance.runs", provenance.get_runs, mo_ta="Các lần chạy", nhom_the="Provenance"),
     ThaoTac("provenance.scheduler_state", provenance.scheduler_state,
-            mo_ta="Lần chạy gần nhất + đổi tên vừa duyệt (bộ lập lịch quyết định có chạy không)", nhom_the="Provenance"),
+            mo_ta="Lần chạy gần nhất + đổi tên, phiên bản code vừa duyệt (bộ lập lịch quyết định có chạy không)",
+            nhom_the="Provenance"),
     ThaoTac("provenance.latest_standardized_runs", provenance.latest_standardized_runs, nhom_the="Provenance"),
     ThaoTac("provenance.delta_history", provenance.delta_history,
             mo_ta="Lịch sử phiên bản Delta Lake của một bảng (time travel)", nhom_the="Provenance"),

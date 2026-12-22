@@ -4,6 +4,7 @@ Chạy TỪNG BƯỚC của một lần chạy pipeline trong các tiến trình
 
     python -m pipeline.tung_buoc bat-dau --ghi-chu "..."   mở lần chạy trên governance-api, in run_id ở DÒNG CUỐI
                                                            (Airflow lấy làm XCom); mã 99 = lần chạy khác đang dở
+    python -m pipeline.tung_buoc chuyen-doi  --run-id R    tệp gốc trong vùng landing -> raw (nguồn khác định dạng)
     python -m pipeline.tung_buoc standardize --run-id R    raw -> standardized       (gate1 + gate2 trên từng lô)
     python -m pipeline.tung_buoc ai-ready    --run-id R    standardized -> AI-ready  (gate3)
     python -m pipeline.tung_buoc hoan-tat    --run-id R    tra bảng AI-ready bị ảnh hưởng + đối chiếu catalog
@@ -65,6 +66,8 @@ def _chay_buoc(ten: str, run_id: str) -> int:
         with ket_noi.dat_ngu_canh(run_id=run_id, batch=""):
             if ten == "hoan-tat":
                 run_pipeline.buoc_hoan_tat(run_id)
+            elif ten == "chuyen-doi":
+                run_pipeline.buoc_chuyen_doi()
             else:
                 spark = get_spark()
                 if ten == "standardize":
@@ -110,7 +113,7 @@ def tom_tat() -> int:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Chạy từng bước của một lần chạy pipeline (cho Airflow)")
-    p.add_argument("buoc", choices=["bat-dau", "standardize", "ai-ready", "hoan-tat", "ket-thuc", "tom-tat"])
+    p.add_argument("buoc", choices=["bat-dau", "chuyen-doi", "standardize", "ai-ready", "hoan-tat", "ket-thuc", "tom-tat"])
     p.add_argument("--run-id", default="")
     p.add_argument("--ghi-chu", default="Airflow")
     a = p.parse_args(argv)

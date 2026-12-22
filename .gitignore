@@ -5,6 +5,9 @@ data/**/*.parquet
 data/01_landing/challenge2012/*
 !data/01_landing/challenge2012/.gitkeep
 
+# Vùng landing trong kho khi LAKE_URI=local (tệp gốc bệnh viện gửi)
+data/landing/
+
 *.db
 __pycache__/
 .venv/
@@ -53,3 +56,6 @@ ket_qua_eval/
 docs/bao_cao/GIAI_THICH_CAC_TRANG_UI.md
 docs/bao_cao/KICH_BAN_DEMO_UI.md
 
+
+# Kết quả chạy thử nhanh của harness thực nghiệm
+experiments/ket_qua/_thu_nhanh/

@@ -1,0 +1,604 @@
+{
+  "thu_nhanh": false,
+  "nguon": {
+    "eicu_demo": {
+      "so_vien": 186,
+      "so_luot_icu": 2520,
+      "so_nguoi": 1841,
+      "so_dot_gui": 558,
+      "so_lo": 2232,
+      "luot_icu_moi_vien": {
+        "min": 10,
+        "trung_vi": 12.0,
+        "max": 40
+      },
+      "tu_vong_vien": {
+        "so": 212,
+        "co_nhan": 2492,
+        "ty_le": 0.08507223113964688
+      },
+      "tu_vong_icu": {
+        "so": 126,
+        "co_nhan": 2518,
+        "ty_le": 0.05003971405877681
+      }
+    },
+    "challenge2012": {
+      "so_vien": 1,
+      "so_luot_icu": 4000,
+      "so_nguoi": null,
+      "so_dot_gui": 3,
+      "so_lo": 12,
+      "luot_icu_moi_vien": {
+        "min": 4000,
+        "trung_vi": 4000.0,
+        "max": 4000
+      },
+      "tu_vong_vien": {
+        "so": 554,
+        "co_nhan": 4000,
+        "ty_le": 0.1385
+      },
+      "tu_vong_icu": {
+        "so": 554,
+        "co_nhan": 4000,
+        "ty_le": 0.1385
+      }
+    }
+  },
+  "bang_raw": [
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "so_lo": 558,
+      "so_dong": 2520,
+      "so_byte": 871555
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "lab",
+      "so_lo": 558,
+      "so_dong": 434660,
+      "so_byte": 24979104
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "so_lo": 558,
+      "so_dong": 1634960,
+      "so_byte": 98877288
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "apache",
+      "so_lo": 558,
+      "so_dong": 2205,
+      "so_byte": 355199
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "so_lo": 3,
+      "so_dong": 4000,
+      "so_byte": 148031
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "lab",
+      "so_lo": 3,
+      "so_dong": 237917,
+      "so_byte": 5820645
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "so_lo": 3,
+      "so_dong": 238033,
+      "so_byte": 6098923
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "apache",
+      "so_lo": 3,
+      "so_dong": 3924,
+      "so_byte": 37125
+    }
+  ],
+  "o_trong": [
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "uniquepid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "hospitalid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "age",
+      "ty_le": 0.0015873015873015873,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "gender",
+      "ty_le": 0.0015873015873015873,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "admissionweight",
+      "ty_le": 0.07857142857142857,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "unitdischargestatus",
+      "ty_le": 0.0007936507936507937,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "admissionheight",
+      "ty_le": 0.02738095238095238,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "unitdischargeoffset",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "patient",
+      "cot": "hospitaldischargestatus",
+      "ty_le": 0.011111111111111112,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "lab",
+      "cot": "labid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "lab",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "lab",
+      "cot": "labresultoffset",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "lab",
+      "cot": "labname",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "lab",
+      "cot": "labresult",
+      "ty_le": 0.006260065338425436,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "vitalperiodicid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "observationoffset",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "heartrate",
+      "ty_le": 0.004321818270783383,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "sao2",
+      "ty_le": 0.11820472672114303,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "systemicmean",
+      "ty_le": 0.8603023927190879,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "respiration",
+      "ty_le": 0.1551163331212996,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "vital",
+      "cot": "temperature",
+      "ty_le": 0.9309952537065127,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "apache",
+      "cot": "apacheapsvarid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "apache",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "apache",
+      "cot": "eyes",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "apache",
+      "cot": "motor",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "apache",
+      "cot": "verbal",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "eicu_demo",
+      "loai_bang": "apache",
+      "cot": "gcs",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "uniquepid",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "hospitalid",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "age",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "gender",
+      "ty_le": 0.00075,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "admissionweight",
+      "ty_le": 0.074,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "unitdischargestatus",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "admissionheight",
+      "ty_le": 0.4735,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "unitdischargeoffset",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "patient",
+      "cot": "hospitaldischargestatus",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "lab",
+      "cot": "labid",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "lab",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "lab",
+      "cot": "labresultoffset",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "lab",
+      "cot": "labname",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "lab",
+      "cot": "labresult",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "vitalperiodicid",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "observationoffset",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "heartrate",
+      "ty_le": 0.039889427096242956,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "sao2",
+      "ty_le": 0.9656140115026067,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "systemicmean",
+      "ty_le": 0.39547877815260907,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "respiration",
+      "ty_le": 0.7687589535904685,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "vital",
+      "cot": "temperature",
+      "ty_le": 0.6378569358030189,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "apache",
+      "cot": "apacheapsvarid",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "apache",
+      "cot": "patientunitstayid",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "apache",
+      "cot": "eyes",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "apache",
+      "cot": "motor",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "apache",
+      "cot": "verbal",
+      "ty_le": 1.0,
+      "khong_co_cot": true
+    },
+    {
+      "nguon": "challenge2012",
+      "loai_bang": "apache",
+      "cot": "gcs",
+      "ty_le": 0.0,
+      "khong_co_cot": false
+    }
+  ],
+  "lo": {
+    "tong": 2244,
+    "ACCEPTED": 2238,
+    "BLOCKED": 6,
+    "chan_tu_nhien": 6,
+    "canh_bao": 212,
+    "ly_do": [
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "patient",
+        "muc": "CANH_BAO",
+        "vi_pham": "COMPLETENESS/WARNING(admissionweight)",
+        "so_lo": 17
+      },
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "vital",
+        "muc": "CANH_BAO",
+        "vi_pham": "PLAUSIBILITY/WARNING(heartrate)",
+        "so_lo": 118
+      },
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "lab",
+        "muc": "CANH_BAO",
+        "vi_pham": "SCHEMA_TYPE_CHANGED/WARNING(labresulttext)",
+        "so_lo": 68
+      },
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "patient",
+        "muc": "CANH_BAO",
+        "vi_pham": "COMPLETENESS/WARNING(age)",
+        "so_lo": 1
+      },
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "patient",
+        "muc": "CANH_BAO",
+        "vi_pham": "PLAUSIBILITY/WARNING(admissionweight)",
+        "so_lo": 2
+      },
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "patient",
+        "muc": "CANH_BAO",
+        "vi_pham": "DISTRIBUTION_INCONSISTENCY/WARNING(age)",
+        "so_lo": 3
+      },
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "vital",
+        "muc": "CHAN",
+        "vi_pham": "PLAUSIBILITY/BREAKING(heartrate)",
+        "so_lo": 3
+      },
+      {
+        "nguon": "eicu_demo",
+        "loai_bang": "vital",
+        "muc": "CHAN",
+        "vi_pham": "COMPLETENESS/BREAKING(heartrate)",
+        "so_lo": 3
+      },
+      {
+        "nguon": "challenge2012",
+        "loai_bang": "vital",
+        "muc": "CANH_BAO",
+        "vi_pham": "PLAUSIBILITY/WARNING(heartrate)",
+        "so_lo": 3
+      }
+    ]
+  },
+  "ai_ready": {
+    "ai_ready_encounters": {
+      "challenge2012": 4000,
+      "eicu_demo": 2520,
+      "tổng": 6520
+    },
+    "ai_ready_vitals": {
+      "challenge2012": 238033,
+      "eicu_demo": 1629921,
+      "tổng": 1867954
+    },
+    "ai_ready_labs": {
+      "challenge2012": 237917,
+      "eicu_demo": 434660,
+      "tổng": 672577
+    }
+  }
+}

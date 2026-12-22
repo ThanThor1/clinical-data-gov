@@ -1,0 +1,34 @@
+# Dịch vụ RIÊNG cho thực nghiệm (cổng riêng, volume riêng): không đụng kho / metadata DB đang dùng của docker-compose.yml.
+#   docker compose -f experiments/docker-compose.yml up -d --wait
+#   docker compose -f experiments/docker-compose.yml down        # giữ dữ liệu; thêm -v là XÓA dữ liệu thực nghiệm
+name: cdg-thuc-nghiem
+services:
+  minio:
+    image: minio/minio:RELEASE.2024-06-13T22-53-53Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["127.0.0.1:9100:9000"]
+    volumes: ["tn-minio:/data"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gov
+      POSTGRES_PASSWORD: gov
+      POSTGRES_DB: postgres
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["tn-postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gov -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  tn-minio:
+  tn-postgres:

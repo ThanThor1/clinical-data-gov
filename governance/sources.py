@@ -130,6 +130,34 @@ def record_source_lineage(cac_vien: Iterable[str], db_path: Optional[str] = None
     return so_canh
 
 
+def semantic_differences(nguon: dict, ma_vien: str) -> list[dict]:
+    """Các cột mà `semantics` của nguồn khác hợp đồng raw: [{"bang", "cot", "nghia_nguon", "nghia_hop_dong", "hop_dong"}]."""
+    khac = []
+    for cot, nghia in (nguon.get("semantics") or {}).items():
+        for loai in LOAI_BANG:
+            bang = f"raw_{loai}_hospital_{ma_vien}"
+            hop_dong = find_contract(bang)
+            luat = (hop_dong or {}).get("columns", {}).get(cot)
+            if luat and luat.get("semantics") and luat["semantics"] != nghia:
+                khac.append({"bang": bang, "cot": cot, "nghia_nguon": nghia, "nghia_hop_dong": luat["semantics"],
+                             "hop_dong": contract_label(hop_dong)})
+    return khac
+
+
+def describe_source(ten: str) -> dict:
+    """
+    Ánh xạ của một nguồn để hiển thị, sinh từ đúng các cạnh lineage nên không lệch với bộ chuyển:
+    {"mapping": [{"bang_goc", "tham_so", "bang", "cot", "cach_doi"}], "semantics": xem semantic_differences}.
+    """
+    nguon = next((n for n in load_sources() if n["name"] == ten), None)
+    if nguon is None:
+        raise ValueError(f"Không có nguồn '{ten}' trong sổ đăng ký nguồn")
+    cac_vien = [] if nguon["hospitals"] == "default" else nguon["hospitals"]
+    return {"mapping": [dict(zip(("bang_goc", "tham_so", "bang", "cot", "cach_doi"), canh, strict=True))
+                        for ma in cac_vien for canh in mapping_edges(nguon, ma)],
+            "semantics": [k for ma in cac_vien for k in semantic_differences(nguon, ma)]}
+
+
 def check_source_semantics(cac_vien: Iterable[str], db_path: Optional[str] = None) -> list[dict]:
     """
     So `semantics` của nguồn với `semantics` của cột trong hợp đồng raw. Khác nhau -> cảnh báo SEMANTIC_MISMATCH
@@ -140,18 +168,12 @@ def check_source_semantics(cac_vien: Iterable[str], db_path: Optional[str] = Non
     da_ghi = []
     for ma in cac_vien:
         nguon = source_of_hospital(ma)
-        for cot, nghia in (nguon.get("semantics") or {}).items():
-            for loai in LOAI_BANG:
-                bang = f"raw_{loai}_hospital_{ma}"
-                hop_dong = find_contract(bang)
-                luat = (hop_dong or {}).get("columns", {}).get(cot)
-                if not luat or not luat.get("semantics") or luat["semantics"] == nghia:
-                    continue
-                da_ghi.append(report_violation(
-                    "SEMANTIC_MISMATCH", "WARNING", bang,
-                    f"Nguồn '{nguon['name']}' định nghĩa '{cot}' là '{nghia}', hợp đồng {contract_label(hop_dong)} "
-                    f"định nghĩa là '{luat['semantics']}' -> dữ liệu vẫn được nhận nhưng tầng sau gộp hai định nghĩa",
-                    column=cot, blocked=False, db_path=db_path))
+        for k in semantic_differences(nguon, ma):
+            da_ghi.append(report_violation(
+                "SEMANTIC_MISMATCH", "WARNING", k["bang"],
+                f"Nguồn '{nguon['name']}' định nghĩa '{k['cot']}' là '{k['nghia_nguon']}', hợp đồng {k['hop_dong']} "
+                f"định nghĩa là '{k['nghia_hop_dong']}' -> dữ liệu vẫn được nhận nhưng tầng sau gộp hai định nghĩa",
+                column=k["cot"], blocked=False, db_path=db_path))
     return da_ghi
 
 

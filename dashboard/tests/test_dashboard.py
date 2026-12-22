@@ -23,7 +23,7 @@ def du_lieu(mt_dung_chung, spark):
     """DB tạm dùng chung cho cả file: 1 lần chạy sạch + 1 lần chạy có lỗi đổi tên cột ở viện B."""
     mt = mt_dung_chung
     run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"])
-    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"])
+    inject_errors.gay_loi("doi_ten", mt["raw"], mt["backup"], db_path=mt["db"])
     run_pipeline.chay_mot_lan(spark, mt["db"], mt["raw"], mt["std"], mt["ai"])
     return mt
 
@@ -155,6 +155,32 @@ def test_provenance_kiem_tra_checksum(app):
     assert any("khớp checksum" in s.value for s in at.success)
 
 
+def test_tab_dot_gui_cho_biet_ket_qua_tung_tep(app, mt):
+    from governance.provenance import record_batch
+    from governance.tiep_nhan import record_platform_files
+
+    # Hai tệp viện C gửi thêm: một tệp bị chặn, một tệp pipeline chưa xử lý (các tệp nạp sẵn đã qua cổng)
+    for loai, ten in (("lab", "lab.csv"), ("vital", "vitalPeriodic.csv")):
+        record_platform_files([{"ma_vien": "C", "dot": "dot-thu", "loai": loai, "duong_dan": f"raw/thu/{ten}", "so_dong": 7,
+                                "checksum": f"thu-{loai}"}], db_path=mt["db"])
+    record_batch("raw_lab_hospital_C", "Bệnh viện C", "hospital_C/dot-thu", "raw/thu/lab.csv", 7, "BLOCKED",
+                 db_path=mt["db"], checksum="thu-lab")
+
+    at = _mo_trang(app, "lich_su")
+    at.selectbox(key="ls_gui_vien").set_value("C").run()
+    assert not at.exception, at.exception
+    gui = next(d.value for d in at.dataframe if "submitted_by" in d.value.columns)
+    assert set(gui["hospital"]) == {"C"}
+    thu = gui[gui["batch"] == "dot-thu"].set_index("table_name")["ket_qua"]
+    assert dict(thu) == {"raw_lab_hospital_C": "Bị chặn", "raw_vital_hospital_C": "Chưa xử lý"}
+    assert set(gui[gui["batch"] != "dot-thu"]["ket_qua"]) == {"Qua cổng"}
+
+
+def test_chuyen_vien_phan_tich_khong_thay_tab_dot_gui(app):
+    at = _mo_trang(app, "lich_su", "analyst_dave")
+    assert len(at.tabs) == 2 and not any("Đợt gửi" in t.label for t in at.tabs)
+
+
 # ---------------------------------------------------------------------------
 # Đăng nhập bằng mật khẩu
 # ---------------------------------------------------------------------------
@@ -220,6 +246,100 @@ def test_chuyen_vien_phan_tich_khong_duyet_duoc(app):
 
 
 # ---------------------------------------------------------------------------
+# Duyệt phiên bản code / hợp đồng làm lệch đầu ra trên trang Sự cố
+# ---------------------------------------------------------------------------
+
+def _lan_chay_bi_lech(mt, code_version=None):
+    """Một lần chạy mà bộ phát hiện lệch báo cân nặng gấp đôi ở standardized_patients (cùng đầu vào)."""
+    import json
+
+    from catalog_access import audit_context
+    from governance import pipeline_drift, provenance
+
+    truoc = provenance.get_latest_version("standardized_patients", mt["db"])
+    dau_vao = [("batch", b["id"]) for b in provenance.direct_input_batches(truoc["id"], mt["db"])]
+    ho_so = json.loads(truoc["profile_json"])
+    ho_so["cot"]["weight_kg"]["mean"] *= 2
+    ho_so["cot"]["age"]["null_pct"] += 50
+    ma = provenance.start_run("pipeline_service", "thử lệch đầu ra", mt["db"], code_version)
+    with audit_context(run_id=ma, batch=""):
+        pipeline_drift.check_pipeline_drift("standardized_patients", ho_so, dau_vao, mt["db"], code_version=code_version)
+    provenance.finish_run(ma, db_path=mt["db"])
+    return ma
+
+
+def _nut(at, nhan):
+    return next(b for b in at.button if b.label == nhan)
+
+
+def _nhan_tab_duyet_code(at):
+    return next(t.label for t in at.tabs if "Duyệt thay đổi code" in t.label)
+
+
+def test_ky_su_duyet_phien_ban_code_tren_dashboard(app, mt):
+    from governance.pipeline_drift import get_code_approvals
+
+    ma = _lan_chay_bi_lech(mt, "code-thu")
+    at = _mo_trang(app, "su_co")
+    assert _nhan_tab_duyet_code(at).endswith("(1)")
+    lech = next(d.value for d in at.dataframe if "chi_tiet" in d.value.columns)
+    assert len(lech) == 2 and set(lech["bang"]) == {"standardized_patients"} and set(lech["muc"]) == {"Chặn"}
+    assert any(ma in m.value for m in at.markdown)
+    assert any("mọi bảng và mọi cột" in w.value for w in at.warning)
+
+    o_ly_do, o_tich = "sc_ly_do_code_code-thu", "sc_da_xem_code_code-thu"
+    assert at.text_input(key=o_ly_do).value == "" and at.checkbox(key=o_tich).value is False
+    at.checkbox(key=o_tich).check()                                  # có tích, thiếu lý do
+    _nut(at, "Duyệt phiên bản code").click()
+    at.run()
+    assert any("phải ghi lý do" in e.value for e in at.error) and get_code_approvals(mt["db"]) == []
+    at.checkbox(key=o_tich).uncheck()                                # có lý do, chưa tích
+    at.text_input(key=o_ly_do).input("cố ý đổi đơn vị")
+    _nut(at, "Duyệt phiên bản code").click()
+    at.run()
+    assert any("tích ô xác nhận" in e.value for e in at.error) and get_code_approvals(mt["db"]) == []
+
+    at.checkbox(key=o_tich).check()
+    _nut(at, "Duyệt phiên bản code").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Đã duyệt phiên bản code" in s.value for s in at.success)
+    assert [(a["code_version"], a["approved_by"], a["reason"]) for a in get_code_approvals(mt["db"])] == [
+        ("code-thu", "engineer_alice", "cố ý đổi đơn vị")]
+    # Đã duyệt, chưa chạy lại: không còn form, không còn tính là đang chờ
+    assert any("Đã duyệt, chờ lần chạy sau" in m.value for m in at.markdown)
+    assert not any(b.label == "Duyệt phiên bản code" for b in at.button)
+    assert _nhan_tab_duyet_code(at).endswith("(0)")
+    da_duyet = next(d.value for d in at.dataframe if "phien_ban" in d.value.columns)
+    assert list(da_duyet["phien_ban"]) == ["code-thu"] and list(da_duyet["loai"]) == ["code"]
+
+
+def test_chi_hop_dong_doi_thi_duyet_phien_ban_hop_dong(app, mt, monkeypatch):
+    from governance import pipeline_drift, provenance
+
+    with monkeypatch.context() as mp:
+        for mo_dun in (provenance, pipeline_drift):
+            mp.setattr(mo_dun, "get_config_version", lambda: "hop-dong-thu")
+        _lan_chay_bi_lech(mt)
+    at = _mo_trang(app, "su_co")
+    at.text_input(key="sc_ly_do_hop_dong_hop-dong-thu").input("đổi ngưỡng")
+    at.checkbox(key="sc_da_xem_hop_dong_hop-dong-thu").check()
+    _nut(at, "Duyệt phiên bản hợp đồng").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert [a["config_version"] for a in pipeline_drift.get_config_approvals(mt["db"])] == ["hop-dong-thu"]
+    assert "hop-dong-thu" not in {a["code_version"] for a in pipeline_drift.get_code_approvals(mt["db"])}
+
+
+def test_chuyen_vien_phan_tich_khong_thay_form_duyet_code(app, mt):
+    _lan_chay_bi_lech(mt, "code-khac")
+    at = _mo_trang(app, "su_co", "analyst_dave")
+    assert any("không duyệt được thay đổi code" in i.value for i in at.info)
+    assert not any(b.label.startswith("Duyệt phiên bản") for b in at.button)
+    assert not any((t.key or "").startswith("sc_ly_do_code") for t in at.text_input)
+
+
+# ---------------------------------------------------------------------------
 # gate3 - Dữ liệu AI-ready
 # ---------------------------------------------------------------------------
 
@@ -262,6 +382,8 @@ def test_ky_su_chap_nhan_rui_ro_cho_canh_bao(app, mt):
 
 def test_demo_gay_loi_roi_khoi_phuc(app, mt):
     from governance.provenance import file_checksum
+    from governance.tiep_nhan import latest_submissions
+    from governance_client.kho import to_catalog_path
 
     at = _mo_trang(app, "demo")
     # Fixture đã gây lỗi đổi tên cột cho viện B (không khôi phục): trang nhận ra viện đang có lỗi
@@ -274,10 +396,39 @@ def test_demo_gay_loi_roi_khoi_phuc(app, mt):
     assert any("Đã gây lỗi" in s.value for s in at.success)
     goc = os.path.join(mt["backup"], f"hospital_{vien}", "vitalPeriodic.csv")
     dot_3 = inject_errors.get_batch_3_dir(vien, mt["raw"])
-    assert file_checksum(goc) != file_checksum(os.path.join(dot_3, "vitalPeriodic.csv"))
+    tep = os.path.join(dot_3, "vitalPeriodic.csv")
+    assert file_checksum(goc) != file_checksum(tep)
+    assert latest_submissions(mt["db"])[to_catalog_path(tep)] == file_checksum(tep)      # đã báo gửi: pipeline sẽ xử lý
 
     at.button(key=f"demo_go_{vien}").click()
     at.run()
     assert not at.exception, at.exception
-    assert file_checksum(goc) == file_checksum(os.path.join(dot_3, "vitalPeriodic.csv"))
+    assert file_checksum(goc) == file_checksum(tep) == latest_submissions(mt["db"])[to_catalog_path(tep)]
     assert any("Đã khôi phục" in s.value for s in at.success)
+
+
+def test_danh_muc_nguon_va_anh_xa(app, du_lieu):
+    """Tab Nguồn và ánh xạ: bảng ánh xạ, cột khác nghĩa, các đợt gửi tệp gốc kèm trạng thái; chỉ đọc metadata."""
+    from governance import tiep_nhan_goc
+
+    dot = "2026-12-06_09-00-00"
+    ten_tep = {"records": "set-a.tar.gz", "outcomes": "Outcomes-a.txt"}
+    tiep_nhan_goc.record_source_submission("benh_vien_c2012", "c2012", dot, [
+        {"loai": loai, "checksum": "b" * 64, "duong_dan": tiep_nhan_goc.duong_dan_tep_goc("c2012", dot, ten, "b" * 64)}
+        for loai, ten in ten_tep.items()], db_path=du_lieu["db"])
+    dong = tiep_nhan_goc.get_source_submissions(db_path=du_lieu["db"])
+    tiep_nhan_goc.finish_source_batch([d["id"] for d in dong], "FAILED", "tệp bị cắt cụt", db_path=du_lieu["db"])
+
+    at = _mo_trang(app, "danh_muc", "guest_charlie")
+    assert at.selectbox(key="dm_nguon_anh_xa").value == "challenge2012"
+    bang = {tuple(b.value.columns): b.value for b in at.dataframe}
+    anh_xa = next(b for c, b in bang.items() if "tham_so" in c)
+    can_nang = anh_xa[anh_xa["cot"] == "admissionweight"].iloc[0]
+    assert (can_nang["tham_so"], can_nang["bang"]) == ("Weight", "raw_patient_hospital_c2012")
+    assert "first" in can_nang["cach_doi"]
+    assert set(next(b for c, b in bang.items() if "nghia_nguon" in c)["cot"]) == {"unitdischargestatus", "sao2", "gcs"}
+    gui = next(b for c, b in bang.items() if "file_path" in c and "details" in c)
+    assert set(gui["status"]) == {"Lỗi"} and set(gui["details"]) == {"tệp bị cắt cụt"}
+    # Nguồn đúng lược đồ chuẩn: không có bảng ánh xạ
+    at.selectbox(key="dm_nguon_anh_xa").select("eicu_demo").run()
+    assert not at.exception and not any("tham_so" in b.value.columns for b in at.dataframe)

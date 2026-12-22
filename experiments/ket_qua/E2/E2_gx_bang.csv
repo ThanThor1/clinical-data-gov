@@ -1,0 +1,6 @@
+don_vi,loai_loi,bang,nguon,so_dong,ket_qua,ket_qua_hop_dong,so_ky_vong,truot,giay
+GX_nen,,standardized_patients,bảng sạch,6520,DAT,DAT,33,,0.1768
+GX_nen,,ai_ready_encounters,bảng sạch,6520,DAT,DAT,32,,0.15
+CODE_can_nang_pound,can_nang_pound,standardized_patients,bảng đã ghi,6520,CHAN,DAT,33,expect_column_mean_to_be_between(weight_kg),0.1654
+CODE_can_nang_pound,can_nang_pound,ai_ready_encounters,bảng đã ghi,6520,CHAN,DAT,32,expect_column_mean_to_be_between(weight_kg),0.1465
+CODE_dao_nhan_ra_vien,dao_nhan_ra_vien,ai_ready_encounters,"dựng trong bộ nhớ (gate3 chặn, không được ghi)",6520,DAT,DAT,32,,0.1835

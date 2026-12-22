@@ -12,7 +12,8 @@ Kịch bản:
   1. Dữ liệu thật của các bệnh viện đi qua 3 tầng; các lô kém chất lượng CÓ SẴN trong eICU
      (ví dụ viện 246 thiếu 64-100% nhịp tim) bị chặn đúng lô, phần còn lại lên tới AI-ready.
   1b. Nguồn KHÔNG đồng nhất: Challenge 2012 (dạng dài EAV, mã 0/1, -1 là thiếu, nhãn tử vong trong bệnh viện)
-     được bộ chuyển đưa về schema chuẩn theo sources/challenge2012.yaml, lên AI-ready cùng eICU; lineage từ
+     gửi TỆP GỐC vào vùng landing, bước đầu của pipeline chuyển về lược đồ chuẩn theo sources/challenge2012.yaml, lên
+     AI-ready cùng eICU; truy vết tới tệp gốc, lineage từ
      tham số gốc; cảnh báo SEMANTIC_MISMATCH vì nhãn định nghĩa khác (nếu đã tải dữ liệu, xem docs/HUONG_DAN_CHI_TIET.md mục 3).
   2. Viện hạng 2 (đông bệnh nhân thứ 2) đổi tên cột admissionweight -> weight ở đợt 3 -> bị chặn,
      in vi phạm và bảng AI-ready bị ảnh hưởng, audit_log có dòng BLOCKED, provenance ghi lô BLOCKED.
@@ -56,9 +57,10 @@ from governance_client.lineage import get_impact_paths  # noqa: E402
 from governance_client.loi import AccessDenied  # noqa: E402
 from governance_client.quyen import get_audit_logs, verify_audit_chain  # noqa: E402
 from governance_client.vi_pham import get_violations  # noqa: E402
-from pipeline import (build_ai_ready, ingest_raw, inject_errors, run_pipeline, source_adapters, split_hospitals,  # noqa: E402
+from pipeline import (build_ai_ready, ingest_raw, inject_errors, run_pipeline, split_hospitals,  # noqa: E402
                       standardize)
 from pipeline.spark_session import get_spark  # noqa: E402
+from simulator import tep_goc  # noqa: E402
 
 AI = "ai_ready_encounters"      # bảng AI-ready chính của các kịch bản (mỗi lượt nằm ICU một dòng)
 AI_ENC, AI_VIT, AI_LAB = build_ai_ready.AI_ENC, build_ai_ready.AI_VIT, build_ai_ready.AI_LAB
@@ -406,12 +408,12 @@ def main(argv=None):
     lake.ensure_bucket()
     print(f"Kho dữ liệu: {lake.lake_root()}" + (f" (MinIO {lake.s3_endpoint()})" if lake.lake_uri() else " (đĩa local)"))
 
-    tieu_de("BƯỚC 1: Tách dữ liệu eICU demo theo bệnh viện + chuyển nguồn khác về schema chuẩn")
+    tieu_de("BƯỚC 1: Tách dữ liệu eICU demo theo bệnh viện")
     split_hospitals.main(args.top)
-    nguon_khac = source_adapters.main()
 
-    tieu_de("BƯỚC 2: Nạp tầng RAW, chia 3 đợt và đăng ký catalog (ingest_raw)")
+    tieu_de("BƯỚC 2: Nạp tầng RAW, chia 3 đợt và đăng ký catalog (ingest_raw); nguồn khác định dạng gửi tệp gốc")
     ingest_raw.main()
+    nguon_khac = tep_goc.nap_demo()                 # pipeline chuyển đổi ở đầu lần chạy đầu tiên (kịch bản 1)
 
     tieu_de("BƯỚC 3: Khởi động Spark + Delta Lake")
     spark = get_spark()
