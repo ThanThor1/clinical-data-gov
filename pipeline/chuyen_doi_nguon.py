@@ -55,10 +55,8 @@ def doc_tep_goc(dot_goc: dict) -> dict[str, bytes]:
     return tep
 
 
-def _chuyen(dot_goc: dict, db_path: Optional[str]) -> dict:
-    """Các bảng chuẩn của một đợt, tính trên bộ nhớ. Tệp gốc không dùng được -> TepGocLoi."""
-    tep = doc_tep_goc(dot_goc)
-    nguon = source_of_hospital(dot_goc["hospital"], db_path)
+def _chuyen(nguon: dict, tep: dict[str, bytes]) -> dict:
+    """Các bảng chuẩn của một đợt, tính trên bộ nhớ. Nội dung tệp gốc không dùng được -> TepGocLoi."""
     try:
         return bang_tu_tep_goc(nguon, {loai: io.BytesIO(du_lieu) for loai, du_lieu in tep.items()})
     except Exception as loi:        # tệp đã đọc đủ và đúng checksum: mọi lỗi ở đây là do nội dung tệp hoặc ánh xạ
@@ -72,21 +70,25 @@ def main(db_path: Optional[str] = None, raw_dir: Optional[str] = None) -> dict:
     print(f"Chuyển đổi nguồn: {len(cac_dot)} đợt tệp gốc chờ trong vùng landing")
     for dot_goc in cac_dot:
         nhan = f"hospital_{dot_goc['hospital']}/{dot_goc['batch']}"
+        nguon = source_of_hospital(dot_goc["hospital"], db_path)
         with ket_noi.dat_ngu_canh(batch=nhan):
             try:
-                bang = _chuyen(dot_goc, db_path)
+                try:
+                    tep = doc_tep_goc(dot_goc)
+                except TepGocLoi:
+                    raise
+                except Exception as loi:        # kho lỗi (mất kết nối, hết hạn khóa...), không phải lỗi của tệp
+                    ket_qua["cho_lai"].append(nhan)
+                    print(f"  ⚠ {nhan}: chưa đọc được tệp gốc ({type(loi).__name__}: {loi}), lần chạy sau thử lại")
+                    continue
+                bang = _chuyen(nguon, tep)
             except TepGocLoi as loi:
                 bao_chuyen_doi_loi(dot_goc, str(loi), db_path)
                 ket_qua["loi"].append(nhan)
                 print(f"  ⛔ {nhan}: FAILED - {loi}")
                 continue
-            except OSError as loi:
-                ket_qua["cho_lai"].append(nhan)
-                print(f"  ⚠ {nhan}: chưa đọc được tệp gốc ({type(loi).__name__}: {loi}), lần chạy sau thử lại")
-                continue
             # Ghi raw lỗi giữa chừng (mất kết nối kho) thì để lần chạy FAILED: đợt vẫn RECEIVED nên lần sau ghi lại đủ
-            ghi_dot_da_chuyen(dot_goc, bang, tep_goc_cua_bang(source_of_hospital(dot_goc["hospital"], db_path)), raw_dir,
-                              db_path)
+            ghi_dot_da_chuyen(dot_goc, bang, tep_goc_cua_bang(nguon), raw_dir, db_path)
         ket_qua["da_chuyen"].append(nhan)
         print(f"  ✅ {nhan}: " + ", ".join(f"{ten} {len(df)} dòng" for ten, df in bang.items()))
     return ket_qua

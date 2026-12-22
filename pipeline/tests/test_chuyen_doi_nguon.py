@@ -201,11 +201,13 @@ def test_xem_truoc_va_sau_khi_chuyen(mt_goc, capsys):
     assert (a["ai"], a["lam_gi"], a["bang_nao"]) == ("pipeline_service", "read:raw", "raw_patient_hospital_c2012")
 
 
-def test_mat_ket_noi_kho_thi_giu_received(mt_goc, monkeypatch):
+@pytest.mark.parametrize("loai_loi", [ConnectionError, RuntimeError])
+def test_mat_ket_noi_kho_thi_giu_received(mt_goc, monkeypatch, loai_loi):
+    """Lỗi kết nối của thư viện S3 (botocore) không phải OSError: loại lỗi nào lúc đọc kho cũng giữ RECEIVED."""
     _gui(mt_goc)
 
     def _mat_ket_noi(*_a, **_k):
-        raise ConnectionError("mất kết nối")
+        raise loai_loi("mất kết nối")
     with monkeypatch.context() as m:
         m.setattr(chuyen_doi_nguon.lake, "open", _mat_ket_noi)
         assert len(_chuyen(mt_goc)["cho_lai"]) == 3
