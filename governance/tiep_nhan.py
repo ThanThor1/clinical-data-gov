@@ -11,6 +11,8 @@ tảng không đọc nội dung tệp. Nền tảng:
   3. đăng ký / cập nhật bảng raw trong catalog (người đăng ký = tài khoản bệnh viện);
   4. ghi sổ audit: submit:raw hoặc resubmit:raw trên "hospital_<mã>/<đợt>".
 Pipeline sau đó tự phát hiện tệp mới / bị sửa (run_pipeline --chi-kiem-tra) và đưa qua các cổng như mọi lô khác.
+Viện thuộc nguồn KHÁC định dạng (sổ nguồn: format khác csv_wide) không gửi vào đây mà gửi tệp gốc vào vùng landing
+(governance/tiep_nhan_goc.py); pipeline chuyển đổi rồi mới đăng ký tệp raw bằng chính thao tác này.
 Pipeline CHỈ xử lý tệp đã được báo gửi (cùng đường dẫn, cùng checksum với bản báo gửi mới nhất, xem latest_submissions);
 dữ liệu demo do chính nền tảng nạp sẵn (pipeline/ingest_raw, pipeline/inject_errors) được ghi bằng record_platform_files.
 """
@@ -21,7 +23,7 @@ import re
 from typing import Optional
 
 import lake
-from catalog_access.access import AccessDenied, evaluate_access
+from catalog_access.access import AccessDenied, evaluate_access, hospital_of_account
 from catalog_access.audit import log_event
 from catalog_access.catalog import register_dataset
 from catalog_access.init_db import get_db_connection, now_str
@@ -102,6 +104,10 @@ def record_submission(nguoi_gui: str, ma_vien: str, dot: str, cac_tep: list[dict
                     f"(phải là '{tinh}')")
 
     nguon = source_of_hospital(ma_vien)
+    if nguon["format"] != "csv_wide" and hospital_of_account(nguoi_gui):
+        # Ghi thẳng raw thì tệp raw không truy được về tệp gốc; chỉ bước chuyển đổi của pipeline được ghi raw cho nguồn này
+        tu_choi(f"Viện {ma_vien} thuộc nguồn '{nguon['name']}' (định dạng {nguon['format']}): phải gửi tệp gốc vào vùng "
+                "landing (ingest.submit_source), không gửi thẳng vào raw")
     luc = now_str()
     cac_bang = []
     conn = get_db_connection(db_path)

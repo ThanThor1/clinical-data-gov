@@ -186,7 +186,7 @@ services:
 
   # ---------------------------------------------------------------- vận hành liên tục (profile simulator / airflow)
   chuan-bi-staging:
-    # Một lần: tách dữ liệu landing theo bệnh viện vào data/02_staging (nguồn dữ liệu của bộ giả lập)
+    # Một lần: tách dữ liệu eICU tải về theo bệnh viện vào data/02_staging (nguồn dữ liệu của bộ giả lập)
     <<: *anh-chung
     command: ["python", "-m", "simulator", "--chi-chuan-bi"]
     environment: {}

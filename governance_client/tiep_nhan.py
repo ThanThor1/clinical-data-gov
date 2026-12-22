@@ -7,6 +7,12 @@ Bệnh viện gửi một đợt dữ liệu lên tầng raw (phía hệ sinh th
   2. ghi các tệp CSV vào raw/hospital_<mã>/<đợt>/ trên kho (MinIO: tài khoản chỉ được ghi tiền tố raw/);
   3. báo nền tảng danh sách tệp (đường dẫn, số dòng, SHA-256 tính từ đúng các byte đã ghi) -> catalog + audit.
 Gửi lại (sửa đợt cũ): cùng `dot`, gui_lai=True - pipeline sẽ thấy checksum đổi (RAW_BATCH_MODIFIED) và kiểm lại lô.
+
+Viện thuộc nguồn khác định dạng (sổ nguồn: format khác csv_wide) gửi TỆP GỐC, giữ nguyên từng byte, vào vùng landing:
+
+    gui_tep_goc("c2012", "2026-12-06_09-15-00", {"records": <byte của set-a.tar.gz>, "outcomes": <byte của Outcomes>})
+
+pipeline chuyển đổi các đợt này về lược đồ chuẩn rồi ghi vào raw (pipeline/chuyen_doi_nguon.py).
 """
 
 from __future__ import annotations
@@ -18,7 +24,7 @@ from typing import Optional
 import pandas as pd
 
 import lake
-from governance_client import ket_noi
+from governance_client import hop_dong, ket_noi
 from governance_client.kho import to_catalog_path
 
 # Tên tệp trong thư mục đợt -> loại bảng raw (khớp pipeline/ingest_raw.FILE_THEO_LOAI)
@@ -42,6 +48,10 @@ def gui_dot(ma_vien: str, dot: str, tep: dict[str, pd.DataFrame], raw_dir: Optio
         # Hỏi quyền trước khi ghi (danh tính lấy từ token: nền tảng ghi audit đúng tài khoản bệnh viện)
         ket_noi.goi("access.decide", nguoi_dung="", bang=f"raw_{LOAI_THEO_TEP[ten]}_hospital_{ma_vien}",
                     action="write")
+    nguon = hop_dong.source_of_hospital(ma_vien)
+    if nguon["format"] != "csv_wide":
+        raise ValueError(f"Viện {ma_vien} thuộc nguồn '{nguon['name']}' (định dạng {nguon['format']}): gửi tệp gốc bằng "
+                         "gui_tep_goc, không gửi thẳng vào raw")
 
     thu_muc = lake.join(raw_dir, f"hospital_{ma_vien}", dot)
     lake.makedirs(thu_muc)
@@ -55,6 +65,38 @@ def gui_dot(ma_vien: str, dot: str, tep: dict[str, pd.DataFrame], raw_dir: Optio
                         "so_dong": int(len(df)), "checksum": hashlib.sha256(du_lieu).hexdigest()})
     # Nền tảng tự tính lại đường dẫn (raw/hospital_<mã>/<đợt>/<tệp>) và từ chối nếu khác đường dẫn báo lên
     return ket_noi.goi("ingest.submit", nguoi_gui="", ma_vien=ma_vien, dot=dot, cac_tep=cac_tep, gui_lai=gui_lai)
+
+
+def gui_tep_goc(ma_vien: str, dot: str, tep: dict[str, bytes], landing_dir: Optional[str] = None,
+                gui_lai: bool = False, db_path: Optional[str] = None) -> dict:
+    """
+    Gửi (hoặc gửi lại) tệp GỐC của đợt `dot` vào vùng landing. tep: {loại tệp trong `files` của sổ nguồn: các byte}.
+    Tên tệp mang 12 ký tự đầu của SHA-256 nên bản gửi lại nằm cạnh bản cũ, không ghi đè. Trả về {"so_tep"}.
+    """
+    ma_vien = str(ma_vien)
+    # Hỏi quyền trước khi ghi; danh tính lấy từ token (tài khoản bệnh viện, hoặc dịch vụ khi nền tảng nạp dữ liệu demo)
+    ket_noi.goi("access.decide", bang=f"landing_hospital_{ma_vien}", action="write", db_path=db_path)
+    nguon = hop_dong.source_of_hospital(ma_vien, db_path)
+    if sorted(tep) != sorted(nguon.get("files") or {}):
+        raise ValueError(f"Đợt gửi của nguồn '{nguon['name']}' phải gồm đúng các tệp: "
+                         f"{', '.join(sorted(nguon.get('files') or {})) or '(nguồn này gửi thẳng vào raw)'}")
+    thu_muc = lake.join(landing_dir or lake.landing_dir(), f"hospital_{ma_vien}", dot)
+    lake.makedirs(thu_muc)
+    cac_tep = []
+    for loai, du_lieu in tep.items():
+        checksum = hashlib.sha256(du_lieu).hexdigest()
+        duong_dan = lake.join(thu_muc, f"{checksum[:12]}_{nguon['files'][loai]}")
+        with lake.open(duong_dan, "wb") as f:
+            f.write(du_lieu)
+        cac_tep.append({"loai": loai, "duong_dan": to_catalog_path(duong_dan), "checksum": checksum})
+    return ket_noi.goi("ingest.submit_source", ma_vien=ma_vien, dot=dot, cac_tep=cac_tep, gui_lai=gui_lai,
+                       db_path=db_path)
+
+
+def get_source_submissions(limit: int = 200, hospitals: Optional[list[str]] = None,
+                           db_path: Optional[str] = None) -> list[dict]:
+    """Các tệp gốc đã gửi vào vùng landing gần nhất, kèm status (RECEIVED | CONVERTED | FAILED) và lý do."""
+    return ket_noi.goi("ingest.source_submissions", limit=limit, hospitals=hospitals, db_path=db_path)
 
 
 def _dem_va_bam(duong_dan: str) -> tuple[int, str]:

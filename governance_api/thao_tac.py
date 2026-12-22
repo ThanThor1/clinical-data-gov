@@ -19,7 +19,7 @@ from catalog_access import access, audit, catalog
 from catalog_access.auth import authenticate
 from governance import (catalog_reconcile, config_admin, config_store, contracts, gates, lineage, openlineage_ingest,
                         pipeline_drift, profiling, provenance, readiness, schema_registry, sources, tiep_nhan,
-                        violation_engine)
+                        tiep_nhan_goc, violation_engine)
 
 
 @dataclass(frozen=True)
@@ -199,6 +199,10 @@ _DS = [
             mo_ta="Checksum bản báo gửi mới nhất của từng tệp raw (pipeline chỉ xử lý tệp khớp)", nhom_the="Tiếp nhận"),
     ThaoTac("ingest.submissions", tiep_nhan.get_submissions, mo_ta="Các lần bệnh viện gửi dữ liệu gần nhất, kèm kết quả cổng",
             nhom_the="Tiếp nhận"),
+    ThaoTac("ingest.submit_source", tiep_nhan_goc.record_source_submission, "nguoi", "nguoi_gui",
+            "Bệnh viện báo đã gửi tệp gốc của một đợt vào vùng landing: kiểm quyền đúng viện, ghi audit", "Tiếp nhận"),
+    ThaoTac("ingest.source_submissions", tiep_nhan_goc.get_source_submissions,
+            mo_ta="Các lần gửi tệp gốc gần nhất kèm trạng thái chuyển đổi", nhom_the="Tiếp nhận"),
     ThaoTac("catalog.list", catalog.list_datasets, mo_ta="Danh mục bảng", nhom_the="Catalog"),
     ThaoTac("catalog.get", catalog.get_dataset, mo_ta="Thông tin một bảng", nhom_the="Catalog"),
     ThaoTac("catalog.reconcile", catalog_reconcile.reconcile_catalog, "dich_vu",

@@ -428,6 +428,22 @@ def init_database(db_path: Optional[str] = None, seed_sample_data: bool = True) 
         submitted_at TEXT NOT NULL
     );
     """)
+    # 10. Tệp gốc của nguồn khác định dạng gửi vào vùng landing (governance/tiep_nhan_goc.py): mỗi tệp một dòng, gửi
+    #     lại = dòng mới. status: RECEIVED (chờ chuyển đổi) | CONVERTED | FAILED (lý do ở details)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS source_submissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        hospital TEXT NOT NULL,
+        batch TEXT NOT NULL,
+        file_type TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        checksum TEXT NOT NULL,
+        submitted_by TEXT NOT NULL,
+        submitted_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'RECEIVED',
+        details TEXT NOT NULL DEFAULT ''
+    );
+    """)
 
     conn.commit()
     config_store.seed_from_files(path)

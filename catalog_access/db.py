@@ -33,7 +33,7 @@ TIEN_TO_PG = ("postgresql://", "postgres://")
 # Bảng có cột id tự tăng: INSERT vào các bảng này được thêm RETURNING id (cursor.lastrowid)
 BANG_CO_ID = {"datasets", "schema_versions", "lineage_edges", "violations", "violation_acknowledgements",
               "schema_approvals", "audit_log", "batch_ingestions", "dataset_versions", "readiness_reports",
-              "config_documents", "openlineage_events", "raw_submissions"}
+              "config_documents", "openlineage_events", "raw_submissions", "source_submissions"}
 
 
 def la_postgres(dich: Optional[str]) -> bool:

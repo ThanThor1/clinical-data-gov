@@ -39,6 +39,12 @@ def ghi_csv(df, duong_dan):
         df.to_csv(f, index=False)
 
 
+def moc_3_dot():
+    """Tên 3 đợt gửi giả lập (cách nhau 6 tiếng): hôm nay lúc 08:00, 14:00, 20:00."""
+    base_time = datetime.now().replace(hour=8, minute=0, second=0, microsecond=0)
+    return [(base_time + timedelta(hours=gio)).strftime("%Y-%m-%d_%H-%M-%S") for gio in (0, 6, 12)]
+
+
 def split_into_timestamps(staging_dir=None, save_root=None, in_chi_tiet=None):
     """
     Chia dữ liệu mỗi viện (staging_dir/hospital_X) thành 3 đợt, ghi vào save_root/hospital_X/<thời điểm>/.
@@ -54,14 +60,7 @@ def split_into_timestamps(staging_dir=None, save_root=None, in_chi_tiet=None):
     for cu in lake.glob(lake.join(save_root, "hospital_*")):
         lake.rmtree(cu)
 
-    # Tạo 3 mốc thời gian giả lập (cách nhau 6 tiếng)
-    # Ví dụ: Hôm nay lúc 08:00, 14:00, 20:00
-    base_time = datetime.now().replace(hour=8, minute=0, second=0, microsecond=0)
-    timestamps = [
-        base_time.strftime("%Y-%m-%d_%H-%M-%S"),
-        (base_time + timedelta(hours=6)).strftime("%Y-%m-%d_%H-%M-%S"),
-        (base_time + timedelta(hours=12)).strftime("%Y-%m-%d_%H-%M-%S")
-    ]
+    timestamps = moc_3_dot()
     print(f"Các mốc thời gian sẽ tạo: {timestamps}\n")
 
     so_dot = 0
