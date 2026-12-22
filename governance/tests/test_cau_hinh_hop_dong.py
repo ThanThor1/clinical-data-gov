@@ -165,16 +165,61 @@ def test_bang_trong_kho_chua_dang_ky_thi_canh_bao(tmp_path, db_path):
     (raw / "hospital_A" / "d1" / "ghi_chu.txt").write_text("không phải bảng", encoding="utf-8")
     (std / "standardized_patients" / "_delta_log").mkdir(parents=True)
     (ai / "bang_ghi_tay" / "_delta_log").mkdir(parents=True)
-    (ai / "khong_phai_delta").mkdir()
+    (ai / "bang_ghi_tay" / "_delta_log" / "0.json").write_text("{}", encoding="utf-8")
+    (ai / "thu_muc_rong").mkdir()
     register_dataset("raw_patient_hospital_A", "Bệnh viện A", "raw", "IT", db_path=db_path,
                      file_path=str(raw / "hospital_A" / "*" / "patient.csv"))
     register_dataset("standardized_patients", "Toàn hệ thống", "standardized", "DE", db_path=db_path,
                      file_path=str(std / "standardized_patients"))
 
     thieu = find_unregistered(db_path, str(raw), str(std), str(ai))
-    assert sorted((m["tier"], m["table"]) for m in thieu) == [("ai_ready", "bang_ghi_tay"),
+    # hospital_A: viện đã đăng ký nhưng có ghi_chu.txt không theo mẫu tệp raw
+    assert sorted((m["tier"], m["table"]) for m in thieu) == [("ai_ready", "bang_ghi_tay"), ("raw", "hospital_A"),
                                                                ("raw", "raw_patient_hospital_Z")]
     reconcile_catalog(db_path, str(raw), str(std), str(ai))
     v = {x["affected_table"]: x for x in get_violations(db_path) if x["error_type"] == "UNREGISTERED_DATASET"}
-    assert set(v) == {"bang_ghi_tay", "raw_patient_hospital_Z"}
+    assert set(v) == {"bang_ghi_tay", "hospital_A", "raw_patient_hospital_Z"}
     assert all(x["severity"] == "WARNING" for x in v.values())
+
+
+@pytest.fixture
+def kho_sach(tmp_path, db_path):
+    """Kho mà mọi mục đều đã đăng ký, kèm tệp hệ thống và thư mục rỗng. Trả về (thư mục gốc, hàm quét)."""
+    def ghi(duong):
+        (tmp_path / duong).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / duong).write_text("x", encoding="utf-8")
+
+    for tep in ("raw/hospital_A/d1/patient.csv", "raw/hospital_A/d2/patient.csv", "std/standardized_labs/_delta_log/0.json",
+                "std/standardized_labs/source_hospital=A/p.parquet", "ai/ai_ready_labs/_delta_log/0.json",
+                "raw/.gitkeep", "std/.gitkeep", "ai/.DS_Store", "ai/chi_co_tep_he_thong/.DS_Store"):
+        ghi(tep)
+    for rong in ("raw/hospital_rong/d1", "std/rong", "ai/_rong"):
+        (tmp_path / rong).mkdir(parents=True)
+    for ten, tang, duong in (("raw_patient_hospital_A", "raw", "raw/hospital_A/*/patient.csv"),
+                             ("standardized_labs", "standardized", "std/standardized_labs"),
+                             ("ai_ready_labs", "ai_ready", "ai/ai_ready_labs")):
+        register_dataset(ten, "x", tang, "IT", db_path=db_path, file_path=str(tmp_path / duong))
+    return ghi, lambda: {(m["tier"], m["table"]): (m["path"], m["so_file"]) for m in find_unregistered(
+        db_path, *(str(tmp_path / t) for t in ("raw", "std", "ai")))}
+
+
+def test_kho_sach_thi_khong_bao(kho_sach):
+    assert kho_sach[1]() == {}
+
+
+@pytest.mark.parametrize("cac_tep, tang, ten, thu_muc", [
+    (["ai/xuat/part-0.parquet"], "ai_ready", "xuat", "ai/xuat"),                             # Parquet, không phải Delta
+    (["ai/_an/_delta_log/0.json", "ai/_an/p.parquet"], "ai_ready", "_an", "ai/_an"),         # Delta, tên bắt đầu bằng "_"
+    (["raw/hospital_Z/d1/xuat.csv", "raw/hospital_Z/d2/xuat.csv"], "raw", "hospital_Z", "raw/hospital_Z"),   # sai tên mẫu
+    (["std/.an/x.csv"], "standardized", ".an", "std/.an"),
+    (["std/le.csv"], "standardized", "le.csv", "std/le.csv"),                                # tệp nằm thẳng ở tầng
+    (["raw/hospital_A/d1/la.csv"], "raw", "hospital_A", "raw/hospital_A"),                   # viện đã đăng ký
+    (["raw/hospital_A/patient.csv", "raw/hospital_A/d1/sau/patient.csv"], "raw", "hospital_A", "raw/hospital_A"),  # sai cấp
+    (["raw/khac/d1/patient.csv"], "raw", "khac", "raw/khac"),                                # không theo mẫu hospital_*
+    (["raw/a.csv", "raw/b.csv"], "raw", "raw", "raw"),
+])
+def test_moi_muc_khong_khop_catalog_deu_bi_bao(kho_sach, tmp_path, cac_tep, tang, ten, thu_muc):
+    ghi, quet = kho_sach
+    for t in cac_tep:
+        ghi(t)
+    assert quet() == {(tang, ten): (str(tmp_path / thu_muc), len(cac_tep))}

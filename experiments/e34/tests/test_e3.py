@@ -53,8 +53,9 @@ def test_catalog_bang_lau(mt_nho, tmp_path):
     kq = chay_e3.do_catalog(mt_nho)
     d = {x["ma"]: x for x in kq["E3_catalog.csv"]}
     assert sum(x["nhom"] == "chinh" for x in d.values()) == 5
-    # Bảng Delta và viện lạ bị phát hiện; thư mục Parquet không phải Delta thì bộ đối chiếu không quét tới
-    assert [m for m, x in d.items() if x["phat_hien"]] == ["delta_std_1", "delta_std_2", "delta_ai", "raw_vien_la"]
+    # Mọi mục không khớp catalog đều bị báo, kể cả Parquet không phải Delta, tên bắt đầu bằng "_" và tệp raw sai tên mẫu
+    assert all(x["phat_hien"] for x in d.values()) and len(d) == 7
+    assert d["raw_ten_tep_la"]["bang_bi_bao"] == "hospital_lau9999b"
     assert all(x["co_vi_pham"] == x["phat_hien"] for x in d.values())
     dc = kq["E3_catalog_doi_chung.csv"][0]
     assert (dc["bao_truoc_khi_tao"], dc["bao_oan_luc_co_bang_lau"], dc["bao_sau_khi_don"]) == (0, "", 0)

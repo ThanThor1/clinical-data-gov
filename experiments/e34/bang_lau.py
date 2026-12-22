@@ -63,13 +63,14 @@ def don(tang: dict[str, str]) -> list[str]:
 
 def ket_qua(phat_hien: list[dict]) -> tuple[list[dict], list[str]]:
     """
-    (mỗi mục lậu một dòng, các bảng bị báo mà không phải mục lậu). phat_hien: kết quả reconcile_catalog. Viện lạ tính là phát
-    hiện khi mọi bảng raw của viện đó đều bị báo.
+    (mỗi mục lậu một dòng, các bảng bị báo mà không phải mục lậu). phat_hien: kết quả reconcile_catalog. Viện lạ có
+    tệp đúng tên mẫu tính là phát hiện khi mọi bảng raw của viện đó đều bị báo; tệp raw khác mẫu không thành bảng nào nên tính là
+    phát hiện khi có cảnh báo chỉ đúng thư mục đó.
     """
     bao = {(p["tier"], p["table"]) for p in phat_hien}
     dong, thuoc = [], set()
     for ma, nhom, tang, ten, kieu, mo_ta in CAC_MUC:
-        can = ({("raw", f"raw_{loai}_{ten}") for loai in ("patient", "lab", "vital")} if tang == "raw" else {(tang, ten)})
+        can = ({("raw", f"raw_{loai}_{ten}") for loai in ("patient", "lab", "vital")} if kieu == "csv" else {(tang, ten)})
         thuoc |= can
         dong.append({"ma": ma, "nhom": nhom, "tang": tang, "ten": ten, "kieu": kieu, "mo_ta": mo_ta,
                      "phat_hien": can <= bao, "bang_bi_bao": "; ".join(sorted(t for _, t in can & bao))})
