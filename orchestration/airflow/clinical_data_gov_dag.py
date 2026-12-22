@@ -1,14 +1,16 @@
 """
 DAG Airflow vận hành pipeline định kỳ, MỖI BƯỚC MỘT TASK, chung một lần chạy (run_id) trên governance-api:
 
-    kiem_tra_co_viec ─► bat_dau_lan_chay ─► raw_sang_standardized ─► standardized_sang_ai_ready ─► hoan_tat
+    kiem_tra_co_viec ─► bat_dau_lan_chay ─► chuyen_doi_nguon ─► raw_sang_standardized ─► standardized_sang_ai_ready
                                                                                                      │
-                                                         tom_tat_vi_pham ◄── ket_thuc_lan_chay ◄──────┘
-                                                                              (chạy cả khi bước trước lỗi)
+                                          tom_tat_vi_pham ◄── ket_thuc_lan_chay ◄── hoan_tat ◄────────┘
+                                                               (chạy cả khi bước trước lỗi)
 
-  kiem_tra_co_viec           cảm biến: run_pipeline --chi-kiem-tra. Mã 99 = không có đợt raw mới / bị sửa, code / cấu
-                             hình không đổi -> "skipped", cả DAG bỏ qua (không khởi động Spark).
+  kiem_tra_co_viec           cảm biến: run_pipeline --chi-kiem-tra. Mã 99 = không có đợt raw mới / bị sửa, không
+                             có tệp gốc chờ chuyển đổi, code / cấu hình không đổi -> "skipped", cả DAG bỏ qua (không khởi động Spark).
   bat_dau_lan_chay           mở lần chạy trên governance-api (ghi lý do chạy), run_id -> XCom.
+  chuyen_doi_nguon           tệp gốc của nguồn khác định dạng trong vùng landing -> raw theo lược đồ chuẩn (không cần
+                             Spark). Đợt hỏng được đánh dấu FAILED, không làm DAG đỏ.
   raw_sang_standardized      Spark: gate1 + gate2 trên từng lô; lô lỗi bị chặn, lô còn lại được chuẩn hóa.
   standardized_sang_ai_ready Spark: kiểm tra nguồn gốc đầu vào, gate3, ghi bảng AI-ready.
   hoan_tat                   tra bảng AI-ready bị ảnh hưởng cho vi phạm của lần chạy, đối chiếu catalog với kho.
@@ -74,6 +76,7 @@ with DAG(
         append_env=True,
         skip_on_exit_code=MA_BO_QUA,          # lần chạy khác đang dở
     )
+    chuyen_doi = buoc("chuyen_doi_nguon", "chuyen-doi", gio=0.5)
     standardize = buoc("raw_sang_standardized", "standardize")
     ai_ready = buoc("standardized_sang_ai_ready", "ai-ready")
     hoan_tat = buoc("hoan_tat", "hoan-tat", gio=0.5)
@@ -82,4 +85,4 @@ with DAG(
     tom_tat = BashOperator(task_id="tom_tat_vi_pham", bash_command=LENH + "pipeline.tung_buoc tom-tat",
                            execution_timeout=timedelta(minutes=10))
 
-    kiem_tra >> bat_dau >> standardize >> ai_ready >> hoan_tat >> ket_thuc >> tom_tat
+    kiem_tra >> bat_dau >> chuyen_doi >> standardize >> ai_ready >> hoan_tat >> ket_thuc >> tom_tat

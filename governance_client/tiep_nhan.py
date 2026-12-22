@@ -53,6 +53,12 @@ def gui_dot(ma_vien: str, dot: str, tep: dict[str, pd.DataFrame], raw_dir: Optio
         raise ValueError(f"Viện {ma_vien} thuộc nguồn '{nguon['name']}' (định dạng {nguon['format']}): gửi tệp gốc bằng "
                          "gui_tep_goc, không gửi thẳng vào raw")
 
+    return _ghi_va_bao_raw(ma_vien, dot, tep, raw_dir, gui_lai)
+
+
+def _ghi_va_bao_raw(ma_vien: str, dot: str, tep: dict[str, pd.DataFrame], raw_dir: str, gui_lai: bool,
+                    db_path: Optional[str] = None) -> dict:
+    """Ghi các tệp CSV của một đợt vào raw/hospital_<mã>/<đợt>/ rồi báo nền tảng (ingest.submit)."""
     thu_muc = lake.join(raw_dir, f"hospital_{ma_vien}", dot)
     lake.makedirs(thu_muc)
     cac_tep = []
@@ -64,7 +70,7 @@ def gui_dot(ma_vien: str, dot: str, tep: dict[str, pd.DataFrame], raw_dir: Optio
         cac_tep.append({"loai": LOAI_THEO_TEP[ten], "duong_dan": to_catalog_path(duong_dan),
                         "so_dong": int(len(df)), "checksum": hashlib.sha256(du_lieu).hexdigest()})
     # Nền tảng tự tính lại đường dẫn (raw/hospital_<mã>/<đợt>/<tệp>) và từ chối nếu khác đường dẫn báo lên
-    return ket_noi.goi("ingest.submit", nguoi_gui="", ma_vien=ma_vien, dot=dot, cac_tep=cac_tep, gui_lai=gui_lai)
+    return ket_noi.goi("ingest.submit", ma_vien=ma_vien, dot=dot, cac_tep=cac_tep, gui_lai=gui_lai, db_path=db_path)
 
 
 def gui_tep_goc(ma_vien: str, dot: str, tep: dict[str, bytes], landing_dir: Optional[str] = None,
@@ -91,6 +97,36 @@ def gui_tep_goc(ma_vien: str, dot: str, tep: dict[str, bytes], landing_dir: Opti
         cac_tep.append({"loai": loai, "duong_dan": to_catalog_path(duong_dan), "checksum": checksum})
     return ket_noi.goi("ingest.submit_source", ma_vien=ma_vien, dot=dot, cac_tep=cac_tep, gui_lai=gui_lai,
                        db_path=db_path)
+
+
+def dot_cho_chuyen_doi(db_path: Optional[str] = None) -> list[dict]:
+    """Các đợt tệp gốc chờ chuyển đổi: [{"hospital", "batch", "tep": [{"id", "file_type", "file_path", "checksum"}]}]."""
+    return ket_noi.goi("ingest.source_pending", db_path=db_path) or []
+
+
+def ghi_dot_da_chuyen(dot_goc: dict, tep: dict[str, pd.DataFrame], raw_dir: Optional[str] = None,
+                      db_path: Optional[str] = None) -> dict:
+    """
+    Pipeline ghi các tệp chuẩn sinh ra từ một đợt tệp gốc vào raw và đăng ký như một đợt gửi bình thường (người gửi =
+    tài khoản dịch vụ), rồi báo đợt gốc CONVERTED.
+    """
+    ma_vien, dot = dot_goc["hospital"], dot_goc["batch"]
+    raw_dir = raw_dir or lake.tier_dir("raw")
+    da_co = ban_gui_moi_nhat(db_path)
+    gui_lai = any(to_catalog_path(lake.join(raw_dir, f"hospital_{ma_vien}", dot, ten)) in da_co for ten in tep)
+    kq = _ghi_va_bao_raw(ma_vien, dot, tep, raw_dir, gui_lai, db_path)
+    ket_noi.goi("ingest.source_finish", cac_id=[t["id"] for t in dot_goc["tep"]], status="CONVERTED", db_path=db_path)
+    return kq
+
+
+def bao_chuyen_doi_loi(dot_goc: dict, ly_do: str, db_path: Optional[str] = None) -> None:
+    """Đợt gốc không chuyển đổi được: status FAILED kèm lý do."""
+    ket_noi.goi("ingest.source_finish", cac_id=[t["id"] for t in dot_goc["tep"]], status="FAILED", details=ly_do,
+                db_path=db_path)
+
+
+def yeu_cau_chuyen_doi_lai(ma_vien: str, dot: str, db_path: Optional[str] = None) -> int:
+    return ket_noi.goi("ingest.source_requeue", ma_vien=ma_vien, dot=dot, db_path=db_path)
 
 
 def get_source_submissions(limit: int = 200, hospitals: Optional[list[str]] = None,

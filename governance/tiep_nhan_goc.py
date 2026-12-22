@@ -8,6 +8,8 @@ landing không bao giờ bị ghi đè hay xóa. Nền tảng không đọc nộ
      báo (`files`); đường dẫn khai phải trùng đường dẫn nền tảng tự tính. Sai -> audit DENIED, không ghi nhận gì;
   2. ghi bảng source_submissions, mỗi tệp một dòng, status = RECEIVED;
   3. ghi sổ audit: submit:landing hoặc resubmit:landing trên "hospital_<mã>/<đợt>".
+Pipeline (pipeline/chuyen_doi_nguon.py) hỏi các đợt RECEIVED (pending_source_batches), chuyển đổi, rồi báo kết quả
+(finish_source_batch): CONVERTED, hoặc FAILED kèm lý do. Mỗi đợt chỉ xét bản gửi mới nhất.
 """
 
 from __future__ import annotations
@@ -104,6 +106,69 @@ def record_source_submission(nguoi_gui: str, ma_vien: str, dot: str, cac_tep: li
         conn.close()
     log_event(ai=nguoi_gui, hanh_dong=hanh_dong, bang=nhan, ket_qua="SUCCESS", db_path=db_path)
     return {"so_tep": 0 if trung else len(cac_tep)}
+
+
+def pending_source_batches(db_path: Optional[str] = None) -> list[dict]:
+    """
+    Các đợt chờ chuyển đổi (bản gửi mới nhất đang RECEIVED), cũ trước:
+    [{"hospital", "batch", "tep": [{"id", "file_type", "file_path", "checksum"}]}].
+    """
+    conn = get_db_connection(db_path)
+    try:
+        moi_nhat = _ban_moi_nhat(conn)
+    finally:
+        conn.close()
+    return [{"hospital": vien, "batch": dot,
+             "tep": [{k: d[k] for k in ("id", "file_type", "file_path", "checksum")} for d in tep.values()]}
+            for (vien, dot), tep in sorted(moi_nhat.items(), key=lambda x: min(d["id"] for d in x[1].values()))
+            if any(d["status"] == RECEIVED for d in tep.values())]
+
+
+def finish_source_batch(cac_id: list[int], status: str, details: str = "", nguoi: str = "pipeline_service",
+                        db_path: Optional[str] = None) -> None:
+    """Pipeline báo kết quả chuyển đổi một đợt (cac_id: các dòng source_submissions đã dùng). Ghi audit convert:landing."""
+    if status not in (CONVERTED, FAILED):
+        raise ValueError(f"Kết quả chuyển đổi '{status}' không hợp lệ (chỉ nhận {CONVERTED}, {FAILED})")
+    cac_id = [int(i) for i in cac_id]
+    if not cac_id:
+        raise ValueError("Thiếu mã các tệp gốc đã xử lý")
+    dau_hoi = ",".join("?" * len(cac_id))
+    conn = get_db_connection(db_path)
+    try:
+        dong = conn.execute(f"SELECT DISTINCT hospital, batch FROM source_submissions WHERE id IN ({dau_hoi})",
+                            cac_id).fetchall()
+        if len(dong) != 1:
+            raise ValueError(f"Các tệp gốc {cac_id} không thuộc cùng một đợt gửi")
+        conn.execute(f"UPDATE source_submissions SET status = ?, details = ? WHERE id IN ({dau_hoi})",
+                     (status, details, *cac_id))
+        conn.commit()
+    finally:
+        conn.close()
+    log_event(ai=nguoi, hanh_dong="convert:landing", bang=f"hospital_{dong[0]['hospital']}/{dong[0]['batch']}",
+              ket_qua="SUCCESS" if status == CONVERTED else "FAILED", db_path=db_path)
+
+
+def requeue_source_batch(ma_vien: str, dot: str, nguoi: str = "pipeline_service",
+                         db_path: Optional[str] = None) -> int:
+    """
+    Đưa bản gửi mới nhất của một đợt về RECEIVED để lần chạy sau chuyển đổi lại (sau khi sửa ánh xạ trong sổ nguồn, hoặc
+    đợt FAILED vì lý do đã khắc phục). Trả về số tệp; đợt không có -> ValueError.
+    """
+    ma_vien, dot = str(ma_vien), str(dot)
+    conn = get_db_connection(db_path)
+    try:
+        tep = _ban_moi_nhat(conn, ma_vien, dot).get((ma_vien, dot), {})
+        if not tep:
+            raise ValueError(f"Không có tệp gốc nào của đợt hospital_{ma_vien}/{dot} trong vùng landing")
+        for d in tep.values():
+            conn.execute("UPDATE source_submissions SET status = ?, details = ? WHERE id = ?",
+                         (RECEIVED, "Yêu cầu chuyển đổi lại", d["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    log_event(ai=nguoi, hanh_dong="requeue:landing", bang=f"hospital_{ma_vien}/{dot}", ket_qua="SUCCESS",
+              db_path=db_path)
+    return len(tep)
 
 
 def get_source_submissions(limit: int = 200, hospitals: Optional[list[str]] = None,

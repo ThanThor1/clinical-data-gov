@@ -372,7 +372,7 @@ def test_nguon_khong_dong_nhat_len_toi_ai_ready(mt, spark, tmp_path):
     landing = tmp_path / "landing_c2012"
     landing.mkdir()
     ky_vong = make_eav_source(landing)
-    source_adapters.chuyen_eav_long(source_of_hospital("c2012"), str(landing), str(tmp_path / "staging"))
+    source_adapters.chuyen_ra_staging(source_of_hospital("c2012"), str(landing), str(tmp_path / "staging"))
     ingest_raw.main(mt["db"], str(tmp_path / "staging"), mt["raw"])
     kq, ai_df = _chay(mt, spark)
 

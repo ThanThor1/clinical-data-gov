@@ -2,7 +2,11 @@
 Bộ chuyển nguồn: đưa dữ liệu của các nguồn KHÔNG theo schema chuẩn về schema chuẩn của tầng raw, theo đúng
 khai báo trong sổ đăng ký nguồn (sources/*.yaml, đọc bằng governance/sources.py).
 
-Kết quả ghi vào data/02_staging/hospital_<mã>/{patient,lab,vitalPeriodic}.csv (+ apacheApsVar.csv khi nguồn
+bang_tu_tep_goc() là hàm chuyển đổi duy nhất, tính trên bộ nhớ. Hai nơi dùng:
+  - vận hành: pipeline/chuyen_doi_nguon.py chuyển từng đợt TỆP GỐC bệnh viện gửi vào vùng landing, ghi thẳng raw;
+  - đo đánh giá (run_eval.py, experiments/): main() dưới đây chuyển cả bộ dữ liệu tải về một lần, ghi ra staging.
+
+main() ghi vào data/02_staging/hospital_<mã>/{patient,lab,vitalPeriodic}.csv (+ apacheApsVar.csv khi nguồn
 có khai báo `apache`) giống phần của eICU
 (pipeline/split_hospitals.py), nên các bước sau (chia 3 đợt, nạp raw, cổng kiểm tra, chuẩn hóa, AI-ready)
 dùng chung cho mọi nguồn. Phải chạy SAU split_hospitals (bước đó xóa mọi thư mục hospital_* trong staging).
@@ -29,16 +33,35 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAGING_DIR = os.path.join(ROOT, "data", "02_staging")
 
 
-def doc_eav(duong_dan_tar: str, ma_id: str) -> pd.DataFrame:
-    """Mọi file <id>.txt trong file .tar.gz thành MỘT bảng dài: _id, Time, Parameter, Value."""
-    cac_phan = []
-    with tarfile.open(duong_dan_tar, "r:gz") as tar:
+def doc_eav(tep_tar, ma_id: str) -> pd.DataFrame:
+    """
+    Mọi file <id>.txt trong file .tar.gz (đường dẫn, hoặc đối tượng file đang mở) thành MỘT bảng dài: _id, Time,
+    Parameter, Value. File không đúng định dạng (thiếu mã, trùng mã, giá trị không phải số) -> ValueError nêu tên file.
+    """
+    cac_phan, da_co = [], set()
+    with (tarfile.open(tep_tar, "r:gz") if isinstance(tep_tar, (str, os.PathLike))
+          else tarfile.open(fileobj=tep_tar, mode="r:gz")) as tar:
         for muc in tar:
             if not (muc.isfile() and muc.name.endswith(".txt")):
                 continue
             df = pd.read_csv(tar.extractfile(muc))
-            df.insert(0, "_id", int(df.loc[df["Parameter"] == ma_id, "Value"].iloc[0]))
+            thieu = {"Time", "Parameter", "Value"} - set(df.columns)
+            if thieu:
+                raise ValueError(f"{muc.name}: thiếu cột {', '.join(sorted(thieu))}")
+            so = pd.to_numeric(df["Value"], errors="coerce")
+            sai = df[so.isna() & df["Value"].notna()]
+            if len(sai):
+                raise ValueError(f"{muc.name}: {len(sai)} giá trị không phải số, ví dụ {sai['Parameter'].iloc[0]} = "
+                                 f"'{sai['Value'].iloc[0]}'")
+            ma = df.loc[df["Parameter"] == ma_id, "Value"]
+            if ma.empty or int(ma.iloc[0]) in da_co:
+                raise ValueError(f"{muc.name}: " + (f"không có tham số {ma_id}" if ma.empty else
+                                                    f"{ma_id} {int(ma.iloc[0])} bị trùng"))
+            da_co.add(int(ma.iloc[0]))
+            df.insert(0, "_id", int(ma.iloc[0]))
             cac_phan.append(df)
+    if not cac_phan:
+        raise ValueError("Tệp gốc không có lượt nằm ICU nào")
     return pd.concat(cac_phan, ignore_index=True)
 
 
@@ -93,18 +116,19 @@ def _bang_mot_dong(su_kien: pd.DataFrame, cac_id, anh_xa: dict, ma_id: str, ket_
     return bang
 
 
-def chuyen_eav_long(nguon: dict, landing_dir: str, staging_dir: str) -> dict:
-    """Chuyển một nguồn eav_long về schema chuẩn, ghi staging/hospital_<mã>/. Trả về số dòng từng bảng."""
-    if len(nguon["hospitals"]) != 1:
-        raise ValueError(f"Nguồn eav_long '{nguon['name']}' phải gán cho đúng một mã viện")
+def bang_eav_long(nguon: dict, tep: dict) -> dict[str, pd.DataFrame]:
+    """
+    Tệp gốc eav_long -> các bảng theo schema chuẩn, tính trên bộ nhớ. tep: {"records": tar.gz, "outcomes": csv} (đường
+    dẫn hoặc đối tượng file). Trả về {tên tệp raw: DataFrame}; tệp hỏng / sai định dạng -> ném lỗi, không trả về gì.
+    """
     ma_id = nguon["id_parameter"]
-    su_kien = doc_eav(os.path.join(landing_dir, nguon["files"]["records"]), ma_id)
+    su_kien = doc_eav(tep["records"], ma_id)
     if "missing_value" in nguon:                       # giá trị "không có" của nguồn -> bỏ sự kiện (= ô trống)
         su_kien = su_kien[su_kien["Value"] != nguon["missing_value"]]
     su_kien = su_kien.assign(_phut=_phut(su_kien[nguon["time_column"]])).sort_values(["_id", "_phut"], kind="stable")
     ket_qua_dieu_tri = None
     if "outcomes" in nguon.get("files", {}):
-        ket_qua_dieu_tri = pd.read_csv(os.path.join(landing_dir, nguon["files"]["outcomes"])).set_index(ma_id)
+        ket_qua_dieu_tri = pd.read_csv(tep["outcomes"]).set_index(ma_id)
 
     # Bảng patient: mỗi lượt nằm ICU một dòng; mặc định là giá trị hợp lệ ĐẦU TIÊN theo thời gian
     cac_id = sorted(su_kien["_id"].unique())
@@ -127,22 +151,39 @@ def chuyen_eav_long(nguon: dict, landing_dir: str, staging_dir: str) -> dict:
                                "labname": luat_lab.map(lambda l: l["to"]),
                                "labresult": phan["Value"] * luat_lab.map(lambda l: l.get("scale", 1))})
 
-    thu_muc = os.path.join(staging_dir, f"hospital_{nguon['hospitals'][0]}")
-    os.makedirs(thu_muc, exist_ok=True)
-    benh_nhan.to_csv(os.path.join(thu_muc, "patient.csv"), index=False)
-    sinh_hieu.to_csv(os.path.join(thu_muc, "vitalPeriodic.csv"), index=False)
-    xet_nghiem.to_csv(os.path.join(thu_muc, "lab.csv"), index=False)
-    so_dong = {"patient": len(benh_nhan), "vital": len(sinh_hieu), "lab": len(xet_nghiem)}
+    bang = {"patient.csv": benh_nhan, "vitalPeriodic.csv": sinh_hieu, "lab.csv": xet_nghiem}
     if nguon.get("apache"):
         # Bảng APACHE: chỉ giữ lượt nằm ICU có ít nhất một giá trị (như eICU: không đánh giá thì không có dòng)
         apache = _bang_mot_dong(su_kien, cac_id, {"patientunitstayid": {"from": ma_id}, **nguon["apache"]}, ma_id,
                                 ket_qua_dieu_tri).dropna(subset=list(nguon["apache"]), how="all")
-        apache.to_csv(os.path.join(thu_muc, "apacheApsVar.csv"), index=False)
-        so_dong["apache"] = len(apache)
-    return so_dong
+        bang["apacheApsVar.csv"] = apache
+    return bang
 
 
-BO_CHUYEN = {"eav_long": chuyen_eav_long}
+# Định dạng nguồn -> hàm chuyển (nguồn, tệp gốc) thành các bảng chuẩn
+BO_CHUYEN = {"eav_long": bang_eav_long}
+
+
+def bang_tu_tep_goc(nguon: dict, tep: dict) -> dict[str, pd.DataFrame]:
+    """Chuyển tệp gốc của một nguồn về các bảng chuẩn {tên tệp raw: DataFrame} theo khai báo trong sổ nguồn."""
+    if nguon["format"] not in BO_CHUYEN:
+        raise ValueError(f"Chưa có bộ chuyển cho định dạng '{nguon['format']}' của nguồn '{nguon['name']}'")
+    return BO_CHUYEN[nguon["format"]](nguon, tep)
+
+
+LOAI_THEO_TEP = {"patient.csv": "patient", "vitalPeriodic.csv": "vital", "lab.csv": "lab", "apacheApsVar.csv": "apache"}
+
+
+def chuyen_ra_staging(nguon: dict, landing_dir: str, staging_dir: str) -> dict:
+    """Chuyển cả bộ dữ liệu tải về của một nguồn, ghi staging/hospital_<mã>/. Trả về số dòng từng bảng."""
+    if len(nguon["hospitals"]) != 1:
+        raise ValueError(f"Nguồn '{nguon['name']}' phải gán cho đúng một mã viện")
+    bang = bang_tu_tep_goc(nguon, {loai: os.path.join(landing_dir, ten) for loai, ten in nguon["files"].items()})
+    thu_muc = os.path.join(staging_dir, f"hospital_{nguon['hospitals'][0]}")
+    os.makedirs(thu_muc, exist_ok=True)
+    for ten, df in bang.items():
+        df.to_csv(os.path.join(thu_muc, ten), index=False)
+    return {LOAI_THEO_TEP[ten]: len(df) for ten, df in bang.items()}
 
 
 def _doc_nguon_tu_thu_muc(thu_muc: str) -> list[dict]:
@@ -172,7 +213,7 @@ def main(staging_dir=None, sources_dir=None):
         if not all(os.path.isfile(os.path.join(landing, f)) for f in nguon["files"].values()):
             print(f"  Bỏ qua nguồn {nguon['name']}: chưa có dữ liệu ở {landing} (xem docs/HUONG_DAN_CHI_TIET.md mục 3)")
             continue
-        so_dong = BO_CHUYEN[nguon["format"]](nguon, landing, staging_dir)
+        so_dong = chuyen_ra_staging(nguon, landing, staging_dir)
         print(f"  ✅ {nguon['name']} ({nguon['format']}) -> hospital_{nguon['hospitals'][0]}: "
               f"{so_dong['patient']} lượt nằm ICU, {so_dong['vital']} dòng sinh hiệu, {so_dong['lab']} dòng xét nghiệm")
         da_chuyen += nguon["hospitals"]

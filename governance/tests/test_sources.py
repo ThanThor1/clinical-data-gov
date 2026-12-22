@@ -24,7 +24,7 @@ def staging(tmp_path, c2012):
     landing = tmp_path / "landing"
     landing.mkdir()
     ky_vong = make_eav_source(landing)
-    so_dong = source_adapters.chuyen_eav_long(c2012, str(landing), str(tmp_path / "staging"))
+    so_dong = source_adapters.chuyen_ra_staging(c2012, str(landing), str(tmp_path / "staging"))
     assert so_dong == {"patient": 12, "vital": 36, "lab": 36, "apache": 0}     # nguồn giả không ghi GCS
     return tmp_path / "staging" / "hospital_c2012", ky_vong
 
@@ -71,7 +71,7 @@ def test_he_so_doi_don_vi(tmp_path, c2012):
     nguon = copy.deepcopy(c2012)
     nguon["lab"]["Mg"] = {"to": "magnesium", "scale": 0.5, "note": "thử"}
     make_eav_source(tmp_path, so_luot=2)
-    source_adapters.chuyen_eav_long(nguon, str(tmp_path), str(tmp_path / "stg"))
+    source_adapters.chuyen_ra_staging(nguon, str(tmp_path), str(tmp_path / "stg"))
     lab = pd.read_csv(tmp_path / "stg" / "hospital_c2012" / "lab.csv")
     assert set(lab.loc[lab["labname"] == "magnesium", "labresult"]) == {1.05}
 
