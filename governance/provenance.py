@@ -504,8 +504,9 @@ if __name__ == "__main__":
 
 def scheduler_state(db_path: Optional[str] = None) -> dict:
     """
-    Trạng thái cho bộ lập lịch của pipeline: lần chạy đã xong gần nhất (started_at, code_version, config_version) và
-    số đổi tên cột được duyệt sau lần đó. {"lan_cuoi": None, ...} nếu chưa từng chạy.
+    Trạng thái cho bộ lập lịch của pipeline: lần chạy đã xong gần nhất (started_at, code_version, config_version),
+    số đổi tên cột được duyệt sau lần đó (duyet_moi) và đúng phiên bản code của lần đó có vừa được duyệt không
+    (duyet_code: bảng bị chặn vì lệch đầu ra giờ ghi được). {"lan_cuoi": None, ...} nếu chưa từng chạy.
     """
     conn = get_db_connection(db_path)
     try:
@@ -513,9 +514,12 @@ def scheduler_state(db_path: Optional[str] = None) -> dict:
                                 "WHERE status != 'RUNNING' ORDER BY started_at DESC, thu_tu DESC LIMIT 1").fetchone()
         duyet_moi = (conn.execute("SELECT COUNT(*) FROM schema_approvals WHERE approved_at > ?",
                                   (lan_cuoi["started_at"],)).fetchone()[0] if lan_cuoi else 0)
+        duyet_code = (conn.execute("SELECT COUNT(*) FROM code_approvals WHERE approved_at > ? AND code_version = ?",
+                                   (lan_cuoi["started_at"], lan_cuoi["code_version"])).fetchone()[0] if lan_cuoi else 0)
     finally:
         conn.close()
-    return {"lan_cuoi": dict(lan_cuoi) if lan_cuoi else None, "duyet_moi": int(duyet_moi)}
+    return {"lan_cuoi": dict(lan_cuoi) if lan_cuoi else None, "duyet_moi": int(duyet_moi),
+            "duyet_code": int(duyet_code)}
 
 
 def latest_standardized_runs(db_path: Optional[str] = None) -> list[str]:

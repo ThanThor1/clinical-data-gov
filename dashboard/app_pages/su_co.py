@@ -71,7 +71,9 @@ def _duyet_phien_ban(loai: str, phien_ban: str, ly_do: str, da_xem: bool) -> Non
         st.error(f"Không duyệt được: {loi}")
         return
     st.session_state["sc_thong_bao"] = (
-        f"Đã duyệt phiên bản {TEN_LOAI_DUYET[loai]} `{phien_ban}` (đã ghi sổ audit). Vi phạm sẽ đóng ở lần chạy sau.")
+        f"Đã duyệt phiên bản {TEN_LOAI_DUYET[loai]} `{phien_ban}` (đã ghi sổ audit). "
+        + ("Bộ lập lịch sẽ tự chạy lại; không bật lịch thì chạy lại pipeline bằng tay." if loai == "code"
+           else "Vi phạm sẽ đóng ở lần chạy sau."))
     st.rerun()
 
 

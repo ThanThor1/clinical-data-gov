@@ -12,6 +12,8 @@ Một lần chạy pipeline vận hành: raw -> standardized -> AI-ready trong C
     - phiên bản code pipeline (gồm sổ nguồn) khác lần chạy gần nhất
     - phiên bản cấu hình (băm nội dung contracts/*.yaml) khác lần chạy gần nhất: hợp đồng dữ liệu đổi
     - kỹ sư vừa duyệt đổi tên cột sau lần chạy gần nhất (lô bị chặn giờ qua được cổng)
+    - kỹ sư vừa duyệt đúng phiên bản code của lần chạy gần nhất (bảng bị chặn vì lệch đầu ra giờ ghi được). Duyệt phiên
+      bản hợp đồng thì không: lệch do hợp đồng chỉ cảnh báo, bảng đã được ghi
     - chưa từng chạy
 
 Các bước của MỘT lần chạy nằm ở đúng một chỗ: chay_mot_lan(). Vận hành (chay, lịch, Airflow, dashboard), run_demo.py,
@@ -81,6 +83,8 @@ def ly_do_can_chay(db_path: Optional[str] = None, raw_dir: Optional[str] = None)
                      f"({lan_cuoi['config_version']} -> {provenance.get_config_version()})")
     if duyet_moi:
         ly_do.append(f"{duyet_moi} đổi tên cột vừa được duyệt")
+    if trang_thai["duyet_code"]:
+        ly_do.append("phiên bản code vừa được duyệt")
     return ly_do
 
 

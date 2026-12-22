@@ -384,8 +384,8 @@ dữ liệu demo hay `metadata.db` thật.
 
 Pipeline vận hành chạy một lệnh: raw -> standardized -> AI-ready trong **một** lần chạy, và chỉ chạy khi có việc:
 file raw mới (đường dẫn chưa từng thấy) hoặc bị sửa (checksum khác lần ghi trước của chính file đó), code pipeline hoặc sổ nguồn đổi, **hợp đồng dữ liệu đổi** (phiên bản
-cấu hình = băm nội dung `contracts/*.yaml` khác lần chạy trước; lý do ghi rõ tệp nào đổi), hoặc vừa duyệt đổi
-tên cột. Cuối mỗi lần chạy, catalog được đối chiếu với kho lưu trữ: bảng / thư mục có trong kho mà không có trong
+cấu hình = băm nội dung `contracts/*.yaml` khác lần chạy trước; lý do ghi rõ tệp nào đổi), vừa duyệt đổi
+tên cột, hoặc vừa duyệt đúng phiên bản code của lần chạy trước. Cuối mỗi lần chạy, catalog được đối chiếu với kho lưu trữ: bảng / thư mục có trong kho mà không có trong
 catalog → WARNING `UNREGISTERED_DATASET` (`governance/catalog_reconcile.py`, chạy riêng: `python -m governance.catalog_reconcile`). Có khóa (`PIPELINE_LOCK_FILE`, mặc định `.pipeline.lock`) nên hai lần chạy không chồng nhau.
 
 ```bash
@@ -710,6 +710,7 @@ lỗi (`hospital_<mã>/<thời điểm gửi>`) và bảng AI-ready bị ảnh h
   - bằng lệnh: `python -m governance.pipeline_drift --duyet <phiên bản code> --nguoi <tài khoản> --ly-do "..."`.
 
   Duyệt là cho qua phiên bản đó với **mọi** bảng và cột, kể cả bảng AI-ready chưa được so vì lần chạy đã dừng trước đó.
+  Duyệt phiên bản code xong, bộ lập lịch (mục 4.5) tự chạy lại một lần; không bật lịch thì chạy lại pipeline bằng tay.
 
 Lần chạy sau tự chuyển vi phạm của lô / bảng đã qua cổng sang RESOLVED. Lô bị chặn không bao giờ lên tầng trên;
 schema của lô lỗi không trở thành chuẩn cho các lô sau.

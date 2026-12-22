@@ -587,6 +587,23 @@ def test_chay_dinh_ky_chi_chay_khi_co_viec(mt, spark):
     assert kq2["trang_thai"] == "PARTIAL" and len(pv.get_runs(db_path=mt["db"])) == so_lan + 1
 
 
+def test_duyet_code_xong_thi_lich_tu_chay_lai_dung_mot_lan(mt, spark):
+    from governance.pipeline_drift import approve_code_version
+    from pipeline import run_pipeline
+
+    tham_so = dict(db_path=mt["db"], raw_dir=mt["raw"], std_dir=mt["std"], ai_dir=mt["ai"], spark=spark)
+    run_pipeline.chay(**tham_so)
+    with inject_errors.gay_loi_pipeline("can_nang_pound"):
+        run_pipeline.chay(chi_khi_co_moi=True, **tham_so)                      # code đổi -> chạy, bị chặn
+        assert run_pipeline.chay(chi_khi_co_moi=True, **tham_so) is None       # chưa duyệt: không chạy lặp
+        approve_code_version("engineer_alice", pv.get_code_version(), "cố ý đổi đơn vị", mt["db"])
+        kq = run_pipeline.chay(chi_khi_co_moi=True, **tham_so)
+        assert kq["ly_do"] == ["phiên bản code vừa được duyệt"] and kq["ai_ready_encounters"] == 95
+        assert run_pipeline.ly_do_can_chay(mt["db"], mt["raw"]) == []
+    lech = [v for v in get_violations(mt["db"]) if v["error_type"] == "PIPELINE_OUTPUT_DRIFT"]
+    assert lech and {v["status"] for v in lech} == {"RESOLVED"}
+
+
 def test_chay_dinh_ky_khong_chay_chong(mt, spark):
     from pipeline import run_pipeline
 

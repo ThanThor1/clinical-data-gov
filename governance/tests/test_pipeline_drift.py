@@ -143,6 +143,36 @@ def test_tra_cuu_cac_lan_da_duyet(db_path):
     assert code[0]["approved_at"] and cau_hinh[0]["approved_at"]
 
 
+def test_duyet_dung_phien_ban_code_thi_bo_lap_lich_chay_lai_mot_lan(db_path, tmp_path, monkeypatch):
+    """Chỉ phiên bản code của lần chạy gần nhất vừa được duyệt mới là lý do chạy lại; chạy lại xong thì hết."""
+    from pipeline.run_pipeline import ly_do_can_chay
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+
+    def luc(gio):
+        for mo_dun in (pv, pd_):
+            monkeypatch.setattr(mo_dun, "now_str", lambda: f"2026-12-06 {gio}")
+
+    luc("09:00:00")
+    with pv.pipeline_run("pipeline_service", "bị chặn", db_path):
+        pass
+    luc("09:05:00")
+    pd_.approve_code_version("engineer_alice", "phien-ban-khac", "cố ý", db_path)
+    pd_.approve_config_version("engineer_alice", pv.get_config_version(), "đổi ngưỡng", db_path)
+    assert pv.scheduler_state(db_path)["duyet_code"] == 0 and ly_do_can_chay(db_path, str(raw)) == []
+
+    pd_.approve_code_version("engineer_alice", pv.get_code_version(), "cố ý", db_path)
+    trang_thai = pv.scheduler_state(db_path)
+    assert (trang_thai["duyet_code"], trang_thai["duyet_moi"]) == (1, 0)
+    assert ly_do_can_chay(db_path, str(raw)) == ["phiên bản code vừa được duyệt"]
+
+    luc("09:10:00")
+    with pv.pipeline_run("pipeline_service", "chạy lại", db_path):
+        pass
+    assert ly_do_can_chay(db_path, str(raw)) == []
+
+
 def test_khong_co_quyen_ghi_thi_khong_duoc_duyet(db_path, code_moi):
     with pytest.raises(PermissionError):
         pd_.approve_code_version("analyst_dave", code_moi, db_path=db_path)
