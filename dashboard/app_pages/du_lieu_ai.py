@@ -1,5 +1,6 @@
-"""Dữ liệu AI-ready: bảng này dùng được cho AI không, cần lưu ý gì, lấy từ đâu? (kết quả gate3 + datasheet)"""
+"""Dữ liệu AI-ready: kết quả kiểm định gate3, lưu ý khi dùng và datasheet của từng bảng."""
 
+import ast
 import json
 
 import altair as alt
@@ -9,11 +10,46 @@ import streamlit as st
 from dashboard import chung
 from governance_client.cong import get_readiness_reports
 
-st.title("Dữ liệu AI-ready", icon=":material/verified:")
-st.caption("Tầng AI-ready gồm các bảng tổng quát (encounters, vitals, labs) đảm bảo hai điều: **danh tính được che** (mã bệnh nhân và mã người đã giả danh, không cột "
-           "định danh, kiểm tra nguy cơ nhận ra người qua tuổi + giới) và **dữ liệu dùng tốt cho học máy** (nhãn đáng "
-           "tin, không lô nào sai đơn vị, không trùng bản ghi, biết người nằm nhiều lượt để chia train / test). "
-           "gate3 kiểm tra trên cả bộ dữ liệu, không chỉ từng dòng.")
+chung.dau_trang(
+    "Dữ liệu AI-ready", ":material/verified:", "Kết quả kiểm định và lưu ý khi dùng của từng bảng dành cho AI.",
+    "gate3 kiểm tra cả bộ dữ liệu theo hai nhóm:\n\n"
+    "**Danh tính được che:** mã bệnh nhân đã giả danh, không có cột định danh, có kiểm tra nguy cơ nhận ra người bệnh.\n\n"
+    "**Dùng được cho học máy:** nhãn đáng tin, đơn vị đo thống nhất, không trùng bản ghi.\n\n"
+    "**Chặn:** bảng không được ghi. **Cảnh báo:** vẫn ghi, người dùng cần biết. **Thông tin:** đặc điểm của dữ liệu.")
+
+# Tên kiểm tra gate3 (phần đầu) -> việc người dùng bảng nên làm
+NEN_LAM = {
+    "Phân phối nhất quán": "Kiểm tra đơn vị đo và đặc điểm bệnh nhân của các lô này trước khi phân tích gộp.",
+    "Một người nhiều lượt": "Khi chia tập train / test, tách theo người (cột person_hash).",
+    "k-anonymity": "Gộp tuổi theo nhóm trước khi chia sẻ dữ liệu ra ngoài.",
+    "Nhãn mâu thuẫn": "Loại hoặc kiểm tra lại các lượt này trước khi dùng nhãn.",
+    "Nhãn thiếu": "Loại các lượt không có nhãn khi huấn luyện mô hình.",
+    "Tỷ lệ nhãn dương": "Kiểm tra lại cách ánh xạ nhãn của nguồn này.",
+    "Trùng bản ghi": "Chưa dùng bảng; chờ kỹ sư sửa bước ghép bảng.",
+    "Không cột định danh": "Chưa dùng bảng; chờ kỹ sư bỏ cột định danh.",
+}
+
+
+def cau_han_che(h: str) -> str:
+    """Câu có dấu hai chấm không đặt trong nháy ở hợp đồng YAML bị đọc thành dict, báo cáo lưu str(dict): ghép lại thành câu."""
+    if not h.startswith("{"):
+        return h
+    try:
+        return "; ".join(f"{k}: {v}" for k, v in ast.literal_eval(h).items())
+    except (ValueError, SyntaxError, AttributeError):
+        return h
+
+
+def mo_ta_luu_y(k, nhat_quan: list[dict]) -> str:
+    """Nội dung một lưu ý; lệch phân phối thì gom theo biến và đơn vị gửi thay vì liệt kê từng lô."""
+    if not k["ten"].startswith("Phân phối nhất quán") or not nhat_quan:
+        return k["chi_tiet"]
+    nhom: dict = {}
+    for x in nhat_quan:
+        nhom.setdefault((x["bien"], x["doi_tuong"].split("/")[0]), []).append(x["lech_lan"])
+    return "; ".join(f"Biến {bien} của {noi} lệch tới {max(lech):.1f} lần so với toàn hệ thống ({len(lech)} lô)"
+                     for (bien, noi), lech in nhom.items()) + "."
+
 
 tat_ca = get_readiness_reports(limit=500)
 if not tat_ca:
@@ -28,7 +64,7 @@ with c1:
 cua_bang = [r for r in tat_ca if r["table_name"] == bang]
 with c2:
     chon = st.selectbox("Lần kiểm định", range(len(cua_bang)), key="ai_lan",
-                        format_func=lambda i: f"{cua_bang[i]['created_at']} · "
+                        format_func=lambda i: f"{chung.gio(cua_bang[i]['created_at'])} · "
                                               f"{'Đạt' if cua_bang[i]['passed'] else 'Bị chặn'}"
                                               + (" (mới nhất)" if i == 0 else ""))
 bc = cua_bang[chon]["report"]
@@ -42,66 +78,63 @@ theo_nguon = pd.DataFrame(bc["theo_nguon"])
 # Kết luận
 # ---------------------------------------------------------------------------
 if bc["dat"]:
-    st.success(f"Bảng đã được ghi lên tầng AI-ready. Có {bc['so_canh_bao']} điều cần lưu ý khi dùng (bên dưới).",
+    st.success(f"Có {chung.so_luu_y(bc)} lưu ý khi dùng, xem bên dưới." if chung.so_luu_y(bc)
+               else "Không có cảnh báo nào.",
                title=f"{bang}: dùng được cho AI", icon=":material/check_circle:")
 else:
-    st.error(f"{bc['so_chan']} lỗi chặn; tầng AI-ready giữ nguyên phiên bản đạt trước đó.",
+    st.error(f"Có {bc['so_chan']} lỗi chặn. Tầng AI-ready giữ nguyên phiên bản đạt trước đó.",
              title=f"{bang}: không qua kiểm định", icon=":material/block:")
 
 so_dat = int((kiem_tra["ket_qua"] == "PASS").sum())
 duong = int(theo_nguon["so_duong"].sum()) if len(theo_nguon) else 0
 m1, m2, m3, m4 = st.columns(4)
-m1.metric("Số dòng", f"{bc['so_dong']:,}", border=True, height="stretch",
-          help="Mỗi dòng là một lần đo / một kết quả xét nghiệm" if la_su_kien else "Mỗi dòng là một lượt nằm ICU")
+chung.the_so(m1, "Số dòng", f"{bc['so_dong']:,}", "Mỗi dòng một lần đo" if la_su_kien else "Mỗi dòng một lượt nằm ICU")
 if co_nhan:
-    m2.metric("Nhãn dương", f"{duong / bc['so_dong'] * 100:.1f}%" if bc["so_dong"] else "–", border=True,
-              height="stretch", help=f"Tỷ lệ {ds['nhan']} = 1. {ds['dinh_nghia_nhan']}")
+    chung.the_so(m2, "Nhãn dương", f"{duong / bc['so_dong'] * 100:.1f}%" if bc["so_dong"] else "–",
+                 f"{ds['nhan']} = 1", help=ds["dinh_nghia_nhan"])
 else:
-    m2.metric("Nhãn", "Không có", border=True, height="stretch",
-              help="Bảng tổng quát: người dùng AI tự định nghĩa nhãn cho bài toán của mình")
-m3.metric("Kiểm tra đạt", f"{so_dat} / {len(kiem_tra)}", border=True, height="stretch")
-m4.metric("Lỗi chặn", bc["so_chan"], border=True, height="stretch")
+    chung.the_so(m2, "Nhãn", "Không có", "Người dùng tự định nghĩa")
+so_luu_y, so_bo_qua = chung.so_luu_y(bc), int((kiem_tra["ket_qua"] == "SKIPPED").sum())
+chung.the_so(m3, "Kiểm tra đạt", f"{so_dat} / {len(kiem_tra)}", ", ".join([f"{so_luu_y} lưu ý"] * bool(so_luu_y) + [f"{so_bo_qua} bỏ qua"] * bool(so_bo_qua)) or "Đạt tất cả")
+chung.the_so(m4, "Lỗi chặn", bc["so_chan"], "Bảng không được ghi" if bc["so_chan"] else "Bảng đã được ghi")
 
 # ---------------------------------------------------------------------------
-# Những điều cần biết (xếp lưới 2 cột gọn để các tab hiện ngay bên dưới)
+# Lưu ý khi dùng
 # ---------------------------------------------------------------------------
-st.subheader("Những điều cần biết trước khi dùng", icon=":material/lightbulb:")
 thu_tu = {"BREAKING": 0, "WARNING": 1, "INFO": 2}
 can_biet = kiem_tra[kiem_tra["ket_qua"].isin(thu_tu)].assign(_t=lambda d: d["ket_qua"].map(thu_tu)).sort_values("_t").reset_index(drop=True)
-if can_biet.empty:
-    st.caption("Không có điểm nào cần lưu ý.")
-else:
-    cot_luu_y = st.columns(2, gap="medium")
-    for idx, k in can_biet.iterrows():
-        ten, mau, icon = chung.KET_QUA_KIEM_TRA[k["ket_qua"]]
-        with cot_luu_y[idx % 2]:
-            st.markdown(f":{mau}-badge[{icon} {ten}] **{k['ten']}** · {k['nhom']}  \n:gray[{k['chi_tiet']}]")
+if not can_biet.empty:
+    with st.container(border=True):
+        chung.phan("Lưu ý khi dùng", "Những điểm cần biết để dùng bảng đúng cách.")
+        for _, k in can_biet.iterrows():
+            ten, mau, _icon = chung.KET_QUA_KIEM_TRA[k["ket_qua"]]
+            c_muc, c_ten, c_nd = st.columns([1, 2.6, 5.4], gap="small")
+            c_muc.markdown(f":{mau}-badge[{ten}]")
+            c_ten.markdown(f"**{k['ten']}**")
+            viec = next((v for dau, v in NEN_LAM.items() if k["ten"].startswith(dau)), "")
+            c_nd.markdown(mo_ta_luu_y(k, bc["nhat_quan"]) + (f"  \n**Nên làm:** {viec}" if viec else ""))
 
 with st.container(horizontal=True):
-    chung.lien_ket("nguon_goc.py", "Các biến lấy từ đâu?")
-    chung.lien_ket("lich_su.py", "Bảng tạo từ những lô nào?")
+    chung.lien_ket("nguon_goc.py", "Nguồn gốc các biến")
+    chung.lien_ket("lich_su.py", "Các lô tạo ra bảng")
     chung.lien_ket("quyen_cua_toi.py", "Đọc thử bảng này")
 
 tab_kt, tab_nq, tab_nhan, tab_ds = st.tabs(
-    [":material/checklist: Tất cả kiểm tra", ":material/compare_arrows: Phân phối giữa các lô",
-     ":material/groups: Nhãn theo nhóm", ":material/description: Datasheet"])
+    ["Tất cả kiểm tra", "Phân phối giữa các lô", "Nhãn theo nhóm", "Datasheet"])
 
 with tab_kt:
+    st.markdown("Xem đầy đủ các mục gate3 đã kiểm tra trên bảng này.")
     hien = kiem_tra.assign(ket_qua=kiem_tra["ket_qua"].map(lambda k: chung.KET_QUA_KIEM_TRA[k][0]))
     st.dataframe(hien[["nhom", "ten", "ket_qua", "chi_tiet"]], hide_index=True, alt="Kết quả các kiểm tra gate3",
                  column_config={"nhom": "Nhóm", "ten": "Kiểm tra", "ket_qua": "Kết quả",
                                 "chi_tiet": st.column_config.TextColumn("Chi tiết", width="large")})
-    st.caption("Chặn: bảng không được ghi lên AI-ready. Cảnh báo: vẫn ghi nhưng người dùng phải biết. "
-               "Thông tin: mô tả đặc điểm bộ dữ liệu.")
 
 with tab_nq:
-    st.caption("So trung vị (theo bệnh nhân) của mỗi biến trong từng lô gửi với toàn hệ thống. Lệch từ 3 lần trở lên "
-               "là dấu hiệu sai đơn vị đo (ví dụ glucose mg/dL so với mmol/L lệch 18 lần) nên bị chặn; lệch 2 lần chỉ "
-               "cảnh báo. Khác biệt định nghĩa giữa các nguồn (SaO2, GCS, nhãn) được khai báo ở sổ nguồn và cảnh báo "
-               "riêng (SEMANTIC_MISMATCH).")
+    st.markdown("So trung vị của mỗi biến trong từng lô với toàn hệ thống. Lệch từ 2 lần: cảnh báo. Lệch từ 3 lần: chặn, "
+                "vì thường do sai đơn vị đo.")
     nq = pd.DataFrame(bc["nhat_quan"])
     if nq.empty:
-        st.caption(":green[:material/check_circle:] Không có lô nào lệch phân phối.")
+        st.markdown(":green[:material/check_circle:] Không có lô nào lệch phân phối.")
     else:
         nq["muc"] = nq["muc"].map(lambda m: chung.MUC_DO[m][0])
         st.dataframe(nq, hide_index=True, alt="Các lô hoặc nguồn lệch phân phối",
@@ -111,8 +144,10 @@ with tab_nq:
                                     "so_benh_nhan": "Số bệnh nhân", "muc": "Mức"})
 
 with tab_nhan:
+    if not la_su_kien:
+        st.markdown("So sánh tỷ lệ nhãn giữa các nguồn, giới và nhóm tuổi để phát hiện chênh lệch bất thường.")
     if la_su_kien:
-        st.caption("Bảng chuỗi thời gian không có nhãn và không chia nhóm con; xem bảng ai_ready_encounters.")
+        st.markdown("Bảng chuỗi thời gian không có nhãn. Xem nhãn ở bảng ai_ready_encounters.")
     nc = pd.DataFrame(bc["nhom_con"])
     trai, phai = st.columns([3, 2], gap="large")
     with trai:
@@ -136,11 +171,12 @@ with tab_nhan:
         if bc.get("k_anon"):
             ka = bc["k_anon"]
             st.markdown(f"**Nguy cơ định danh lại** (k = {ka['k']})")
-            st.caption(f"{ka['dong_hiem']:,} dòng có tổ hợp {', '.join(ka['cot'])} xuất hiện dưới {ka['k']} lần"
+            st.markdown(f"{ka['dong_hiem']:,} dòng có tổ hợp {', '.join(ka['cot'])} xuất hiện dưới {ka['k']} lần"
                        + (f"; nếu gộp tuổi theo nhóm 5 năm còn {ka['dong_hiem_khi_gop_tuoi_5_nam']:,} dòng."
                           if "dong_hiem_khi_gop_tuoi_5_nam" in ka else "."))
 
 with tab_ds:
+    st.markdown("Hồ sơ của bảng: mục đích, nguồn, giấy phép và hạn chế. Tải về được ở cuối trang.")
     st.markdown(f"**Mục đích sử dụng.** {ds['muc_dich']}")
     if co_nhan:
         st.markdown(f"**Nhãn tham chiếu.** `{ds['nhan']}`: {ds['dinh_nghia_nhan']}")
@@ -155,9 +191,9 @@ with tab_ds:
                                 "so_dong": "Số dòng", "so_duong": "Nhãn = 1"})
     if ds["han_che"]:
         st.markdown("**Hạn chế đã biết**")
-        st.markdown("\n".join(f"- {h}" for h in ds["han_che"]))
+        st.markdown("\n".join(f"- {cau_han_che(h)}" for h in ds["han_che"]))
     with st.expander("Từ điển cột", icon=":material/table_rows:"):
-        st.dataframe(pd.DataFrame(ds["tu_dien"]), hide_index=True, alt="Từ điển cột",
+        st.dataframe(pd.DataFrame(ds["tu_dien"]).assign(khoang=lambda d: d["khoang"].map(chung.mo_ta_khoang)), hide_index=True, alt="Từ điển cột",
                      column_config={"cot": "Cột", "kieu": "Kiểu", "khoang": "Khoảng hợp lý",
                                     "mo_ta": st.column_config.TextColumn("Mô tả", width="large")})
     st.download_button("Tải báo cáo và datasheet (JSON)", json.dumps(bc, ensure_ascii=False, indent=2),

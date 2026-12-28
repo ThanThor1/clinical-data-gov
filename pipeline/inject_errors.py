@@ -68,7 +68,7 @@ LOI_PIPELINE = {
 }
 # Đổi CÔNG THỨC (cũng bật bằng PIPELINE_LOI_GIA_LAP) nhưng số liệu vẫn trông bình thường: bộ phát hiện lệch đầu ra
 # (governance/pipeline_drift.py) khó bắt; lineage tự động (OpenLineage) phải thấy cạnh đổi -> LINEAGE_CHANGED.
-# Tách riêng khỏi LOI_PIPELINE vì run_eval.py E7 đo bộ phát hiện lệch trên LOI_PIPELINE; E8 dùng danh sách này.
+# Tách riêng khỏi LOI_PIPELINE vì thực nghiệm E1, E2 đo bộ phát hiện lệch trên LOI_PIPELINE; E3 dùng danh sách này.
 DOI_CONG_THUC = {
     "bmi_bo_chieu_cao": ("ai_ready_encounters",
                          "build_ai_ready tính BMI không dùng chiều cao (cân nặng / 1,70^2): cạnh height_cm -> bmi biến mất"),

@@ -1,17 +1,19 @@
 """
 Dashboard quản trị dữ liệu lâm sàng đa bệnh viện (Streamlit, nhiều trang với st.navigation).
 
-Mỗi trang trả lời câu hỏi của một nhóm người xem:
-    Tổng quan              : hệ thống có ổn không, dữ liệu cho AI dùng được chưa, việc gì cần xử lý?   (mọi người)
+Các trang:
+    Tổng quan              : tình trạng hệ thống, luồng dữ liệu qua ba tầng, việc cần xử lý            (mọi người)
     Demo trực tiếp         : gây một lỗi giả lập, chạy pipeline, xem hệ thống chặn rồi khôi phục       (kỹ sư dữ liệu)
-    Dữ liệu AI-ready       : bảng AI-ready này có đáng tin không, rủi ro gì, lấy từ đâu?            (nhà nghiên cứu)
-    Danh mục dữ liệu       : có những bảng nào, của ai, cột nào nhạy cảm?                            (mọi người)
-    Quyền của tôi          : tôi được xem gì? (đọc thử một bảng qua lớp phân quyền)                  (mọi người)
-    Sự cố & vi phạm        : cái gì đang hỏng, ở viện / lô nào, ảnh hưởng bảng AI nào, làm gì?       (kỹ sư dữ liệu)
-    Nguồn gốc (lineage)    : biến này đến từ đâu, cột này hỏng thì ảnh hưởng gì?
-    Lịch sử tạo (provenance): bảng được tạo khi nào, từ lô nào, có bị sửa ngoài pipeline không?
-    Nhật ký audit          : ai đã làm gì, sổ có bị sửa không?                                         (kỹ sư dữ liệu)
+    Dữ liệu AI-ready       : kết quả kiểm định, lưu ý khi dùng và datasheet của từng bảng            (nhà nghiên cứu)
+    Danh mục dữ liệu       : các bảng, đơn vị phụ trách, cột nhạy cảm, ánh xạ của nguồn              (mọi người)
+    Quyền của tôi          : quyền của tài khoản, đọc thử một bảng qua lớp phân quyền                (mọi người)
+    Sự cố & vi phạm        : sự cố đang mở, nơi xảy ra, bảng AI bị ảnh hưởng, cách xử lý             (kỹ sư dữ liệu)
+    Nguồn gốc (lineage)    : truy ngược một biến AI-ready, phân tích ảnh hưởng của một cột nguồn
+    Lịch sử tạo (provenance): phiên bản bảng, lô nguồn, kiểm tra checksum
+    Nhật ký audit          : hành động của người dùng và pipeline, tính toàn vẹn của sổ                (kỹ sư dữ liệu)
     Cấu hình               : sửa hợp đồng / sổ nguồn / phân quyền có phiên bản, quản lý tài khoản      (kỹ sư dữ liệu)
+Quy ước trình bày: nhãn, tab, liên kết là cụm danh từ hoặc động từ, không đặt thành câu hỏi; đầu trang chỉ một câu mô tả
+(chung.dau_trang), giải thích dài đặt trong nút Chú giải.
 Trang hiện theo vai trò (policies trong kho cấu hình của nền tảng). Dashboard là MỘT CLIENT của governance-api:
 đăng nhập qua POST /api/v1/auth/login, nhận token 8 giờ giữ trong phiên; mọi số liệu và mọi lần đọc dữ liệu đi qua API
 bằng token đó (API kiểm quyền, ghi sổ audit đúng người). Không mở metadata DB.
@@ -61,9 +63,8 @@ if "nguoi_dung" not in st.session_state:
     with giua:
         st.space("large")
         with st.container(border=True):
-            st.title("Quản trị dữ liệu lâm sàng", icon=":material/health_and_safety:")
-            st.caption("Dữ liệu ICU của nhiều bệnh viện: danh mục, nguồn gốc, cổng kiểm định chất lượng, "
-                       "dữ liệu sẵn sàng cho AI và nhật ký kiểm toán.")
+            st.title("Quản trị dữ liệu lâm sàng", icon=":material/health_and_safety:", anchor=False)
+            st.markdown("Kiểm định và theo dõi dữ liệu ICU của nhiều bệnh viện.")
             with st.form("dang_nhap", border=False):
                 ten_dang_nhap = st.text_input("Tài khoản", placeholder="ví dụ: engineer_alice")
                 mat_khau = st.text_input("Mật khẩu", type="password")
@@ -75,7 +76,7 @@ if "nguoi_dung" not in st.session_state:
                     st.session_state["token"] = phien["token"]
                     st.rerun()
                 st.error("Sai tài khoản hoặc mật khẩu. Lần thử đã được ghi vào sổ audit.")
-            st.caption("Bạn thấy trang và cột dữ liệu nào tùy theo vai trò của tài khoản.")
+            st.caption("Các trang và cột dữ liệu hiển thị theo vai trò của tài khoản.")
     st.stop()
 
 # ---------------------------------------------------------------------------
@@ -108,8 +109,7 @@ trang_hien_tai = st.navigation({k: v for k, v in cac_trang.items() if v})
 with st.sidebar:
     chung.theo_doi_pipeline()                    # tự làm mới: đang chạy / lần chạy cuối; xong thì tải lại trang
     with st.container(border=True):
-        st.markdown(f":material/account_circle: **{nguoi_dung}**")
-        st.caption(vai_tro.get("display_name", vai_tro["role"]))
+        st.markdown(f"**{nguoi_dung}**  \n:small[{vai_tro.get('display_name', vai_tro['role'])}]")
         if st.button("Đăng xuất", icon=":material/logout:", width="stretch"):
             dang_xuat()
             st.rerun()

@@ -35,8 +35,8 @@ cạnh đúng của hệ thống bị tính oan là thừa.
 | 6 | `_file` → `source_hospital`, `source_batch` có tính là lineage cột (6 cạnh)? | Có, trực tiếp: cắt chuỗi từ đường dẫn | bỏ 6 cạnh, hoặc tách thành chỉ số riêng |
 | 7 | Tên tham số xét nghiệm → `labname` (21 cạnh) | `gian_tiep`: TÊN tham số chọn tên chuẩn, giá trị đo không đi vào `labname` | gộp thành một cạnh `Parameter` → `labname`, hoặc bỏ |
 | 8 | `Time`, `RecordID` làm khóa gom / sắp thứ tự khi chuyển Challenge 2012 (23 cạnh) | Có, `gian_tiep`, cùng quy ước với `gcs`, `heartrate_mean` | bỏ, chỉ giữ ánh xạ khai báo trong `sources/challenge2012.yaml` |
-| 9 | Lượt không có GCS bị bỏ khỏi bảng APACHE (`source_adapters.py:139`) | 2 cạnh `gian_tiep` `GCS`, `Time` → `patientunitstayid`, vì là phép lọc dòng tường minh | bỏ 2 cạnh |
-| 10 | Dòng của `raw_vital` tồn tại khi có ít nhất một trong 5 tham số ở thời điểm đó (`source_adapters.py:117`) | Không ghi: không có phép lọc tường minh, ghi ra là 30 cạnh ít ý nghĩa | thêm 30 cạnh |
+| 9 | Lượt không có GCS bị bỏ khỏi bảng APACHE (`source_adapters.py:160`) | 2 cạnh `gian_tiep` `GCS`, `Time` → `patientunitstayid`, vì là phép lọc dòng tường minh | bỏ 2 cạnh |
+| 10 | Dòng của `raw_vital` tồn tại khi có ít nhất một trong 5 tham số ở thời điểm đó (`source_adapters.py:143`) | Không ghi: không có phép lọc tường minh, ghi ra là 30 cạnh ít ý nghĩa | thêm 30 cạnh |
 | 11 | Nguồn eICU → raw (`split_hospitals`) | Không ghi: chỉ chia dòng theo viện, tên cột giữ nguyên | thêm ánh xạ một-một |
 
 ## Quyết định (chốt ngày 2026-12-21, TRƯỚC khi so với cạnh hệ thống thu được)

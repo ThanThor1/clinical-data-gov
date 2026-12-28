@@ -1,4 +1,4 @@
-"""Sự cố & vi phạm: cái gì đang hỏng, ở viện / lô nào, ảnh hưởng bảng AI nào, cần làm gì?"""
+"""Sự cố & vi phạm: sự cố đang mở, nơi xảy ra, bảng AI-ready bị ảnh hưởng, cách xử lý và duyệt."""
 
 import re
 
@@ -16,11 +16,15 @@ MAU_DOI_TEN = re.compile(r"Cột '([^']+)' bị đổi tên thành '([^']+)'")
 # Mô tả vi phạm lệch đầu ra (governance/pipeline_drift.py): code đổi (kể cả khi hợp đồng cũng đổi) hay chỉ hợp đồng đổi
 CUM_CODE_DOI, CUM_HOP_DONG_DOI = "code pipeline đổi", "hợp đồng dữ liệu đổi"
 TEN_LOAI_DUYET = {"code": "code", "hop_dong": "hợp đồng"}
-MAU_NEN = {"Chặn": "background-color: rgba(239, 68, 68, 0.12)", "Cảnh báo": "background-color: rgba(249, 115, 22, 0.08)"}
+MAU_MUC = {"Chặn": "Chặn", "Cảnh báo": "Cảnh báo"}
+MUC_LOC = ["Chặn", "Cảnh báo", "Thông tin"]
+NUT_TRANG_THAI = {"OPEN": "Đang mở", "ACKNOWLEDGED": "Đã chấp nhận", "RESOLVED": "Đã xử lý"}
 
-st.title("Sự cố & vi phạm", icon=":material/report:")
-st.caption("Cổng kiểm định ghi lại mọi lần dữ liệu vi phạm hợp đồng, đổi cấu trúc, lệch phân phối hay mất nguồn gốc. "
-           ":red-badge[Chặn] dữ liệu bị giữ lại, không lên tầng trên. :orange-badge[Cảnh báo] vẫn cho qua nhưng ghi lại.")
+chung.dau_trang("Sự cố & vi phạm", ":material/report:", "Các vấn đề cổng kiểm định phát hiện, nơi xảy ra và cách xử lý.",
+                "**Chặn:** dữ liệu bị giữ lại, không lên tầng trên. Phải xử lý.\n\n"
+                "**Cảnh báo:** dữ liệu vẫn đi tiếp, vấn đề được ghi lại. Kỹ sư có thể chấp nhận rủi ro.\n\n"
+                "**Thông tin:** thay đổi được ghi lại để tra cứu, không cần xử lý.\n\n"
+                "**Đã xử lý:** lô hoặc bảng đã qua cổng ở lần chạy sau.")
 CO_QUYEN_GHI = bool(chung.vai_tro().get("can_write"))
 if "sc_thong_bao" in st.session_state:                      # kết quả thao tác ở lần chạy trước (trước st.rerun)
     st.success(st.session_state.pop("sc_thong_bao"), icon=":material/check_circle:")
@@ -36,6 +40,26 @@ def _chap_nhan(ids, ly_do):
     st.session_state["sc_thong_bao"] = (f"Đã chấp nhận rủi ro cho {kq['chap_nhan']} cảnh báo (đã ghi sổ audit). "
                                         "Các lần chạy sau gặp lại đúng vấn đề này sẽ tự đóng.")
     st.rerun()
+
+
+def _mo_bo_loc(trang_thai: str, muc: list) -> None:
+    """Đổi bộ lọc tới nơi có sự cố, giữ loại đang chọn (gọi từ on_click nên sửa được trạng thái ô lọc)."""
+    st.session_state.update(sc_trang_thai=trang_thai, sc_muc=muc, sc_tim="")
+
+
+def _bao_bi_loc(cung_loai: pd.DataFrame) -> None:
+    """Danh sách trống: nếu loại đang chọn có sự cố ở trạng thái / mức khác thì nói rõ ở đâu, kèm nút mở ra."""
+    cung_loai = cung_loai[cung_loai["status"].isin(NUT_TRANG_THAI)]         # bỏ dòng đã được lần chạy sau ghi lại
+    if cung_loai.empty:
+        st.caption("Không có vi phạm nào theo bộ lọc.")
+        return
+    trang_thai = cung_loai["status"].map(NUT_TRANG_THAI)
+    dem = cung_loai.groupby([trang_thai, "muc"]).size()
+    st.info(", ".join(f"{so} sự cố ở trạng thái {tt}, mức {m}" for (tt, m), so in dem.items()) + ".",
+            title="Loại này không có sự cố theo bộ lọc đang chọn", icon=":material/filter_alt:")
+    st.button("Hiện các sự cố này", icon=":material/visibility:", on_click=_mo_bo_loc,
+              args=(trang_thai.iloc[0] if trang_thai.nunique() == 1 else "Tất cả",
+                    [m for m in MUC_LOC if m in set(cung_loai["muc"])]))
 
 
 def _lech_theo_phien_ban(lech: pd.DataFrame) -> tuple[dict, list]:
@@ -84,22 +108,20 @@ vp["loai"] = vp["error_type"].map(chung.ten_loi)
 vp["so_lan"] = vp.groupby(vp["signature"].where(vp["signature"] != "", vp["id"].astype(str)))["id"].transform("size")
 dang_mo = vp[vp["status"] == "OPEN"]
 da_xu_ly = vp[vp["status"] == "RESOLVED"]
-da_chap_nhan = vp[vp["status"] == "ACKNOWLEDGED"]
 thoi_gian = (pd.to_datetime(da_xu_ly["resolved_at"], errors="coerce")
              - pd.to_datetime(da_xu_ly["timestamp"], errors="coerce")).dropna()
 
+so_chan, so_cb = int((dang_mo["muc"] == "Chặn").sum()), int((dang_mo["muc"] == "Cảnh báo").sum())
 m1, m2, m3, m4 = st.columns(4)
-m1.metric("Đang chặn dữ liệu", int((dang_mo["muc"] == "Chặn").sum()), border=True, height="stretch")
-m2.metric("Cảnh báo đang mở", int((dang_mo["muc"] == "Cảnh báo").sum()), border=True, height="stretch")
-m3.metric("Đã chấp nhận rủi ro", len(get_acknowledgements()), border=True, height="stretch",
-          help="Số vấn đề (cảnh báo) kỹ sư đã xem xét và chấp nhận; lần chạy sau gặp lại sẽ tự đóng")
-m4.metric("Đã xử lý", len(da_xu_ly), border=True, height="stretch",
-          help="Lô / bảng lỗi qua cổng ở lần chạy sau (viện gửi lại, kỹ sư duyệt, hoặc sửa code)"
-               + (f". Thời gian xử lý trung bình {thoi_gian.mean().total_seconds() / 60:.0f} phút" if len(thoi_gian) else ""))
+chung.the_so(m1, "Đang chặn dữ liệu", so_chan, "Cần xử lý" if so_chan else "Không có")
+chung.the_so(m2, "Cảnh báo đang mở", so_cb, "Nên xem lại" if so_cb else "Không có")
+chung.the_so(m3, "Đã chấp nhận rủi ro", len(get_acknowledgements()), "Kỹ sư đã xem xét")
+chung.the_so(m4, "Đã xử lý", len(da_xu_ly), f"Trung bình {thoi_gian.mean().total_seconds() / 60:.0f} phút" if len(thoi_gian)
+             else "Chưa có")
 so_doi_ten = int(((vp["error_type"] == "SCHEMA_COLUMN_RENAMED") & (vp["status"] == "OPEN")).sum())
 if so_doi_ten:
-    st.info(f"{so_doi_ten} lô bị chặn chỉ vì bệnh viện đổi tên cột. Nếu nội dung cột không đổi, duyệt ở tab "
-            "**Duyệt đổi tên cột** bên dưới, bệnh viện không phải gửi lại.", icon=":material/drive_file_rename_outline:")
+    st.info(f"{so_doi_ten} lô bị chặn vì bệnh viện đổi tên cột. Nội dung cột không đổi thì duyệt ở tab "
+            "**Duyệt đổi tên cột**, bệnh viện không phải gửi lại.", icon=":material/drive_file_rename_outline:")
 
 doi_ten = vp[(vp["error_type"] == "SCHEMA_COLUMN_RENAMED") & (vp["status"] == "OPEN")]
 da_cn = pd.DataFrame(get_acknowledgements())
@@ -110,20 +132,20 @@ da_duyet_pb = ([{**a, "loai": "code", "phien_ban": a["code_version"]} for a in g
 khoa_da_duyet = {(a["loai"], a["phien_ban"]) for a in da_duyet_pb}
 
 tab_ds, tab_duyet, tab_code, tab_cn = st.tabs([
-    ":material/list_alt: Sự cố đang mở & Danh sách",
-    f":material/drive_file_rename_outline: Duyệt đổi tên cột ({len(doi_ten)})",
-    f":material/code: Duyệt thay đổi code ({len(lech_dau_ra.keys() - khoa_da_duyet)})",
-    f":material/task_alt: Rủi ro đã chấp nhận ({len(da_cn)})",
+    "Danh sách sự cố",
+    f"Duyệt đổi tên cột ({len(doi_ten)})",
+    f"Duyệt thay đổi code ({len(lech_dau_ra.keys() - khoa_da_duyet)})",
+    f"Rủi ro đã chấp nhận ({len(da_cn)})",
 ])
 
 with tab_ds:
     # -----------------------------------------------------------------------
     # Đang mở, gom theo loại: biết ngay phải làm gì
     # -----------------------------------------------------------------------
-    st.subheader("Đang mở, theo loại sự cố", icon=":material/category:")
+    chung.phan("Sự cố đang mở theo loại", "Bấm một dòng để xem cách xử lý và lọc danh sách bên dưới.")
     loai_chon = None
     if dang_mo.empty:
-        st.caption(":green[:material/check_circle:] Không có sự cố nào đang mở.")
+        st.markdown(":green[:material/check_circle:] Không có sự cố nào đang mở.")
     else:
         nhom = (dang_mo.groupby(["muc", "error_type"])
                 .agg(so=("id", "size"), noi=("affected_table", "nunique")).reset_index()
@@ -132,11 +154,11 @@ with tab_ds:
                         _t=lambda d: (d["muc"] != "Chặn").astype(int))
                 .sort_values(["_t", "so"], ascending=[True, False]))
         nhom = nhom.reset_index(drop=True)
-        chon_nhom = st.dataframe(nhom.style.apply(lambda r: [MAU_NEN.get(r["muc"], "")] * len(r), axis=1), hide_index=True,
-                     alt="Sự cố đang mở theo loại", column_order=["muc", "loai", "so", "noi", "viec"],
+        chon_nhom = st.dataframe(chung.to_mau_dong(nhom, "muc", MAU_MUC), hide_index=True,
+                     alt="Sự cố đang mở theo loại", column_order=["muc", "loai", "so"],
                      on_select="rerun", selection_mode="single-row", key="sc_nhom",
-                     column_config={"muc": "Mức", "loai": "Sự cố", "so": "Số vi phạm", "noi": "Số bảng",
-                                    "viec": st.column_config.TextColumn("Việc cần làm", width="large")})
+                     column_config={"muc": "Mức", "loai": st.column_config.TextColumn("Sự cố", width="large"),
+                                    "so": "Số lượng"})
         if chon_nhom is not None and chon_nhom.selection.rows:
             g = nhom.iloc[chon_nhom.selection.rows[0]]
             loai_chon = g["error_type"]
@@ -160,17 +182,18 @@ with tab_ds:
     # -----------------------------------------------------------------------
     # Danh sách chi tiết + Khung chi tiết cạnh nhau (2 cột)
     # -----------------------------------------------------------------------
-    st.subheader("Danh sách", icon=":material/list:")
-    f1, f2, f3, f4 = st.columns([1.8, 1.1, 1.4, 1.4], vertical_alignment="bottom")
+    chung.phan("Danh sách chi tiết", "Tìm đúng bảng, lô bị lỗi và xử lý từng sự cố.")
+    f1, f2 = st.columns([3, 2], vertical_alignment="bottom")
+    f3, f4 = st.columns([3, 2], vertical_alignment="bottom")
     with f1:
         trang_thai = st.segmented_control("Trạng thái", ["Đang mở", "Đã chấp nhận", "Đã xử lý", "Tất cả"],
                                           default="Đang mở", required=True, key="sc_trang_thai")
     with f2:
-        muc = st.pills("Mức", ["Chặn", "Cảnh báo"], selection_mode="multi", default=["Chặn", "Cảnh báo"], key="sc_muc")
+        muc = st.pills("Mức", MUC_LOC, selection_mode="multi", default=["Chặn", "Cảnh báo"], key="sc_muc")
     with f3:
         loai = st.selectbox("Loại sự cố", ["Tất cả"] + sorted(vp["loai"].unique()), key="sc_loai")
     with f4:
-        tim = st.text_input("Tìm bảng / lô / viện", placeholder="ví dụ: hospital_123", key="sc_tim")
+        tim = st.text_input("Tìm kiếm", placeholder="Tên bảng, lô hoặc viện", key="sc_tim")
 
     loc = vp
     if trang_thai == "Đang mở":
@@ -194,44 +217,41 @@ with tab_ds:
     loc = (loc.assign(_t=(loc["muc"] != "Chặn").astype(int)).sort_values(["_t", "id"], ascending=[True, False])
            .drop(columns="_t"))
 
-    st.caption(f"{len(loc):,} vi phạm · lỗi chặn xếp trước")
+    if not loc.empty:
+        st.caption(f"{len(loc):,} vi phạm, lỗi chặn xếp trước. Bấm một dòng để xem chi tiết.")
     if loc.empty:
-        st.caption("Không có vi phạm nào theo bộ lọc.")
+        _bao_bi_loc(vp[vp["loai"] == loai] if loai != "Tất cả" and not loai_chon else vp.iloc[0:0])
     else:
-        col_bang, col_ct = st.columns([3, 2], gap="medium")
+        col_bang, col_ct = st.columns([2, 1], gap="medium")
         with col_bang:
-            hien = loc.head(1000).assign(status=lambda d: d["status"].map(chung.TRANG_THAI_VI_PHAM)).reset_index(drop=True)
-            chon = st.dataframe(hien.style.apply(lambda r: [MAU_NEN.get(r["muc"], "")] * len(r), axis=1), hide_index=True,
-                         height=360, alt="Danh sách vi phạm", on_select="rerun", selection_mode="single-row", key="sc_ds",
-                         column_order=["id", "muc", "loai", "affected_table", "batch", "affected_ai_table", "status",
-                                       "so_lan", "details", "timestamp", "error_type"],
-                         column_config={"id": "#", "muc": "Mức", "loai": "Sự cố", "affected_table": "Bảng phát hiện",
+            hien = chung.doi_gio(loc.head(1000), "timestamp").assign(status=lambda d: d["status"].map(chung.TRANG_THAI_VI_PHAM)).reset_index(drop=True)
+            chon = st.dataframe(chung.to_mau_dong(hien, "muc", MAU_MUC), hide_index=True,
+                         alt="Danh sách vi phạm", on_select="rerun", selection_mode="single-row", key="sc_ds",
+                         column_order=["muc", "loai", "affected_table", "timestamp"],
+                         column_config={"id": "#", "muc": "Mức", "loai": "Sự cố", "affected_table": "Bảng",
                                         "batch": "Lô", "affected_ai_table": "Bảng AI bị ảnh hưởng", "status": "Trạng thái",
                                         "so_lan": st.column_config.NumberColumn(
                                             "Số lần gặp", help="Cùng vấn đề này đã được ghi nhận ở bao nhiêu lần chạy"),
                                         "details": st.column_config.TextColumn("Chi tiết", width="large"),
-                                        "timestamp": "Thời gian", "error_type": "Mã lỗi"})
+                                        "timestamp": st.column_config.DatetimeColumn("Thời gian", format="DD/MM HH:mm"), "error_type": "Mã lỗi"})
         with col_ct:
             dong = chon.selection.rows[0] if chon is not None and chon.selection.rows else 0
-            if not (chon is not None and chon.selection.rows):
-                st.caption(":material/touch_app: Đang xem dòng đầu tiên. Bấm một dòng khác trong bảng để xem chi tiết.")
             v = loc.iloc[dong]
             with st.container(border=True):
-                st.markdown(f"{chung.huy_hieu_muc_do(v['severity'])} :gray-badge[{chung.TRANG_THAI_VI_PHAM[v['status']]}] "
-                            f"**{v['loai']}** :gray[({v['error_type']})]")
-                st.markdown(v["details"])
-                st.markdown(f"**Ở đâu:** {v['hospital']} · bảng `{v['affected_table']}`"
-                            + (f" · lô `{v['batch']}`" if v["batch"] else ""))
-                st.markdown("**Bảng AI-ready bị ảnh hưởng:** "
-                            + (", ".join(f"`{b}`" for b in v["affected_ai_table"].split(",")) if v["affected_ai_table"]
-                               else "không có"))
-                st.markdown(f"**Việc cần làm:** {chung.cach_xu_ly(v['error_type'])}")
-                st.markdown(f"**Ghi nhận:** {v['timestamp']}" + (f" · lần chạy `{v['run_id']}`" if v["run_id"] else ""))
+                st.subheader(v["loai"], anchor=False)
+                st.markdown(f"{chung.huy_hieu_muc_do(v['severity'])} :gray-badge[{chung.TRANG_THAI_VI_PHAM[v['status']]}]")
+                st.markdown(chung.de_doc(v["details"]).replace("*", "\\*"))          # "raw_*" không thành chữ nghiêng
+                st.markdown(f"**Nơi xảy ra**  \n{v['hospital']}, bảng {v['affected_table']}"
+                            + (f"  \nLô {v['batch']}" if v["batch"] else ""))
+                st.markdown(f"**Bảng AI-ready bị ảnh hưởng**  \n{(v['affected_ai_table'] or 'Không có').replace(',', ', ')}")
+                st.markdown(f"**Cách xử lý**  \n{chung.cach_xu_ly(v['error_type'])}")
+                st.caption(f"Mã lỗi: {v['error_type']} (#{v['id']})  \nGhi nhận: {chung.gio(v['timestamp'])}, "
+                           f"đã gặp {v['so_lan']} lần" + (f"  \nLần chạy: {v['run_id']}" if v["run_id"] else ""))
                 if v["resolution"]:
-                    st.markdown(f"**Đã xử lý:** {v['resolution']} ({v['resolved_at']})")
+                    st.markdown(f"**Đã xử lý lúc {chung.gio(v['resolved_at'])}**  \n{v['resolution']}")
                 with st.container(horizontal=True):
-                    chung.lien_ket("nguon_goc.py", "Cột này đi tới bảng AI nào?")
-                    chung.lien_ket("lich_su.py", "Lô này nằm trong lần chạy nào?")
+                    chung.lien_ket("nguon_goc.py", "Phân tích ảnh hưởng")
+                    chung.lien_ket("lich_su.py", "Lịch sử của lô")
                 if v["status"] == "OPEN" and v["severity"] in ("WARNING", "INFO") and CO_QUYEN_GHI:
                     with st.form("sc_chap_nhan_mot", border=False):
                         ly_do = st.text_input("Lý do chấp nhận rủi ro", key="sc_ly_do_mot",
@@ -241,8 +261,7 @@ with tab_ds:
                         _chap_nhan([v["id"]], ly_do)
 
 with tab_duyet:
-    st.caption("Duyệt = xác nhận cột mới bệnh viện gửi chính là cột trong hợp đồng. Lần chạy sau pipeline tự đổi tên khi "
-               "đọc, lô qua cổng và vi phạm chuyển sang Đã xử lý; bệnh viện không phải gửi lại.")
+    st.markdown("Xác nhận cột mới chính là cột trong hợp đồng. Lần chạy sau, pipeline tự đổi tên và lô qua cổng.")
     if not chung.vai_tro().get("can_write"):
         st.info(f"Vai trò {chung.ten_vai_tro()} không được ghi dữ liệu nên không duyệt được thay đổi cấu trúc.",
                 icon=":material/lock:")
@@ -269,14 +288,13 @@ with tab_duyet:
                 st.error(f"Không duyệt được: {loi}")
     da_duyet = get_schema_approvals()
     if da_duyet:
-        st.dataframe(pd.DataFrame(da_duyet), hide_index=True, alt="Các lần duyệt đổi tên cột",
+        st.dataframe(chung.doi_gio(pd.DataFrame(da_duyet), "approved_at"), hide_index=True, alt="Các lần duyệt đổi tên cột",
                      column_order=["approved_at", "table_name", "source_column", "target_column", "approved_by", "reason"],
-                     column_config={"approved_at": "Lúc duyệt", "table_name": "Bảng", "source_column": "Cột viện gửi",
+                     column_config={"approved_at": chung.cot_gio("Lúc duyệt"), "table_name": "Bảng", "source_column": "Cột viện gửi",
                                     "target_column": "Cột hợp đồng", "approved_by": "Người duyệt", "reason": "Lý do"})
 
 with tab_code:
-    st.caption("Code pipeline hoặc hợp đồng dữ liệu đổi làm kết quả lệch so với phiên bản trước. Lệch do lỗi thì sửa code, "
-               "không duyệt. Duyệt = xác nhận thay đổi là cố ý; lần chạy sau ghi kết quả mới và vi phạm chuyển sang Đã xử lý.")
+    st.markdown("Chỉ duyệt khi thay đổi code hoặc hợp đồng là cố ý. Nếu kết quả lệch do lỗi thì sửa code.")
     if not CO_QUYEN_GHI:
         st.info(f"Vai trò {chung.ten_vai_tro()} không được ghi dữ liệu nên không duyệt được thay đổi code.",
                 icon=":material/lock:")
@@ -287,7 +305,7 @@ with tab_code:
             with st.container(border=True):
                 st.markdown(f"**Phiên bản {TEN_LOAI_DUYET[loai_pb]}** `{phien_ban}` · {len(cac_lech)} chỗ lệch")
                 for r in {r["run_id"]: r for _, r in cac_lech}.values():
-                    st.markdown(f":material/schedule: Lần chạy `{r['run_id']}` · {r['started_at']}")
+                    st.markdown(f":material/schedule: Lần chạy {r['run_id']}, {chung.gio(r['started_at'])}")
                 st.dataframe(pd.DataFrame([{"bang": v["affected_table"], "muc": v["muc"], "chi_tiet": v["details"]}
                                            for v, _ in cac_lech]),
                              hide_index=True, alt=f"Các chỗ lệch của phiên bản {phien_ban}",
@@ -308,26 +326,26 @@ with tab_code:
                     _duyet_phien_ban(loai_pb, phien_ban, ly_do, da_xem)
         if lech_khong_ro:
             st.caption("Không tra được phiên bản (không còn lần chạy tương ứng) của vi phạm "
-                       + ", ".join(f"#{i}" for i in lech_khong_ro) + ": xem ở tab Sự cố đang mở & Danh sách.")
+                       + ", ".join(f"#{i}" for i in lech_khong_ro) + ": xem ở tab Danh sách sự cố.")
     if da_duyet_pb:
-        st.dataframe(pd.DataFrame(da_duyet_pb).assign(loai=lambda d: d["loai"].map(TEN_LOAI_DUYET))
+        st.dataframe(chung.doi_gio(pd.DataFrame(da_duyet_pb), "approved_at").assign(loai=lambda d: d["loai"].map(TEN_LOAI_DUYET))
                      .sort_values("approved_at", ascending=False),
                      hide_index=True, alt="Các lần duyệt phiên bản code / hợp đồng",
                      column_order=["approved_at", "loai", "phien_ban", "approved_by", "reason"],
-                     column_config={"approved_at": "Lúc duyệt", "loai": "Loại", "phien_ban": "Phiên bản",
+                     column_config={"approved_at": chung.cot_gio("Lúc duyệt"), "loai": "Loại", "phien_ban": "Phiên bản",
                                     "approved_by": "Người duyệt", "reason": "Lý do"})
 
 with tab_cn:
-    st.caption("Mỗi dòng là một vấn đề kỹ sư đã xem xét và chấp nhận. Bỏ chấp nhận thì lần chạy sau cảnh báo mở lại.")
+    st.markdown("Các cảnh báo kỹ sư đã chấp nhận. Chọn một dòng để bỏ chấp nhận; lần chạy sau cảnh báo sẽ mở lại.")
     if da_cn.empty:
         st.caption("Chưa chấp nhận rủi ro cho cảnh báo nào.")
     else:
         da_cn["loai"] = da_cn["error_type"].map(chung.ten_loi)
-        chon_cn = st.dataframe(da_cn, hide_index=True, on_select="rerun", selection_mode="single-row", key="sc_cn",
+        chon_cn = st.dataframe(chung.doi_gio(da_cn, "acknowledged_at"), hide_index=True, on_select="rerun", selection_mode="single-row", key="sc_cn",
                                alt="Các rủi ro đã chấp nhận",
                                column_order=["acknowledged_at", "loai", "affected_table", "batch", "acknowledged_by",
                                              "reason", "so_lan_ghi_nhan"],
-                               column_config={"acknowledged_at": "Lúc chấp nhận", "loai": "Sự cố",
+                               column_config={"acknowledged_at": chung.cot_gio("Lúc chấp nhận"), "loai": "Sự cố",
                                               "affected_table": "Bảng", "batch": "Lô", "acknowledged_by": "Người chấp nhận",
                                               "reason": st.column_config.TextColumn("Lý do", width="large"),
                                               "so_lan_ghi_nhan": "Số lần gặp"})

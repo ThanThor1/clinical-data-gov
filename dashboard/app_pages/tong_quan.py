@@ -1,4 +1,4 @@
-"""Tổng quan: hệ thống có ổn không, dữ liệu cho AI dùng được chưa, việc gì cần xử lý ngay?"""
+"""Tổng quan: tình trạng hệ thống, luồng dữ liệu qua ba tầng, việc cần xử lý, các lần chạy gần đây."""
 
 import altair as alt
 import pandas as pd
@@ -19,28 +19,29 @@ bao_cao_ai = {}
 for r in get_readiness_reports(limit=50):
     bao_cao_ai.setdefault(r["table_name"], r["report"])
 
-st.title("Tổng quan", icon=":material/dashboard:")
-if not cac_lan:
-    st.caption("Chưa có lần chạy pipeline nào · đang hiển thị dữ liệu hiện có trong kho")
-else:
-    lan_cuoi = cac_lan[0]
-    st.caption(f"Theo lần chạy pipeline gần nhất · {lan_cuoi['started_at']} · "
-               f"{chung.TRANG_THAI_LAN_CHAY.get(lan_cuoi['status'], lan_cuoi['status'])}")
+chung.dau_trang(
+    "Tổng quan", ":material/dashboard:",
+    f"Số liệu theo lần chạy pipeline lúc **{chung.gio(cac_lan[0]['started_at'])}**." if cac_lan
+    else "Chưa có lần chạy pipeline nào. Đang hiển thị dữ liệu hiện có trong kho.",
+    "**Lô dữ liệu:** một tệp bệnh viện gửi trong một đợt.\n\n"
+    "**gate1:** kiểm tra cấu trúc của lô (tên cột, kiểu dữ liệu) theo hợp đồng.\n\n"
+    "**gate2:** kiểm tra giá trị của lô (thiếu, sai định dạng, ngoài khoảng hợp lý).\n\n"
+    "**gate3:** kiểm tra cả bộ dữ liệu trước khi lên tầng AI-ready.\n\n"
+    "**Chặn:** dữ liệu bị giữ lại. **Cảnh báo:** dữ liệu vẫn đi tiếp, vấn đề được ghi lại.")
 
 # ---------------------------------------------------------------------------
 # Kết luận một câu
 # ---------------------------------------------------------------------------
 dang_mo = vp[vp["status"] == "OPEN"]
 chan_mo = dang_mo[dang_mo["severity"].isin(["BREAKING", "CRITICAL"])]
+canh_bao_mo = dang_mo[dang_mo["severity"] == "WARNING"]
 ai_bi_chan = [b for b, bc in bao_cao_ai.items() if not bc["dat"]]
 lo_bi_chan = [b for b in cac_lo if b["status"] == "BLOCKED"]
 if ai_bi_chan:
-    st.error(f"Bảng {', '.join(ai_bi_chan)} không qua kiểm định AI-ready (gate3) ở lần tạo gần nhất. Người dùng vẫn "
-             "đọc phiên bản đạt trước đó; cần xử lý sự cố trước khi cập nhật.",
+    st.error(f"{', '.join(ai_bi_chan)} không qua kiểm định gate3. Người dùng vẫn đọc phiên bản đạt trước đó.",
              title="Dữ liệu AI-ready mới nhất bị chặn", icon=":material/gpp_bad:")
 elif not chan_mo.empty:
-    st.warning(f"{len(chan_mo)} sự cố đang chặn dữ liệu: các lô / bảng lỗi không được đưa lên tầng trên. "
-               "Dữ liệu AI-ready hiện tại vẫn an toàn để dùng.",
+    st.warning(f"{len(chan_mo)} sự cố đang chặn dữ liệu. Dữ liệu AI-ready hiện tại vẫn an toàn để dùng.",
                title="Đã chặn dữ liệu hỏng, cần xử lý", icon=":material/shield:")
 elif not cac_lan:
     huong_dan = ("Chưa có dữ liệu trong kho. Chạy `python reset_raw.py` (hoặc `python run_demo.py --reset`) rồi chạy pipeline."
@@ -48,138 +49,99 @@ elif not cac_lan:
                  else "Dữ liệu tầng Raw đã sẵn sàng. Vào **Demo trực tiếp** để bấm **Chạy pipeline** lần đầu.")
     st.info(huong_dan, title="Chưa có lần chạy pipeline nào", icon=":material/info:")
 else:
-    st.success("Mọi lô dữ liệu và bảng AI-ready đều qua kiểm định. Không có sự cố nào đang mở.",
+    st.success("Mọi lô dữ liệu và bảng AI-ready đều qua kiểm định."
+               + (f" Có {len(canh_bao_mo)} cảnh báo cần xem lại, không chặn dữ liệu." if len(canh_bao_mo) else ""),
                title="Hệ thống ổn định", icon=":material/verified_user:")
 
 # ---------------------------------------------------------------------------
 # Chỉ số chính
 # ---------------------------------------------------------------------------
-st.subheader("Tình trạng hiện tại", icon=":material/monitor_heart:")
 dat_ai = sum(bc["dat"] for bc in bao_cao_ai.values())
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Lô dữ liệu qua cổng", f"{len(cac_lo) - len(lo_bi_chan):,} / {len(cac_lo):,}" if cac_lo else "–",
-          border=True, height="stretch",
-          help="Lần chuẩn hóa gần nhất: mỗi bệnh viện gửi dữ liệu theo đợt (lô). Lô vi phạm hợp đồng bị chặn ở "
-               "gate1 / gate2, không lên tầng standardized.")
-c2.metric("Bảng AI-ready đạt kiểm định", f"{dat_ai} / {len(bao_cao_ai)}" if bao_cao_ai else "–",
-          border=True, height="stretch",
-          help="gate3 kiểm tra cả bộ dữ liệu: nhãn, phân phối giữa các viện, trùng người, nguy cơ định danh lại.")
-c3.metric("Sự cố đang chặn dữ liệu", f"{len(chan_mo):,}", border=True, height="stretch",
-          help="Vi phạm mức Chặn chưa được xử lý (mọi lần chạy).")
-c4.metric("Sổ audit", "Toàn vẹn" if toan_ven["ok"] else "Bị can thiệp", border=True, height="stretch",
-          help=f"{toan_ven['so_dong']:,} dòng, chuỗi băm HMAC-SHA256: sửa / xóa / chèn dòng đều bị phát hiện.")
+chung.the_so(c1, "Lô dữ liệu qua cổng", f"{len(cac_lo) - len(lo_bi_chan):,} / {len(cac_lo):,}" if cac_lo else "–",
+             "Chưa có lô nào" if not cac_lo else f"{len(lo_bi_chan)} lô bị chặn" if lo_bi_chan else "Không lô nào bị chặn")
+chung.the_so(c2, "Bảng AI-ready đạt", f"{dat_ai} / {len(bao_cao_ai)}" if bao_cao_ai else "–",
+             "Chưa kiểm định" if not bao_cao_ai else f"{len(ai_bi_chan)} bảng bị chặn" if ai_bi_chan else "Qua kiểm định gate3")
+chung.the_so(c3, "Sự cố đang chặn", f"{len(chan_mo):,}", f"{len(canh_bao_mo)} cảnh báo đang mở")
+chung.the_so(c4, "Sổ audit", "Toàn vẹn" if toan_ven["ok"] else "Bị sửa", f"Đã kiểm tra {toan_ven['so_dong']:,} dòng")
 
 # ---------------------------------------------------------------------------
-# Dữ liệu đi qua hệ thống (hiển thị ngay trên màn hình đầu)
+# Luồng dữ liệu: mỗi tầng một thẻ, cùng đơn vị (số bảng, tổng số dòng) để so được với nhau
 # ---------------------------------------------------------------------------
-st.subheader("Dữ liệu đi qua hệ thống", icon=":material/conversion_path:")
-so_tang = datasets["tier"].value_counts() if not datasets.empty else pd.Series(dtype=int)
+chung.phan("Luồng dữ liệu", "Theo dõi dữ liệu đi từ bệnh viện tới bảng dùng cho AI, và cổng kiểm định ở mỗi chặng.")
+
+
+def _tang(tang: str) -> tuple[str, str]:
+    d = datasets[datasets["tier"] == tang] if not datasets.empty else datasets
+    if d.empty:
+        return "–", "Chưa có dữ liệu"
+    return f"{len(d):,} bảng", f"{int(d['row_count'].fillna(0).sum()):,} dòng"
+
+
 he_thong = datasets.loc[datasets["source_system"].fillna("") != "", "source_system"].nunique() if not datasets.empty else 0
 so_vien = datasets.loc[datasets["tier"] == "raw", "hospital"].nunique() if not datasets.empty else 0
-dong_std = datasets.loc[datasets["name"] == "standardized_patients", "row_count"]
-dong_ai = datasets.loc[datasets["tier"] == "ai_ready", "row_count"].fillna(0)
-
-with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-    st.metric("Nguồn gửi", f"{so_vien} viện", border=True, help=f"{he_thong} hệ thống nguồn khác định dạng")
-    st.markdown(":material/arrow_forward:  \n:small[chia đợt]", width="content", text_alignment="center")
-    st.metric("Raw", f"{int(so_tang.get('raw', 0)):,} bảng", border=True, help="CSV gốc, giữ nguyên như viện gửi")
-    st.markdown(":material/arrow_forward:  \n:small[gate1 + gate2]", width="content", text_alignment="center")
-    st.metric("Standardized", f"{int(dong_std.iloc[0]):,} lượt ICU" if len(dong_std) and pd.notna(dong_std.iloc[0])
-              else "–", border=True, help="Đã chuẩn hóa tên cột, kiểu, đơn vị; lưu Delta Lake")
-    st.markdown(":material/arrow_forward:  \n:small[gate3]", width="content", text_alignment="center")
-    st.metric("AI-ready", f"{int(dong_ai.max()):,} dòng" if len(dong_ai) else "–", border=True,
-              help="Đã giả danh mã bệnh nhân, qua kiểm định mức bộ dữ liệu")
+o = st.columns([4, 1.1, 4, 1.1, 4, 1.1, 4], vertical_alignment="center", gap="xsmall")
+chung.the_so(o[0], "Nguồn gửi", f"{so_vien} đơn vị", f"{he_thong} hệ thống nguồn")
+for cot, ten, tang in ((o[2], "Raw", "raw"), (o[4], "Standardized", "standardized"), (o[6], "AI-ready", "ai_ready")):
+    chung.the_so(cot, ten, *_tang(tang))
+for cot, buoc in ((o[1], "nạp"), (o[3], "gate1, gate2"), (o[5], "gate3")):
+    cot.markdown(f":material/arrow_forward:  \n:small[{buoc}]", text_alignment="center")
 
 # ---------------------------------------------------------------------------
-# Chi tiết theo Tabs để gọn trong 1 màn hình
+# Việc cần xử lý | Bảng AI-ready
 # ---------------------------------------------------------------------------
-tab_viec, tab_bieu_do, tab_chay = st.tabs([
-    ":material/task_alt: Việc cần xử lý & AI-ready",
-    ":material/bar_chart: Biểu đồ sự cố",
-    ":material/schedule: Lần chạy gần đây",
-])
+trai, phai = st.columns([3, 2], gap="medium")
+with trai, st.container(border=True, height="stretch"):
+    chung.phan("Việc cần xử lý", "Biết vấn đề nào cần xem trước.")
+    if dang_mo.empty:
+        st.markdown(":green[:material/check_circle:] Không có việc nào.")
+    for loai, nhom in chan_mo.groupby("error_type", sort=False):
+        noi = sorted({(b or t) for t, b in zip(nhom["affected_table"], nhom["batch"], strict=True)})
+        st.markdown(f"{chung.huy_hieu_muc_do('BREAKING')} **{chung.ten_loi(loai)}** ({len(nhom)})  \n"
+                    f"Nơi xảy ra: {', '.join(noi[:3])}" + (f" và {len(noi) - 3} nơi khác" if len(noi) > 3 else "")
+                    + f"  \nCách xử lý: {chung.cach_xu_ly(loai)}")
+    if not canh_bao_mo.empty:
+        st.dataframe(canh_bao_mo.groupby("error_type").size().sort_values(ascending=False).rename("so").reset_index()
+                     .assign(loai=lambda d: d["error_type"].map(chung.ten_loi)),
+                     hide_index=True, alt="Cảnh báo đang mở theo loại", column_order=["loai", "so"],
+                     column_config={"loai": st.column_config.TextColumn("Cảnh báo đang mở", width="large"),
+                                    "so": st.column_config.NumberColumn("Số lượng", width="small")})
+    chung.lien_ket("su_co.py", "Mở trang Sự cố")
 
-with tab_viec:
-    trai, phai = st.columns([3, 2], gap="large")
-    with trai:
-        st.markdown("#### Việc cần xử lý")
-        if chan_mo.empty:
-            st.caption("Không có sự cố nào đang chặn dữ liệu.")
-        else:
-            for loai, nhom in chan_mo.groupby("error_type", sort=False):
-                with st.container(border=True):
-                    st.markdown(f"{chung.huy_hieu_muc_do('BREAKING')} **{chung.ten_loi(loai)}** · {len(nhom)} sự cố")
-                    noi = sorted({(b or t) for t, b in zip(nhom["affected_table"], nhom["batch"], strict=True)})
-                    st.caption("Ở: " + ", ".join(noi[:3]) + (f" và {len(noi) - 3} nơi khác" if len(noi) > 3 else ""))
-                    st.markdown(f":material/build: {chung.cach_xu_ly(loai)}")
-        so_canh_bao = int((dang_mo["severity"] == "WARNING").sum())
-        if so_canh_bao:
-            st.caption(f"Ngoài ra có {so_canh_bao:,} cảnh báo: dữ liệu vẫn được cho qua, chỉ ghi lại để người dùng biết.")
-        chung.lien_ket("su_co.py", "Xem tất cả sự cố và cách xử lý")
+with phai, st.container(border=True, height="stretch"):
+    chung.phan("Bảng AI-ready", "Biết bảng nào đã sẵn sàng để dùng.")
+    if not bao_cao_ai:
+        st.markdown("Chưa có báo cáo kiểm định.")
+    for bang, bc in sorted(bao_cao_ai.items()):
+        trang_thai = ":green-badge[Đạt]" if bc["dat"] else ":red-badge[Bị chặn]"
+        st.markdown(f"**{bang}** {trang_thai}  \n{bc['so_dong']:,} dòng"
+                    + (f", {chung.so_luu_y(bc)} lưu ý khi dùng" if chung.so_luu_y(bc) else ""))
+    if bao_cao_ai:
+        chung.lien_ket("du_lieu_ai.py", "Mở báo cáo kiểm định")
 
-    with phai:
-        st.markdown("#### Dữ liệu AI-ready")
-        if not bao_cao_ai:
-            st.caption("Chưa có báo cáo kiểm định AI-ready (gate3).")
-        for bang, bc in sorted(bao_cao_ai.items()):
-            with st.container(border=True):
-                trang_thai = ":green-badge[:material/check: Đạt]" if bc["dat"] else ":red-badge[:material/block: Bị chặn]"
-                st.markdown(f"**{bang}** {trang_thai}")
-                duong = sum(r["so_duong"] for r in bc["theo_nguon"])
-                st.caption(f"{bc['so_dong']:,} dòng · nhãn dương {duong / bc['so_dong'] * 100:.1f}% · "
-                           f"{bc['so_canh_bao']} điều cần lưu ý · kiểm định lúc {bc['thoi_gian']}"
-                           if bc["so_dong"] else "Không có dòng nào")
-        if bao_cao_ai:
-            chung.lien_ket("du_lieu_ai.py", "Xem chi tiết và datasheet")
-
-with tab_bieu_do:
-    MAU_MUC = alt.Scale(domain=["Chặn", "Cảnh báo"], range=["#DC2626", "#F59E0B"])
-    trai, phai = st.columns([3, 2], gap="large")
-    with trai:
-        st.markdown("#### Lỗi chặn ở mỗi lần chạy")
-        theo_lan = pd.DataFrame(blocking_counts_by_run(12),
-                                columns=["run_id", "started_at", "note", "status", "so"])
-        if theo_lan.empty:
-            st.caption("Chưa có dữ liệu.")
-        else:
-            theo_lan["luc"] = theo_lan["started_at"].str[5:16]
-            theo_lan["ket_qua"] = theo_lan["status"].map(lambda s: chung.TRANG_THAI_LAN_CHAY.get(s, s))
-            st.altair_chart(
-                alt.Chart(theo_lan).mark_bar(color="#DC2626", cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
-                    x=alt.X("luc:N", title=None, sort=sorted(theo_lan["luc"]), axis=alt.Axis(labelAngle=-40)),
-                    y=alt.Y("so:Q", title="Số lỗi chặn", axis=alt.Axis(tickMinStep=1)),
-                    tooltip=[alt.Tooltip("started_at:N", title="Lần chạy"), alt.Tooltip("note:N", title="Mô tả"),
-                             alt.Tooltip("ket_qua:N", title="Kết quả"), alt.Tooltip("so:Q", title="Số lỗi chặn")],
-                ).properties(height=260),
-                alt="Số lỗi chặn ở 12 lần chạy gần nhất")
-            st.caption("Rê chuột lên cột để xem lần chạy đó làm gì. Cột cao bất thường = có dữ liệu hỏng vừa bị chặn. "
-                       "Cảnh báo (cho qua, chỉ ghi lại) không tính ở đây.")
-    with phai:
-        st.markdown("#### Đang mở, theo loại")
-        if dang_mo.empty:
-            st.caption(":green[:material/check_circle:] Không có sự cố nào đang mở.")
-        else:
-            theo_loai = (dang_mo[dang_mo["severity"].isin(["BREAKING", "WARNING"])]
-                         .assign(loai=lambda d: d["error_type"].map(chung.ten_loi),
-                                 muc=lambda d: d["severity"].map(lambda m: chung.MUC_DO[m][0]))
-                         .groupby(["loai", "muc"]).size().reset_index(name="so"))
-            st.altair_chart(
-                alt.Chart(theo_loai).mark_bar(cornerRadiusEnd=3).encode(
-                    y=alt.Y("loai:N", title=None, sort="-x", axis=alt.Axis(labelLimit=220)),
-                    x=alt.X("sum(so):Q", title="Số vi phạm"),
-                    color=alt.Color("muc:N", title=None, scale=MAU_MUC, legend=None),
-                    tooltip=[alt.Tooltip("loai:N", title="Sự cố"), alt.Tooltip("muc:N", title="Mức"),
-                             alt.Tooltip("sum(so):Q", title="Số vi phạm")],
-                ).properties(height=260),
-                alt="Sự cố đang mở theo loại")
-
-with tab_chay:
-    st.markdown("#### Lần chạy gần đây")
-    if not cac_lan:
-        st.caption("Chưa có lần chạy nào.")
-    else:
-        runs = pd.DataFrame(cac_lan[:8])
+# ---------------------------------------------------------------------------
+# Lần chạy gần đây | Lỗi chặn theo lần chạy
+# ---------------------------------------------------------------------------
+if cac_lan:
+    trai, phai = st.columns([3, 2], gap="medium")
+    with trai, st.container(border=True, height="stretch"):
+        chung.phan("Lần chạy gần đây", "Xem pipeline đã chạy những gì và kết quả ra sao.")
+        runs = chung.doi_gio(pd.DataFrame(cac_lan[:8]), "started_at")
         runs["status"] = runs["status"].map(lambda s: chung.TRANG_THAI_LAN_CHAY.get(s, s))
-        st.dataframe(runs[["started_at", "status", "note", "run_id"]], hide_index=True, alt="Các lần chạy pipeline gần đây",
-                     column_config={"started_at": "Bắt đầu", "status": "Kết quả", "note": st.column_config.TextColumn(
-                         "Mô tả", width="large"), "run_id": "Mã lần chạy"})
+        st.dataframe(runs[["started_at", "status", "note"]],
+                     hide_index=True, alt="Các lần chạy pipeline gần đây",
+                     column_config={"started_at": chung.cot_gio("Bắt đầu"), "status": "Kết quả",
+                                    "note": st.column_config.TextColumn("Mô tả", width="large")})
+    with phai, st.container(border=True, height="stretch"):
+        chung.phan("Lỗi chặn theo lần chạy", "Nhận ra lần chạy có dữ liệu hỏng.")
+        theo_lan = pd.DataFrame(blocking_counts_by_run(12), columns=["run_id", "started_at", "note", "status", "so"])
+        theo_lan["luc"] = pd.to_datetime(theo_lan["started_at"]).dt.strftime("%d/%m %H:%M:%S")
+        theo_lan["ket_qua"] = theo_lan["status"].map(lambda s: chung.TRANG_THAI_LAN_CHAY.get(s, s))
+        st.altair_chart(
+            alt.Chart(theo_lan).mark_bar(color="#DC2626", cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+                x=alt.X("luc:N", title=None, sort=list(theo_lan["luc"][::-1]), axis=alt.Axis(labelAngle=-45)),
+                y=alt.Y("so:Q", title="Số lỗi", axis=alt.Axis(tickMinStep=1, format="d")),
+                tooltip=[alt.Tooltip("luc:N", title="Lần chạy"), alt.Tooltip("note:N", title="Mô tả"),
+                         alt.Tooltip("ket_qua:N", title="Kết quả"), alt.Tooltip("so:Q", title="Số lỗi chặn")],
+            ).properties(height=290),
+            alt="Số lỗi chặn ở 12 lần chạy gần nhất")

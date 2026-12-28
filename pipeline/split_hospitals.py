@@ -24,11 +24,6 @@ ROOT = os.path.dirname(
 LANDING_DIR = os.path.join(ROOT, "data", "01_landing")
 STAGING_DIR = os.path.join(ROOT, "data", "02_staging")
 
-# Đường dẫn đến các file lab.csv, patient.csv,
-LAB_DATA_ORIGINAL = os.path.join(LANDING_DIR, "lab.csv")
-PATIENT_DATA_ORIGINAL = os.path.join(LANDING_DIR, "patient.csv")
-VITAL_PERIODIC_DATA_ORIGINAL = os.path.join(LANDING_DIR, "vitalPeriodic.csv")
-
 # Bảng không bắt buộc: chưa tải thì bỏ qua (cột gcs của ai_ready_encounters để trống)
 FILE_TUY_CHON = ("apacheApsVar.csv",)
 

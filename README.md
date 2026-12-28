@@ -2,10 +2,16 @@
 
 Đề tài 5: *Trustworthy Clinical Data Governance and Provenance for Multi-Hospital AI-Ready Data*.
 
+**Dự án môn Big Data – Nhóm 3:** Vũ Xuân Dũng, Nguyễn Xuân Dũng, Nguyễn Nho Dương.
+
+[Mục tiêu](#mục-tiêu-và-nơi-đáp-ứng) · [Kiến trúc](#kiến-trúc) · [Chạy nhanh](#chạy-nhanh) ·
+[Chạy bằng Docker](#chạy-bằng-docker) · [Tài khoản demo](#tài-khoản-demo) · [Kịch bản minh họa](#kịch-bản-minh-họa-run_demopy) ·
+[Kết quả](#kết-quả-thực-nghiệm) · [Hạn chế](#hạn-chế)
+
 Nền tảng quản trị dữ liệu đặt trước mọi việc dùng dữ liệu lâm sàng nhiều bệnh viện cho AI, phân tích hay nghiên cứu.
 Hệ thống nhận dữ liệu ICU từ **hai hệ thống nguồn khác hẳn nhau**: 186 bệnh viện của eICU-CRD Demo (CSV dạng bảng) và
 PhysioNet/CinC Challenge 2012 (4.000 lượt nằm ICU, dạng dài "thời gian, tham số, giá trị", mã hóa và định nghĩa nhãn
-khác), tổng khoảng 2,5 triệu dòng. Dữ liệu đi qua ba tầng **raw → standardized → AI-ready** trên kho **MinIO**, được xử
+khác), tổng khoảng 2,56 triệu dòng. Dữ liệu đi qua ba tầng **raw → standardized → AI-ready** trên kho **MinIO**, được xử
 lý bằng **Apache Spark**, lưu thành bảng **Delta Lake**, và được kiểm soát ở mọi bước.
 
 Bệnh viện dùng đúng lược đồ chuẩn (eICU) gửi thẳng vào tầng raw. Bệnh viện dùng định dạng khác (Challenge 2012) gửi
@@ -17,7 +23,7 @@ Tầng AI-ready gồm ba bảng **tổng quát** (task-agnostic): `ai_ready_enco
 hóa, qua kiểm tra và truy được nguồn gốc. **Phạm vi dừng ở tầng AI-ready**: hệ thống không lọc nhóm bệnh nhân, không xây
 đặc trưng, không định nghĩa nhãn và không huấn luyện mô hình; đó là việc của người dùng dữ liệu.
 
-> Tài liệu đầy đủ (kiến trúc chi tiết, cấu hình, vận hành, Docker, kết quả đánh giá, hạn chế):
+> Tài liệu đầy đủ (kiến trúc chi tiết, cấu hình, vận hành, Docker, đánh giá, hạn chế):
 > **[docs/HUONG_DAN_CHI_TIET.md](docs/HUONG_DAN_CHI_TIET.md)**. Giải thích riêng phần pipeline:
 > [docs/pipeline/GIAI_THICH_PIPELINE.md](docs/pipeline/GIAI_THICH_PIPELINE.md).
 
@@ -47,7 +53,8 @@ hóa, qua kiểm tra và truy được nguồn gốc. **Phạm vi dừng ở t�
 ```
 
 Hai phía chỉ nói chuyện qua API. Phía hệ sinh thái tự tính hồ sơ chất lượng, số liệu tổng hợp, checksum và giả danh
-hóa rồi gửi kết quả lên; nền tảng quyết định cho qua hay chặn và ghi sổ. **Không có dữ liệu bệnh nhân nào đi qua API.**
+hóa rồi gửi kết quả lên; nền tảng quyết định cho qua hay chặn và ghi sổ. **Không có dòng dữ liệu bệnh nhân nào đi qua API**
+(khi một luật bị vi phạm, thống kê gửi lên có kèm tối đa ba giá trị ví dụ, không gắn với mã bệnh nhân).
 Chi tiết luồng dữ liệu và một lần chạy: [mục 1 của hướng dẫn chi tiết](docs/HUONG_DAN_CHI_TIET.md#1-kiến-trúc).
 
 ## Cấu trúc thư mục
@@ -66,7 +73,7 @@ contracts/         hợp đồng dữ liệu (YAML) cho ba tầng
 sources/           sổ đăng ký nguồn (YAML)
 orchestration/     DAG Airflow; script khởi tạo MinIO (bucket, tài khoản bệnh viện chỉ ghi raw/ và landing/)
 run_demo.py        toàn bộ kịch bản minh họa bằng một lệnh
-run_eval.py        thực nghiệm E1–E8
+experiments/       thực nghiệm của báo cáo (E1–E6)
 ```
 
 ## Chạy nhanh
@@ -88,15 +95,54 @@ docker compose up -d minio minio-init     # kho dữ liệu: API :9000, giao di�
 python run_demo.py --reset --top 3        # chạy nhanh: 3 viện eICU + Challenge 2012
 python run_demo.py --reset                # đầy đủ: 186 viện eICU + Challenge 2012
 streamlit run dashboard/app.py            # dashboard http://localhost:8501 (tài khoản demo: engineer_alice / alice@2026)
-python run_eval.py --out ket_qua_eval     # thực nghiệm E1–E8
 pytest -m "not spark"                     # kiểm thử nhanh (toàn bộ: pytest)
 ```
 
 Mặc định ba tầng dữ liệu (và vùng landing) nằm trên MinIO `s3://lakehouse` (tài khoản `minioadmin`). Đặt `LAKE_URI=local` để chạy trên
 thư mục `data/` mà không cần Docker; kiểm thử luôn chạy ở chế độ này.
 
-Triển khai đủ nền tảng bằng Docker Compose (PostgreSQL, governance-api, dashboard, cụm Spark, bộ giả lập bệnh viện,
-Airflow): [mục 5 của hướng dẫn chi tiết](docs/HUONG_DAN_CHI_TIET.md#5-triển-khai-bằng-docker-nền-tảng--cụm-spark).
+Chạy demo đầy đủ cần khoảng 4 GB RAM trống và mất khoảng 10 phút.
+
+## Chạy bằng Docker
+
+Cách này chỉ cần Docker, không phải cài Python và Java. Đặt dữ liệu vào `data/01_landing/` như trên rồi chạy:
+
+```bash
+cp .env.example .env                      # đổi mật khẩu và GOVERNANCE_SERVICE_TOKEN trước khi dùng thật
+docker compose up -d --build              # MinIO, PostgreSQL, governance-api, dashboard
+docker compose run --rm pipeline          # kịch bản minh họa, Spark chạy trên một máy
+```
+
+| Dịch vụ | Địa chỉ |
+|---|---|
+| Dashboard | http://localhost:8501 |
+| Tài liệu API | http://localhost:8000/docs |
+| Giao diện MinIO | http://localhost:9001 |
+
+Các chế độ khác:
+
+```bash
+# Spark trên cụm một master, hai worker (giao diện: http://localhost:8080)
+docker compose --profile cluster up -d
+docker compose run --rm -e SPARK_MASTER=spark://spark-master:7077 pipeline
+
+# Vận hành liên tục: bệnh viện giả lập gửi dữ liệu, Airflow chạy pipeline (giao diện: http://localhost:8088)
+docker compose --profile simulator --profile airflow up -d
+```
+
+Không chạy `pipeline` cùng lúc với `simulator`. Chi tiết:
+[mục 5 của hướng dẫn chi tiết](docs/HUONG_DAN_CHI_TIET.md#5-triển-khai-bằng-docker-nền-tảng--cụm-spark).
+
+## Tài khoản demo
+
+| Tài khoản | Mật khẩu | Vai trò |
+|---|---|---|
+| `engineer_alice` | `alice@2026` | Kỹ sư dữ liệu: xem mọi tầng, xem sổ audit, duyệt đổi tên cột |
+| `analyst_dave` | `dave@2026` | Chuyên viên phân tích: cột định danh bị ẩn |
+| `researcher_bob` | `bob@2026` | Nhà nghiên cứu: chỉ đọc tầng AI-ready |
+| `guest_charlie` | `charlie@2026` | Khách: chỉ xem danh mục |
+
+Các mật khẩu này chỉ dùng để demo. Đổi trong `catalog_access/policies.yaml` và `.env` trước khi triển khai thật.
 
 ## Kịch bản minh họa (`run_demo.py`)
 
@@ -111,5 +157,36 @@ Airflow): [mục 5 của hướng dẫn chi tiết](docs/HUONG_DAN_CHI_TIET.md#5
 | 8 | Ba bảng AI-ready tổng quát đúng hợp đồng, đọc qua phân quyền, truy được nguồn gốc |
 | 9 | gate3: glucose sai đơn vị lọt qua gate1/gate2 nhưng bị gate3 chặn đúng lô |
 
-Mô tả chi tiết từng kịch bản: [mục 4.1](docs/HUONG_DAN_CHI_TIET.md#41-demo-một-lệnh). Kết quả đánh giá E1–E8:
-[mục 8](docs/HUONG_DAN_CHI_TIET.md#8-kết-quả-đánh-giá-python-run_evalpy).
+Mô tả chi tiết từng kịch bản: [mục 4.1](docs/HUONG_DAN_CHI_TIET.md#41-demo-một-lệnh).
+
+## Kết quả thực nghiệm
+
+Sáu thực nghiệm chạy trên dữ liệu của 187 nguồn (2.244 lô), với 174 lượt lỗi được đưa vào có chủ đích.
+
+| Thực nghiệm | Kết quả chính |
+|---|---|
+| E1. Phát hiện lỗi | Chặn 82/174 lượt lỗi, cảnh báo 54 lượt; không chặn nhầm lô nào trong 2.026 lô sạch. Lỗi cấu trúc 30/30, lỗi do code 4/4 |
+| E2. So sánh | Cấu hình duy nhất chặn đủ 4/4 lỗi do code. Great Expectations chặn được nhiều lỗi giá trị hơn (82 so với 48) |
+| E3. Truy vết | Thu đủ 47/47 quan hệ trực tiếp giữa các cột (precision 54,7%); 24/24 phiên bản AI-ready truy được về lô gốc; phát hiện 7/7 mục dữ liệu không đăng ký |
+| E4. Truy cập | 792/792 quyết định quyền đúng; phát hiện 25/30 lần can thiệp sổ audit |
+| E5. Hiệu năng | Một lần chạy đầy đủ mất 128,7 giây, trong đó quản trị chiếm 79–101 giây |
+| E6. Mở rộng | 6 luồng nhanh hơn 1 luồng 1,82 lần |
+
+Cách chạy lại và nơi lưu kết quả: [experiments/README.md](experiments/README.md).
+
+## Hạn chế
+
+- **Lô nhỏ.** Bộ demo chỉ có vài bệnh nhân mỗi đợt gửi, nên nhiều lỗi giá trị và sai đơn vị chưa đủ điều kiện để bị chặn.
+- **Chi phí quản trị còn cao** ở quy mô nhỏ, vì mỗi lô cần vài lần gọi API.
+- **Quy mô.** Thực nghiệm chạy trên một máy, chưa đo trên cụm nhiều máy hay dữ liệu lớn hơn.
+- **Sổ audit** chưa phát hiện được việc xóa các dòng cuối kèm sửa bộ đếm.
+- **Quyền ở tầng lưu trữ.** Người có tài khoản quản trị MinIO vẫn mở được tệp trực tiếp, không qua kiểm tra quyền.
+
+Danh sách đầy đủ: [mục 9 của hướng dẫn chi tiết](docs/HUONG_DAN_CHI_TIET.md#9-hạn-chế).
+
+## Dữ liệu
+
+- [eICU-CRD Demo 2.0.1](https://physionet.org/content/eicu-crd-demo/2.0.1/), giấy phép ODbL 1.0.
+- [PhysioNet/CinC Challenge 2012](https://physionet.org/content/challenge-2012/1.0.0/), giấy phép ODC-By 1.0.
+
+Cả hai bộ đều đã khử định danh. Dữ liệu không được đưa vào repo.

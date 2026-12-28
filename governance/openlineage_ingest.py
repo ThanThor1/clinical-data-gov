@@ -519,31 +519,3 @@ def thu_lineage(spark, bang: str, duong_dan: str, cot_thuc_te: Iterable[str], mo
         except Exception as loi:
             ly_do = f"lỗi khi đọc sự kiện OpenLineage: {type(loi).__name__}: {loi}"
     return ingest_for_table(bang, duong_dan, cot_thuc_te, ma, ly_do, db_path, cac_vien, pham_vi)
-
-
-# ---------------------------------------------------------------------------
-# 6. So với danh sách viết tay (run_eval.py E8, báo cáo)
-# ---------------------------------------------------------------------------
-
-def so_sanh_voi_viet_tay(db_path: Optional[str] = None, cac_vien: Optional[Iterable[str]] = None) -> dict:
-    """
-    So tập cạnh OpenLineage trong DB với tập cạnh viết tay (record_sample_lineage) - dạng gộp viện, không tính kind.
-    Trả về {"tu_dong", "viet_tay", "chung", "thieu" (viết tay có, tự động không), "thua" (tự động có, viết tay không),
-    "do_phu" (tỷ lệ cạnh viết tay được thu tự động)}.
-    """
-    import tempfile
-
-    from catalog_access.init_db import init_database
-
-    tu_dong = {(gop_vien(c["source_table"]), c["source_column"], c["target_table"], c["target_column"])
-               for c in get_lineage_edges(db_path, origin="openlineage")}
-    with tempfile.TemporaryDirectory() as tam:
-        db_tam = os.path.join(tam, "viet_tay.db")
-        init_database(db_tam, seed_sample_data=False)
-        record_sample_lineage(db_tam, list(cac_vien) if cac_vien is not None else ["X"])
-        viet_tay = {(gop_vien(c["source_table"]), c["source_column"], c["target_table"], c["target_column"])
-                    for c in get_lineage_edges(db_tam)}
-    chung = tu_dong & viet_tay
-    return {"tu_dong": sorted(tu_dong), "viet_tay": sorted(viet_tay), "chung": sorted(chung),
-            "thieu": sorted(viet_tay - tu_dong), "thua": sorted(tu_dong - viet_tay),
-            "do_phu": round(len(chung) / len(viet_tay), 4) if viet_tay else None}

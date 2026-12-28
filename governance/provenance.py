@@ -496,7 +496,8 @@ def format_trace(nut: dict, thut_le: str = "") -> list[str]:
     for con in nut["inputs"]:
         if "batch" in con:
             b = con["batch"]
-            dong.append(f"{thut_le}  └─ lô #{b['id']} {b['table_name']} / {b['batch']} | {b['row_count']} dòng "
+            rong = "(tệp rỗng từ nguồn) " if b["row_count"] == 0 else ""     # tệp chỉ có dòng tiêu đề cột
+            dong.append(f"{thut_le}  └─ lô #{b['id']} {b['table_name']} / {b['batch']} | {b['row_count']} dòng {rong}"
                         f"| {b['status']} | sha256 {b['checksum'][:12]}… | {b['source_file']}")
             for t in con.get("tep_goc", []):
                 dong.append(f"{thut_le}       └─ tệp gốc | sha256 {t['checksum'][:12]}… | {t['file_path']} "

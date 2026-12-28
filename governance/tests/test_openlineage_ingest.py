@@ -269,12 +269,3 @@ def test_tat_openlineage_thi_dung_lineage_viet_tay(db_path, monkeypatch):
     assert {c["source_table"] for c in get_lineage_edges(db_path, "standardized_labs")} == {"raw_lab_hospital_146"}
     fb = [v for v in get_violations(db_path) if v["error_type"] == "LINEAGE_FALLBACK"]
     assert len(fb) == 1 and "OPENLINEAGE_ENABLED=0" in fb[0]["details"]
-
-
-def test_so_sanh_voi_viet_tay(su_kien, db_path):
-    for bang, thu_muc in ((STD_P, "std"), (ENC, "ai")):
-        ol.thu_lineage(_spark_gia(su_kien.tep), bang, f"{su_kien.goc}/{thu_muc}/{bang}", [], 0, db_path)
-    ss = ol.so_sanh_voi_viet_tay(db_path)
-    assert (STD_P, "height_cm", ENC, "bmi") in ss["chung"]
-    assert ("raw_patient_hospital_*", "_file", STD_P, "source_hospital") in ss["chung"]
-    assert 0 < ss["do_phu"] <= 1

@@ -1,6 +1,6 @@
 """
 Bước chuyển đổi nguồn (pipeline/chuyen_doi_nguon.py): tệp gốc trong vùng landing -> raw -> AI-ready.
-So với cách cũ (source_adapters.chuyen_ra_staging rồi chia đợt, cách run_eval.py vẫn dùng) trên cùng bệnh nhân, cùng cách
+So với cách cũ (source_adapters.chuyen_ra_staging rồi chia đợt, cách experiments/ vẫn dùng) trên cùng bệnh nhân, cùng cách
 chia đợt: giá trị phải giống nhau; chạy lại không chuyển lại; gửi lại thì chuyển lại; tệp hỏng không ảnh hưởng viện khác.
 """
 

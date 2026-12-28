@@ -184,7 +184,7 @@ def loi_dang_gay() -> dict[str, str]:
 
 
 def vien_cho_loi(loai: str) -> Optional[str]:
-    """Viện mặc định của một loại lỗi (theo thứ hạng số bệnh nhân, như run_demo / run_eval); None nếu tầng raw trống."""
+    """Viện mặc định của một loại lỗi (theo thứ hạng số bệnh nhân, như run_demo); None nếu tầng raw trống."""
     hang = inject_errors.xep_hang_vien()
     vi_tri = inject_errors.MAPPING_HANG[loai] - 1
     return hang[vi_tri] if len(hang) > vi_tri else None

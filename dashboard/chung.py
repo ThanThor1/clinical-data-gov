@@ -76,12 +76,110 @@ KET_QUA_KIEM_TRA = {"PASS": ("Đạt", "green", ":material/check_circle:"),
                     "INFO": ("Thông tin", "blue", ":material/info:")}
 
 
+def so_luu_y(bao_cao: dict) -> int:
+    """Số kiểm tra gate3 cần người dùng để ý (đúng bằng số dòng ở mục Lưu ý khi dùng của trang Dữ liệu AI-ready)."""
+    return sum(k["ket_qua"] in ("BREAKING", "WARNING", "INFO") for k in bao_cao["kiem_tra"])
+
+
 def ten_loi(ma: str) -> str:
     return LOI.get(ma, (ma, ""))[0]
 
 
 def cach_xu_ly(ma: str) -> str:
     return LOI.get(ma, ("", ""))[1]
+
+
+# Hành động trong sổ audit -> tên dễ đọc (mã có phần đuôi như "read:raw", "approve_rename:a->b" xem ten_hanh_dong)
+HANH_DONG = {
+    "login": "Đăng nhập", "register_dataset": "Đăng ký bảng", "start_run": "Bắt đầu chạy pipeline",
+    "gate1": "Kiểm định gate1", "gate2": "Kiểm định gate2", "gate3": "Kiểm định gate3",
+    "lineage_initialized": "Khởi tạo lineage", "lineage_changed": "Lineage thay đổi",
+    "read": "Đọc dữ liệu", "write": "Ghi dữ liệu", "ingest": "Nạp dữ liệu", "submit": "Gửi tệp",
+    "convert": "Chuyển đổi tệp gốc", "finish_run": "Kết thúc lần chạy", "mask": "Ẩn cột nhạy cảm",
+    "approve_rename": "Duyệt đổi tên cột",
+}
+KET_QUA_AUDIT = {"ALLOWED": "Cho phép", "DENIED": "Từ chối", "BLOCKED": "Bị chặn", "SUCCESS": "Thành công",
+                 "FAILED": "Lỗi"}
+
+
+def ten_hanh_dong(ma: str) -> str:
+    """'read:raw' -> 'Đọc dữ liệu · Raw'; mã chưa có tên thì giữ nguyên."""
+    if ma in HANH_DONG:
+        return HANH_DONG[ma]
+    if ma in LOI:
+        return f"Ghi vi phạm · {ten_loi(ma)}"
+    goc, _, duoi = ma.partition(":")
+    if goc not in HANH_DONG:
+        return ma
+    return f"{HANH_DONG[goc]} · {TEN_TANG.get(duoi) or TRANG_THAI_LAN_CHAY.get(duoi) or duoi}"
+
+
+MAU_DONG = {"Chặn": "background-color: rgba(239, 68, 68, 0.12)", "Cảnh báo": "background-color: rgba(249, 115, 22, 0.08)"}
+
+
+def to_mau_dong(df: pd.DataFrame, cot: str, mau: dict):
+    """Tô cả dòng theo giá trị cột `cot`: mau = {giá trị: 'Chặn' (đỏ nhạt) | 'Cảnh báo' (cam nhạt)}."""
+    return df.style.apply(lambda r: [MAU_DONG.get(mau.get(r[cot], ""), "")] * len(r), axis=1)
+
+
+# ---------------------------------------------------------------------------
+# Trình bày: đầu trang, thẻ số liệu, thời gian (mọi trang dùng chung để nhìn thống nhất)
+# ---------------------------------------------------------------------------
+
+DINH_DANG_GIO = "DD/MM/YYYY HH:mm"
+
+
+def gio(thoi_diem) -> str:
+    """'2026-12-27 15:05:47' -> '27/12/2026 15:05'."""
+    t = pd.to_datetime(thoi_diem, errors="coerce")
+    return "–" if pd.isna(t) else t.strftime("%d/%m/%Y %H:%M")
+
+
+def doi_gio(df: pd.DataFrame, *cot: str) -> pd.DataFrame:
+    """Đổi các cột thời gian dạng chữ sang datetime để bảng hiển thị theo cot_gio()."""
+    return df.assign(**{c: pd.to_datetime(df[c], errors="coerce") for c in cot})
+
+
+def cot_gio(nhan: str):
+    return st.column_config.DatetimeColumn(nhan, format=DINH_DANG_GIO)
+
+
+def dau_trang(tieu_de: str, icon: str, mo_ta: str, chu_giai: Optional[str] = None) -> None:
+    """Tiêu đề và MỘT câu mô tả; phần giải thích dài nằm trong nút Chú giải để không chiếm màn hình."""
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.title(tieu_de, icon=icon, anchor=False)
+        if chu_giai:
+            with st.popover("Chú giải", icon=":material/help:"):
+                st.markdown(chu_giai)
+    st.markdown(mo_ta)
+
+
+def phan(tieu_de: str, muc_tieu: str) -> None:
+    """Đầu một phần trong trang: tên phần và một câu nói phần này giúp người xem làm được gì."""
+    st.subheader(tieu_de, anchor=False)
+    st.markdown(f":small[{muc_tieu}]")
+
+
+def khoa_noi_la_gian_tiep(canh: pd.DataFrame) -> pd.DataFrame:
+    """
+    OpenLineage ghi mã lượt nằm ICU (khóa ghép patient / vital / apache) là DIRECT tới MỌI cột của standardized_patients,
+    dù mã không tạo ra giá trị của các cột đó (experiments/e34/lineage_chuan.md, mục 2). Khi hiển thị, coi các cạnh này là
+    gián tiếp; riêng patient_id được tạo từ chính mã đó nên giữ trực tiếp. Không sửa bản ghi lineage trong kho.
+    """
+    khoa = ((canh["source_column"] == "patientunitstayid") & (canh["target_table"] == "standardized_patients")
+            & (canh["target_column"] != "patient_id") & (canh["origin"] == "openlineage"))
+    return canh.assign(kind=canh["kind"].mask(khoa, "indirect"),
+                       transformation=canh["transformation"].mask(khoa, "tự động (OpenLineage): INDIRECT/JOIN"))
+
+
+def de_doc(chi_tiet: str) -> str:
+    """Mô tả vi phạm do cổng ghi -> câu cho người xem: bỏ tiền tố '[Cột: x]', đổi '->' thành '→'."""
+    return re.sub(r"^\[Cột: [^\]]*\]\s*", "", chi_tiet or "").replace("->", "→")
+
+
+def the_so(o, nhan: str, gia_tri, ghi_chu: str, **kw) -> None:
+    """Thẻ số liệu: nhãn, con số, một dòng ghi chú màu xám."""
+    o.metric(nhan, gia_tri, ghi_chu, delta_color="off", delta_arrow="off", border=True, height="stretch", **kw)
 
 
 def huy_hieu_muc_do(muc: str) -> str:
@@ -182,6 +280,23 @@ def gop_vien(ten_bang: str) -> str:
     return re.sub(r"_hospital_[^.]+$", "_hospital_*", ten_bang)
 
 
+def mo_ta_mau(mau: Optional[str]) -> str:
+    """Mẫu định dạng (regex) trong hợp đồng -> chữ: '^[0-9a-f]{64}$' -> 'Mã 64 ký tự' (số 0-9, chữ a-f)."""
+    if not mau:
+        return ""
+    khop = re.fullmatch(r"\^\[0-9a-f\]\{(\d+)\}\$", mau)
+    return f"Mã {khop[1]} ký tự" if khop else f"Theo mẫu {mau}"
+
+
+def mo_ta_khoang(khoang: str) -> str:
+    """'[0, 120]' -> '0 đến 120'; '[0, ]' -> 'Từ 0'; '[, 5]' -> 'Đến 5'."""
+    thap, _, cao = (khoang or "").strip("[]").partition(",")
+    thap, cao = thap.strip(), cao.strip()
+    if thap and cao:
+        return f"{thap} đến {cao}"
+    return f"Từ {thap}" if thap else f"Đến {cao}" if cao else ""
+
+
 def tu_dien_cot(ten_bang: str) -> Optional[pd.DataFrame]:
     """Từ điển cột theo hợp đồng dữ liệu của bảng (None nếu chưa có hợp đồng)."""
     hop_dong = find_contract(ten_bang)
@@ -198,9 +313,9 @@ def tu_dien_cot(ten_bang: str) -> Optional[pd.DataFrame]:
             "Kiểu": luat["type"],
             "Bắt buộc": bool(luat["required"]),
             "Nhạy cảm": bool(luat["sensitive"]),
-            "Khoảng hợp lý": khoang,
-            "Giá trị cho phép": ", ".join(map(str, luat["allowed_values"] or [])) or (luat["pattern"] or ""),
-            "% trống tối đa": luat["max_null_pct"],
+            "Khoảng hợp lý": mo_ta_khoang(khoang),
+            "Giá trị cho phép": ", ".join(map(str, luat["allowed_values"] or [])) or mo_ta_mau(luat["pattern"]),
+            "Tỷ lệ trống tối đa": "Không giới hạn" if luat["max_null_pct"] is None else f"{luat['max_null_pct']:g}%",
         })
     return pd.DataFrame(dong)
 
@@ -242,14 +357,14 @@ def so_do_dot(canh: list[tuple[str, str]], nhan_nut=lambda n: n, tang_cua=tang_c
     """Chuỗi DOT (Graphviz) từ danh sách cạnh; nút xếp theo cụm tầng từ trái sang phải."""
     nut = sorted({n for c in canh for n in c})
     dong = ['digraph G {', 'rankdir=LR; bgcolor="transparent"; nodesep=0.3; ranksep=0.9;',
-            'node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#a1a1aa", '
-            'margin="0.15,0.08"];',
+            'node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=13, color="#a1a1aa", '
+            'margin="0.2,0.12"];',
             'edge [color="#a1a1aa", arrowsize=0.6];']
     for tang in ("nguon", "raw", "standardized", "ai_ready"):
         trong = [n for n in nut if tang_cua(n) == tang]
         if not trong:
             continue
-        dong.append(f'subgraph cluster_{tang} {{ label="{TEN_CUM[tang]}"; fontname="Helvetica"; fontsize=11; '
+        dong.append(f'subgraph cluster_{tang} {{ label="{TEN_CUM[tang]}"; fontname="Helvetica"; fontsize=13; '
                     'fontcolor="#52525b"; color="#d4d4d8"; style="rounded,dashed";')
         for n in trong:
             vien = ', penwidth=2, color="#0f766e"' if n in noi_bat else ""
@@ -265,7 +380,7 @@ def so_do_dot(canh: list[tuple[str, str]], nhan_nut=lambda n: n, tang_cua=tang_c
 # Theo dõi lần chạy pipeline (tự làm mới, dùng ở thanh bên và trang Demo)
 # ---------------------------------------------------------------------------
 
-THOI_GIAN_CHAY_THUONG = 100          # giây: một lần chạy đầy đủ trên laptop (run_eval E3), để ước lượng tiến độ
+THOI_GIAN_CHAY_THUONG = 100          # giây: một lần chạy đầy đủ trên laptop, để ước lượng tiến độ
 
 
 def lan_chay_dang_dien_ra() -> Optional[dict]:
@@ -303,8 +418,9 @@ def theo_doi_pipeline(chi_tiet: bool = False) -> None:
             cuoi = lan_chay(limit=1)
             if cuoi:
                 r = cuoi[0]
-                st.caption(f":material/check_circle: Pipeline đang nghỉ · lần chạy cuối {r['started_at'][5:16]} · "
-                           f"{TRANG_THAI_LAN_CHAY.get(r['status'], r['status'])}")
+                st.markdown("**Pipeline đang nghỉ**  \n"
+                            f":small[Lần chạy cuối: {gio(r['started_at'])}  \n"
+                            f"Kết quả: {TRANG_THAI_LAN_CHAY.get(r['status'], r['status'])}]")
         return
     with st.container(border=True):
         st.markdown(f":orange[:material/progress_activity:] **Pipeline đang chạy** · {dang['giay']} giây")

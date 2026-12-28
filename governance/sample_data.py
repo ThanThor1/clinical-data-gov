@@ -247,21 +247,6 @@ def standardize_patients(raw: dict[str, dict[str, pd.DataFrame]], dot: str = "do
     return pd.concat(phan, ignore_index=True)
 
 
-def standardize_labs(raw: dict[str, dict[str, pd.DataFrame]], dot: str = "dot_mau") -> pd.DataFrame:
-    """Ghép bảng lab của các viện thành standardized_labs."""
-    phan = []
-    for vien, bang in raw.items():
-        lab = bang["lab"]
-        phan.append(pd.DataFrame({
-            "patient_id": lab["patientunitstayid"].astype(int),
-            "lab_name": lab["labname"],
-            "lab_value": pd.to_numeric(lab["labresult"], errors="coerce"),
-            "source_hospital": f"Bệnh viện {vien}",
-            "source_batch": f"hospital_{vien}/{dot}",
-        }))
-    return pd.concat(phan, ignore_index=True)
-
-
 def build_encounters(std_patients: pd.DataFrame, source_system: str = "eicu_demo") -> pd.DataFrame:
     """
     Bản pandas (cho demo / test, không cần Spark) của ai_ready_encounters (pipeline/build_ai_ready.build_encounters):

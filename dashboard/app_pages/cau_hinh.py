@@ -12,9 +12,7 @@ import streamlit as st
 import chung
 from governance_client import cau_hinh
 
-st.title("Cấu hình", icon=":material/tune:")
-st.caption("Hợp đồng dữ liệu, sổ đăng ký nguồn và phân quyền của nền tảng. Mỗi lần lưu là một phiên bản mới, ghi rõ "
-           "ai sửa, lúc nào, vì sao; bản cũ luôn khôi phục được.")
+chung.dau_trang("Cấu hình", ":material/tune:", "Hợp đồng dữ liệu, sổ đăng ký nguồn và phân quyền. Mỗi lần lưu tạo một phiên bản mới, khôi phục được.")
 
 if chung.vai_tro().get("role") != "data_engineer":
     st.warning("Chỉ kỹ sư dữ liệu được xem và sửa cấu hình.", icon=":material/lock:")
@@ -54,7 +52,7 @@ def so_sanh(cu: str, moi: str, ten_cu: str, ten_moi: str) -> None:
 
 
 def mo_ta_phien_ban(h: dict) -> str:
-    return (f"v{h['version']} · {h['created_by']} · {h['created_at']}" + (" · đã xóa" if h["deleted"] else "")
+    return (f"v{h['version']} · {h['created_by']} · {chung.gio(h['created_at'])}" + (" · đã xóa" if h["deleted"] else "")
             + (f" · {h['note']}" if h.get("note") else ""))
 
 
@@ -84,7 +82,7 @@ if kind == "policies":
 
         c1, c2 = st.columns(2)
         with c1, st.container(border=True):
-            st.subheader("Thêm tài khoản", divider=False)
+            chung.phan("Thêm tài khoản", "Cấp quyền truy cập cho người mới.")
             with st.form("ch_them", clear_on_submit=True, border=False):
                 ten = st.text_input("Tên tài khoản", placeholder="ví dụ: engineer_binh")
                 vt = st.selectbox("Vai trò", list(vai_tro), format_func=lambda v: f"{vai_tro[v]} ({v})")
@@ -106,7 +104,7 @@ if kind == "policies":
                             st.error(str(loi))
 
         with c2, st.container(border=True):
-            st.subheader("Đổi vai trò", divider=False)
+            chung.phan("Đổi vai trò", "Thay đổi quyền của một tài khoản.")
             with st.form("ch_vai_tro", border=False):
                 ten = st.selectbox("Tài khoản", cac_tk, key="ch_vt_tk")
                 vt = st.selectbox("Vai trò mới", list(vai_tro), format_func=lambda v: f"{vai_tro[v]} ({v})",
@@ -122,7 +120,7 @@ if kind == "policies":
 
         c3, c4 = st.columns(2)
         with c3, st.container(border=True):
-            st.subheader("Đặt lại mật khẩu", divider=False)
+            chung.phan("Đặt lại mật khẩu", "Dùng khi người dùng quên mật khẩu.")
             with st.form("ch_mat_khau", clear_on_submit=True, border=False):
                 ten = st.selectbox("Tài khoản", cac_tk, key="ch_mk_tk")
                 mk1 = st.text_input("Mật khẩu mới", type="password", help="Ít nhất 8 ký tự")
@@ -139,7 +137,7 @@ if kind == "policies":
                             st.error(str(loi))
 
         with c4, st.container(border=True):
-            st.subheader("Xóa tài khoản", divider=False)
+            chung.phan("Xóa tài khoản", "Thu hồi quyền truy cập của một người.")
             with st.form("ch_xoa", border=False):
                 ten = st.selectbox("Tài khoản", [t for t in cac_tk if t != chung.nguoi_dung()], key="ch_xoa_tk")
                 ly_do = st.text_input("Lý do (không bắt buộc)", key="ch_xoa_ld")
@@ -184,8 +182,8 @@ else:
 
 hien_hanh = cau_hinh.xem(kind, ten) if ten in moi_nhat else None
 if hien_hanh:
-    st.markdown(f"**{ten}** · :blue-badge[v{hien_hanh['version']}] · sửa bởi **{hien_hanh['created_by']}** "
-                f"lúc {hien_hanh['created_at']}" + (f" · _{hien_hanh['note']}_" if hien_hanh.get("note") else ""))
+    st.markdown(f":blue-badge[Phiên bản {hien_hanh['version']}] {hien_hanh['created_by']} sửa lúc "
+                f"{chung.gio(hien_hanh['created_at'])}" + (f". Lý do: {hien_hanh['note']}" if hien_hanh.get("note") else ""))
     if hien_hanh["deleted"]:
         st.warning("Tài liệu này đang ở trạng thái đã xóa; lưu sẽ đưa nó trở lại.", icon=":material/delete:")
 else:
@@ -247,14 +245,14 @@ cac_ban = [h for h in lich_su_loai if h["name"] == ten]
 if not cac_ban:
     st.caption("Tài liệu chưa có phiên bản nào.")
     st.stop()
-st.dataframe(pd.DataFrame(cac_ban), hide_index=True, alt=f"Lịch sử phiên bản của {ten}",
+st.dataframe(chung.doi_gio(pd.DataFrame(cac_ban), "created_at"), hide_index=True, alt=f"Lịch sử phiên bản của {ten}",
              column_order=["version", "created_at", "created_by", "note", "deleted"],
              column_config={"version": st.column_config.NumberColumn("Phiên bản", format="v%d"),
-                            "created_at": "Thời điểm", "created_by": "Người sửa", "note": "Lý do",
+                            "created_at": chung.cot_gio("Thời điểm"), "created_by": "Người sửa", "note": "Lý do",
                             "deleted": st.column_config.CheckboxColumn("Đã xóa")})
 
 if len(cac_ban) >= 2:
-    st.subheader("So sánh hai phiên bản", divider=False)
+    chung.phan("So sánh hai phiên bản", "Xem nội dung nào đã thay đổi.")
     so = [h["version"] for h in cac_ban]
     c1, c2 = st.columns(2)
     with c1:
@@ -264,7 +262,7 @@ if len(cac_ban) >= 2:
     so_sanh(cau_hinh.xem(kind, ten, v_cu)["content"], cau_hinh.xem(kind, ten, v_moi)["content"],
             f"{ten} v{v_cu}", f"{ten} v{v_moi}")
 
-    st.subheader("Khôi phục bản cũ", divider=False)
+    chung.phan("Khôi phục bản cũ", "Quay lại nội dung trước khi sửa.")
     st.caption("Khôi phục không xóa lịch sử: nội dung bản cũ được lưu thành một phiên bản mới."
                + (" Mật khẩu không đổi theo bản cũ." if kind == "policies" else ""))
     with st.form(f"ch_khoi_phuc_{kind}_{ten}", border=True):

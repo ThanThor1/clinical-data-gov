@@ -48,7 +48,7 @@ from governance.violation_engine import report_violation
 NGUONG_LECH_TRUNG_BINH = 0.20
 NGUONG_TANG_O_TRONG = 10.0
 
-# Tắt bộ phát hiện (chỉ dùng trong run_eval.py để đo khi KHÔNG có bộ phát hiện thì lỗi lọt vào bao nhiêu dòng):
+# Tắt bộ phát hiện (chỉ dùng trong thực nghiệm E2 để đo khi KHÔNG có bộ phát hiện thì lỗi lọt vào bao nhiêu dòng):
 # gán thẳng biến này khi API chạy trong tiến trình; governance-api chạy riêng thì khởi động với PIPELINE_DRIFT_CHECK=0.
 BAT_KIEM_TRA = os.environ.get("PIPELINE_DRIFT_CHECK", "1") != "0"
 

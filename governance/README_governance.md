@@ -139,7 +139,7 @@ cùng code chuẩn hóa; đường đi vẫn ghi tên bảng thật). (b) Bướ
 `violation_engine.update_affected_ai_tables` tra lại "bảng AI-ready bị ảnh hưởng" cho các vi phạm của lần chạy đang
 có danh sách rỗng.
 
-**Hạn chế đã biết của OpenLineage 1.55** (đo trên dữ liệu thật, xem docs/HUONG_DAN_CHI_TIET.md mục 8):
+**Hạn chế đã biết của OpenLineage 1.55** (đo trên dữ liệu thật):
 - Khóa nối là biểu thức (`try_cast(patientunitstayid)`) thì phụ thuộc vào khóa nối bị gắn DIRECT thay vì
   INDIRECT/JOIN, nên mọi cột của `standardized_patients` có cạnh `direct` từ `patientunitstayid`. Tra tác động không
   sai (dùng cả hai loại cạnh); chỉ nhãn loại cạnh chưa chính xác.

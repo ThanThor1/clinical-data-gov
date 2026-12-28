@@ -188,10 +188,6 @@ def record_gold_lineage(db_path: Optional[str] = None, cac_vien: Optional[Iterab
     ghi(p, lab, {"patient_id": "patient_hash"}, "chỉ giữ dòng của bệnh nhân có trong standardized_patients", "indirect")
 
 
-# Tên cũ, giữ để lời gọi / test cũ không vỡ (hàm nay ghi lineage của ba bảng gold)
-record_mortality_24h_lineage = record_gold_lineage
-
-
 # ---------------------------------------------------------------------------
 # 2. Dựng đồ thị
 # ---------------------------------------------------------------------------

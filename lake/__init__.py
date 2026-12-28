@@ -241,12 +241,3 @@ def copy(nguon: str, dich: str) -> None:
         return
     with open(nguon, "rb") as vao, open(dich, "wb") as ra:
         shutil.copyfileobj(vao, ra)
-
-
-def upload_tree(thu_muc_local: str, dich: str) -> int:
-    """Chép cả thư mục local lên dich (local hoặc s3://); trả về số file."""
-    n = 0
-    for tuong_doi in walk_files(thu_muc_local):
-        copy(os.path.join(thu_muc_local, *tuong_doi.split("/")), join(dich, tuong_doi))
-        n += 1
-    return n

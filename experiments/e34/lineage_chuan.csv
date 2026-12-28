@@ -78,87 +78,87 @@ standardized_patients,patient_id,ai_ready_labs,patient_hash,gian_tiep,L2,pipelin
 standardized_patients,patient_id,ai_ready_labs,lab_offset,gian_tiep,L2,pipeline/build_ai_ready.py:164,khóa nối nửa trái (left_semi): chỉ giữ bệnh nhân có trong standardized_patients
 standardized_patients,patient_id,ai_ready_labs,lab_name,gian_tiep,L2,pipeline/build_ai_ready.py:164,khóa nối nửa trái (left_semi): chỉ giữ bệnh nhân có trong standardized_patients
 standardized_patients,patient_id,ai_ready_labs,lab_value,gian_tiep,L2,pipeline/build_ai_ready.py:164,khóa nối nửa trái (left_semi): chỉ giữ bệnh nhân có trong standardized_patients
-challenge2012,RecordID,raw_patient_hospital_*,patientunitstayid,truc_tiep,L4,sources/challenge2012.yaml:25; pipeline/source_adapters.py:84-85,mã lượt nằm ICU của nguồn
-challenge2012,Age,raw_patient_hospital_*,age,truc_tiep,L4,sources/challenge2012.yaml:26; pipeline/source_adapters.py:89,giá trị hợp lệ đầu tiên theo thời gian
-challenge2012,Weight,raw_patient_hospital_*,admissionweight,truc_tiep,L4,sources/challenge2012.yaml:28; pipeline/source_adapters.py:89,giá trị hợp lệ đầu tiên theo thời gian
-challenge2012,Height,raw_patient_hospital_*,admissionheight,truc_tiep,L4,sources/challenge2012.yaml:29; pipeline/source_adapters.py:89,giá trị hợp lệ đầu tiên theo thời gian
-challenge2012,Gender,raw_patient_hospital_*,gender,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:27; pipeline/source_adapters.py:89-91,mã 0 / 1 chỉ chọn nhãn Female / Male
-challenge2012,In-hospital_death,raw_patient_hospital_*,unitdischargestatus,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:33; pipeline/source_adapters.py:86-91,mã 0 / 1 chỉ chọn nhãn Alive / Expired (tệp kết quả điều trị)
-challenge2012,In-hospital_death,raw_patient_hospital_*,hospitaldischargestatus,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:34; pipeline/source_adapters.py:86-91,mã 0 / 1 chỉ chọn nhãn Alive / Expired (tệp kết quả điều trị)
-challenge2012,Time,raw_patient_hospital_*,age,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:104,thứ tự thời gian chọn lần đo đầu tiên
-challenge2012,RecordID,raw_patient_hospital_*,age,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:89,khóa gom nhóm và ghép theo lượt nằm ICU
-challenge2012,Time,raw_patient_hospital_*,gender,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:104,thứ tự thời gian chọn lần đo đầu tiên
-challenge2012,RecordID,raw_patient_hospital_*,gender,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:89,khóa gom nhóm và ghép theo lượt nằm ICU
-challenge2012,Time,raw_patient_hospital_*,admissionweight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:104,thứ tự thời gian chọn lần đo đầu tiên
-challenge2012,RecordID,raw_patient_hospital_*,admissionweight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:89,khóa gom nhóm và ghép theo lượt nằm ICU
-challenge2012,Time,raw_patient_hospital_*,admissionheight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:104,thứ tự thời gian chọn lần đo đầu tiên
-challenge2012,RecordID,raw_patient_hospital_*,admissionheight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:76; pipeline/source_adapters.py:89,khóa gom nhóm và ghép theo lượt nằm ICU
-challenge2012,RecordID,raw_patient_hospital_*,unitdischargestatus,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:87; pipeline/source_adapters.py:107,khóa ghép với tệp kết quả điều trị
-challenge2012,RecordID,raw_patient_hospital_*,hospitaldischargestatus,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:87; pipeline/source_adapters.py:107,khóa ghép với tệp kết quả điều trị
-challenge2012,RecordID,raw_apache_hospital_*,patientunitstayid,truc_tiep,L4,pipeline/source_adapters.py:138; pipeline/source_adapters.py:84-85,mã lượt nằm ICU của nguồn
-challenge2012,GCS,raw_apache_hospital_*,gcs,truc_tiep,L4,sources/challenge2012.yaml:46; pipeline/source_adapters.py:74,giá trị thấp nhất trong 24 giờ đầu
-challenge2012,Time,raw_apache_hospital_*,gcs,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:74,cửa sổ 24 giờ đầu
-challenge2012,RecordID,raw_apache_hospital_*,gcs,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:74; pipeline/source_adapters.py:89,khóa gom nhóm và ghép theo lượt nằm ICU
-challenge2012,GCS,raw_apache_hospital_*,patientunitstayid,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:139,lọc dòng: lượt không có GCS trong 24 giờ đầu bị bỏ
-challenge2012,Time,raw_apache_hospital_*,patientunitstayid,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:74; pipeline/source_adapters.py:139,lọc dòng: lượt không có GCS trong 24 giờ đầu bị bỏ
-challenge2012,RecordID,raw_vital_hospital_*,patientunitstayid,truc_tiep,L4,pipeline/source_adapters.py:118,mã lượt nằm ICU của nguồn
-challenge2012,Time,raw_vital_hospital_*,observationoffset,truc_tiep,L4,sources/challenge2012.yaml:21; pipeline/source_adapters.py:47-48; pipeline/source_adapters.py:119,'hh:mm' đổi ra số phút
-challenge2012,HR,raw_vital_hospital_*,heartrate,truc_tiep,L4,sources/challenge2012.yaml:38; pipeline/source_adapters.py:117; pipeline/source_adapters.py:121-122,giá trị đầu tiên tại mỗi thời điểm đo
-challenge2012,MAP,raw_vital_hospital_*,systemicmean,truc_tiep,L4,sources/challenge2012.yaml:39; pipeline/source_adapters.py:117; pipeline/source_adapters.py:121-122,giá trị đầu tiên tại mỗi thời điểm đo
-challenge2012,SaO2,raw_vital_hospital_*,sao2,truc_tiep,L4,sources/challenge2012.yaml:40; pipeline/source_adapters.py:117; pipeline/source_adapters.py:121-122,giá trị đầu tiên tại mỗi thời điểm đo
-challenge2012,RespRate,raw_vital_hospital_*,respiration,truc_tiep,L4,sources/challenge2012.yaml:41; pipeline/source_adapters.py:117; pipeline/source_adapters.py:121-122,giá trị đầu tiên tại mỗi thời điểm đo
-challenge2012,Temp,raw_vital_hospital_*,temperature,truc_tiep,L4,sources/challenge2012.yaml:42; pipeline/source_adapters.py:117; pipeline/source_adapters.py:121-122,giá trị đầu tiên tại mỗi thời điểm đo
-challenge2012,RecordID,raw_vital_hospital_*,heartrate,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,Time,raw_vital_hospital_*,heartrate,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,RecordID,raw_vital_hospital_*,systemicmean,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,Time,raw_vital_hospital_*,systemicmean,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,RecordID,raw_vital_hospital_*,sao2,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,Time,raw_vital_hospital_*,sao2,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,RecordID,raw_vital_hospital_*,respiration,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,Time,raw_vital_hospital_*,respiration,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,RecordID,raw_vital_hospital_*,temperature,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,Time,raw_vital_hospital_*,temperature,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:117,khóa gom nhóm khi xoay bảng dài thành bảng rộng
-challenge2012,RecordID,raw_lab_hospital_*,patientunitstayid,truc_tiep,L4,pipeline/source_adapters.py:126,mã lượt nằm ICU của nguồn
-challenge2012,Time,raw_lab_hospital_*,labresultoffset,truc_tiep,L4,sources/challenge2012.yaml:21; pipeline/source_adapters.py:47-48; pipeline/source_adapters.py:126,'hh:mm' đổi ra số phút
-challenge2012,Creatinine,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:52; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Glucose,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:53; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,BUN,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:54; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Na,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:55; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,K,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:56; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,HCO3,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:57; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Lactate,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:58; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Mg,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:59; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Albumin,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:60; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Platelets,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:61; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,WBC,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:62; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,HCT,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:63; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,pH,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:64; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,PaCO2,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:65; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,PaO2,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:66; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Bilirubin,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:67; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,ALT,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:68; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,AST,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:69; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,ALP,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:70; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,TroponinI,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:71; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,TroponinT,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:72; pipeline/source_adapters.py:128,giá trị nhân hệ số scale (mặc định 1)
-challenge2012,Creatinine,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:52; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,Glucose,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:53; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,BUN,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:54; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,Na,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:55; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,K,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:56; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,HCO3,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:57; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,Lactate,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:58; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,Mg,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:59; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,Albumin,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:60; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,Platelets,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:61; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,WBC,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:62; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,HCT,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:63; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,pH,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:64; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,PaCO2,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:65; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,PaO2,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:66; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,Bilirubin,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:67; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,ALT,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:68; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,AST,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:69; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,ALP,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:70; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,TroponinI,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:71; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
-challenge2012,TroponinT,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:72; pipeline/source_adapters.py:125; pipeline/source_adapters.py:127,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,RecordID,raw_patient_hospital_*,patientunitstayid,truc_tiep,L4,sources/challenge2012.yaml:25; pipeline/source_adapters.py:109-110,mã lượt nằm ICU của nguồn
+challenge2012,Age,raw_patient_hospital_*,age,truc_tiep,L4,sources/challenge2012.yaml:26; pipeline/source_adapters.py:114,giá trị hợp lệ đầu tiên theo thời gian
+challenge2012,Weight,raw_patient_hospital_*,admissionweight,truc_tiep,L4,sources/challenge2012.yaml:28; pipeline/source_adapters.py:114,giá trị hợp lệ đầu tiên theo thời gian
+challenge2012,Height,raw_patient_hospital_*,admissionheight,truc_tiep,L4,sources/challenge2012.yaml:29; pipeline/source_adapters.py:114,giá trị hợp lệ đầu tiên theo thời gian
+challenge2012,Gender,raw_patient_hospital_*,gender,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:27; pipeline/source_adapters.py:114-116,mã 0 / 1 chỉ chọn nhãn Female / Male
+challenge2012,In-hospital_death,raw_patient_hospital_*,unitdischargestatus,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:33; pipeline/source_adapters.py:111-116,mã 0 / 1 chỉ chọn nhãn Alive / Expired (tệp kết quả điều trị)
+challenge2012,In-hospital_death,raw_patient_hospital_*,hospitaldischargestatus,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:34; pipeline/source_adapters.py:111-116,mã 0 / 1 chỉ chọn nhãn Alive / Expired (tệp kết quả điều trị)
+challenge2012,Time,raw_patient_hospital_*,age,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:130,thứ tự thời gian chọn lần đo đầu tiên
+challenge2012,RecordID,raw_patient_hospital_*,age,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:114,khóa gom nhóm và ghép theo lượt nằm ICU
+challenge2012,Time,raw_patient_hospital_*,gender,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:130,thứ tự thời gian chọn lần đo đầu tiên
+challenge2012,RecordID,raw_patient_hospital_*,gender,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:114,khóa gom nhóm và ghép theo lượt nằm ICU
+challenge2012,Time,raw_patient_hospital_*,admissionweight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:130,thứ tự thời gian chọn lần đo đầu tiên
+challenge2012,RecordID,raw_patient_hospital_*,admissionweight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:114,khóa gom nhóm và ghép theo lượt nằm ICU
+challenge2012,Time,raw_patient_hospital_*,admissionheight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:130,thứ tự thời gian chọn lần đo đầu tiên
+challenge2012,RecordID,raw_patient_hospital_*,admissionheight,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:101; pipeline/source_adapters.py:114,khóa gom nhóm và ghép theo lượt nằm ICU
+challenge2012,RecordID,raw_patient_hospital_*,unitdischargestatus,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:112; pipeline/source_adapters.py:133,khóa ghép với tệp kết quả điều trị
+challenge2012,RecordID,raw_patient_hospital_*,hospitaldischargestatus,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:112; pipeline/source_adapters.py:133,khóa ghép với tệp kết quả điều trị
+challenge2012,RecordID,raw_apache_hospital_*,patientunitstayid,truc_tiep,L4,pipeline/source_adapters.py:159; pipeline/source_adapters.py:109-110,mã lượt nằm ICU của nguồn
+challenge2012,GCS,raw_apache_hospital_*,gcs,truc_tiep,L4,sources/challenge2012.yaml:46; pipeline/source_adapters.py:99,giá trị thấp nhất trong 24 giờ đầu
+challenge2012,Time,raw_apache_hospital_*,gcs,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:99,cửa sổ 24 giờ đầu
+challenge2012,RecordID,raw_apache_hospital_*,gcs,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:99; pipeline/source_adapters.py:114,khóa gom nhóm và ghép theo lượt nằm ICU
+challenge2012,GCS,raw_apache_hospital_*,patientunitstayid,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:160,lọc dòng: lượt không có GCS trong 24 giờ đầu bị bỏ
+challenge2012,Time,raw_apache_hospital_*,patientunitstayid,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:99; pipeline/source_adapters.py:160,lọc dòng: lượt không có GCS trong 24 giờ đầu bị bỏ
+challenge2012,RecordID,raw_vital_hospital_*,patientunitstayid,truc_tiep,L4,pipeline/source_adapters.py:144,mã lượt nằm ICU của nguồn
+challenge2012,Time,raw_vital_hospital_*,observationoffset,truc_tiep,L4,sources/challenge2012.yaml:21; pipeline/source_adapters.py:72-73; pipeline/source_adapters.py:145,'hh:mm' đổi ra số phút
+challenge2012,HR,raw_vital_hospital_*,heartrate,truc_tiep,L4,sources/challenge2012.yaml:38; pipeline/source_adapters.py:143; pipeline/source_adapters.py:147-148,giá trị đầu tiên tại mỗi thời điểm đo
+challenge2012,MAP,raw_vital_hospital_*,systemicmean,truc_tiep,L4,sources/challenge2012.yaml:39; pipeline/source_adapters.py:143; pipeline/source_adapters.py:147-148,giá trị đầu tiên tại mỗi thời điểm đo
+challenge2012,SaO2,raw_vital_hospital_*,sao2,truc_tiep,L4,sources/challenge2012.yaml:40; pipeline/source_adapters.py:143; pipeline/source_adapters.py:147-148,giá trị đầu tiên tại mỗi thời điểm đo
+challenge2012,RespRate,raw_vital_hospital_*,respiration,truc_tiep,L4,sources/challenge2012.yaml:41; pipeline/source_adapters.py:143; pipeline/source_adapters.py:147-148,giá trị đầu tiên tại mỗi thời điểm đo
+challenge2012,Temp,raw_vital_hospital_*,temperature,truc_tiep,L4,sources/challenge2012.yaml:42; pipeline/source_adapters.py:143; pipeline/source_adapters.py:147-148,giá trị đầu tiên tại mỗi thời điểm đo
+challenge2012,RecordID,raw_vital_hospital_*,heartrate,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,Time,raw_vital_hospital_*,heartrate,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,RecordID,raw_vital_hospital_*,systemicmean,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,Time,raw_vital_hospital_*,systemicmean,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,RecordID,raw_vital_hospital_*,sao2,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,Time,raw_vital_hospital_*,sao2,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,RecordID,raw_vital_hospital_*,respiration,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,Time,raw_vital_hospital_*,respiration,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,RecordID,raw_vital_hospital_*,temperature,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,Time,raw_vital_hospital_*,temperature,gian_tiep,L4_liet_ke,pipeline/source_adapters.py:143,khóa gom nhóm khi xoay bảng dài thành bảng rộng
+challenge2012,RecordID,raw_lab_hospital_*,patientunitstayid,truc_tiep,L4,pipeline/source_adapters.py:152,mã lượt nằm ICU của nguồn
+challenge2012,Time,raw_lab_hospital_*,labresultoffset,truc_tiep,L4,sources/challenge2012.yaml:21; pipeline/source_adapters.py:72-73; pipeline/source_adapters.py:152,'hh:mm' đổi ra số phút
+challenge2012,Creatinine,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:52; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Glucose,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:53; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,BUN,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:54; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Na,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:55; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,K,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:56; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,HCO3,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:57; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Lactate,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:58; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Mg,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:59; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Albumin,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:60; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Platelets,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:61; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,WBC,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:62; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,HCT,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:63; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,pH,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:64; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,PaCO2,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:65; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,PaO2,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:66; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Bilirubin,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:67; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,ALT,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:68; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,AST,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:69; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,ALP,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:70; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,TroponinI,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:71; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,TroponinT,raw_lab_hospital_*,labresult,truc_tiep,L4,sources/challenge2012.yaml:72; pipeline/source_adapters.py:154,giá trị nhân hệ số scale (mặc định 1)
+challenge2012,Creatinine,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:52; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,Glucose,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:53; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,BUN,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:54; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,Na,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:55; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,K,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:56; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,HCO3,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:57; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,Lactate,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:58; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,Mg,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:59; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,Albumin,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:60; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,Platelets,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:61; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,WBC,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:62; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,HCT,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:63; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,pH,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:64; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,PaCO2,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:65; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,PaO2,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:66; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,Bilirubin,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:67; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,ALT,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:68; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,AST,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:69; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,ALP,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:70; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,TroponinI,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:71; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)
+challenge2012,TroponinT,raw_lab_hospital_*,labname,gian_tiep,L4_liet_ke,sources/challenge2012.yaml:72; pipeline/source_adapters.py:151; pipeline/source_adapters.py:153,tên tham số chỉ chọn tên xét nghiệm chuẩn (hằng)

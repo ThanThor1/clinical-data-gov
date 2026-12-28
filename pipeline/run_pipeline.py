@@ -17,8 +17,8 @@ Một lần chạy pipeline vận hành: raw -> standardized -> AI-ready trong C
     - vùng landing có tệp gốc chờ chuyển đổi (nguồn khác định dạng)
     - chưa từng chạy
 
-Các bước của MỘT lần chạy nằm ở đúng một chỗ: chay_mot_lan(). Vận hành (chay, lịch, Airflow, dashboard), run_demo.py,
-run_eval.py và kiểm thử đều gọi hàm này, nên cùng một luồng:
+Các bước của MỘT lần chạy nằm ở đúng một chỗ: chay_mot_lan(). Vận hành (chay, lịch, Airflow, dashboard), run_demo.py
+và kiểm thử đều gọi hàm này, nên cùng một luồng:
 
     0. tệp gốc -> raw        (pipeline/chuyen_doi_nguon.py) chuyển các đợt tệp gốc trong vùng landing về lược đồ chuẩn
     1. raw -> standardized   (pipeline/standardize.py)    gate1 (cấu trúc) + gate2 (giá trị) trên TỪNG LÔ raw

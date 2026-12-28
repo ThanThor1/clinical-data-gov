@@ -124,7 +124,7 @@ của pipeline chuyển từ EAV sang schema raw.
 
 #### Sau khi chuẩn hóa (tầng standardized, bảng Delta Lake)
 
-Ở lần chạy này, **2.238 lô được nhận, 6 lô bị chặn** (các lô bị gây lỗi giả lập trong kịch bản demo).
+Ở lần chạy này, **2.238 lô được nhận, 6 lô bị chặn** (6 lô kém chất lượng **có sẵn** trong eICU, không phải lỗi giả lập).
 
 | Bảng | Số dòng | Mỗi dòng là | Cột |
 |---|---|---|---|
@@ -150,8 +150,7 @@ Thay đổi so với đầu vào:
 
 Ba bảng chính hiện hành là các bảng **tổng quát, không đặc trưng hóa cho một bài toán cụ thể**. Số dòng thay đổi theo
 các lô được nhận ở mỗi lần chạy; grain và tập cột được xác định trong `../../contracts/ai_ready_encounters.yaml`,
-`contracts/ai_ready_vitals.yaml` và `contracts/ai_ready_labs.yaml`. Hợp đồng `ai_ready_mortality_24h.yaml` còn trong repo
-như tài liệu cũ nhưng `pipeline/build_ai_ready.py` không còn tạo bảng `ai_ready_mortality_24h`.
+`contracts/ai_ready_vitals.yaml` và `contracts/ai_ready_labs.yaml`.
 
 | Bảng | Grain (mỗi dòng) | Cột chính / ý nghĩa |
 |---|---|---|
@@ -831,7 +830,7 @@ Tài liệu này bao quát các module xử lý pipeline; theo phạm vi đã th
 | Thành phần | Nhiệm vụ trong luồng |
 |---|---|
 | `../../pipeline/split_hospitals.py` | Bước giả lập cho eICU: đọc CSV gộp ở `../../data/01_landing`, chia theo `hospitalid`, gắn lab/vitals/APACHE với viện qua `patientunitstayid`, ghi các CSV staging. Có thể dùng `--top`; xóa các thư mục `hospital_*` staging cũ trước khi tạo lại. |
-| `../../pipeline/source_adapters.py` | Đọc `sources/*.yaml`; bỏ qua nguồn `csv_wide` đã theo schema, chuyển nguồn `eav_long` như Challenge 2012 từ tar EAV sang `patient.csv`, `vitalPeriodic.csv`, `lab.csv` và APACHE tùy cấu hình. Dùng `pandas`; xử lý giá trị thiếu/mã, đổi `hh:mm` sang phút, ánh xạ nhãn/biến; ví dụ GCS dùng giá trị thấp nhất trong 24 giờ đầu theo cấu hình nguồn. Hàm chuyển đổi tính trên bộ nhớ, dùng chung cho `chuyen_doi_nguon.py` (vận hành) và `main()` ghi ra staging (chỉ `run_eval.py` / `experiments/`). |
+| `../../pipeline/source_adapters.py` | Đọc `sources/*.yaml`; bỏ qua nguồn `csv_wide` đã theo schema, chuyển nguồn `eav_long` như Challenge 2012 từ tar EAV sang `patient.csv`, `vitalPeriodic.csv`, `lab.csv` và APACHE tùy cấu hình. Dùng `pandas`; xử lý giá trị thiếu/mã, đổi `hh:mm` sang phút, ánh xạ nhãn/biến; ví dụ GCS dùng giá trị thấp nhất trong 24 giờ đầu theo cấu hình nguồn. Hàm chuyển đổi tính trên bộ nhớ, dùng chung cho `chuyen_doi_nguon.py` (vận hành) và `main()` ghi ra staging (chỉ `experiments/`). |
 | `../../pipeline/chuyen_doi_nguon.py` | Bước đầu của mỗi lần chạy: lấy các đợt tệp gốc `RECEIVED` trong vùng landing, đối chiếu SHA-256, chuyển đổi, ghi raw, đăng ký như một đợt gửi, đổi status `CONVERTED` / `FAILED`. `--lam-lai` yêu cầu chuyển lại một đợt. |
 | `../../pipeline/xem_chuyen_doi.py` | In vài dòng gốc của một lượt nằm và các dòng tương ứng ở 4 tệp chuẩn, để trình bày trước và sau. |
 | `../../pipeline/split_snapshots.py` | Chia ID lượt ICU của mỗi viện thành ba mảng bằng `numpy.array_split`, đưa patient và các event liên quan vào cùng đợt; tạo tên thư mục giả lập cách nhau 6 giờ và ghi qua `../../lake`. Xóa các thư mục `hospital_*` raw cũ trước khi chạy. |

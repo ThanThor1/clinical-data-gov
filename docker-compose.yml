@@ -14,7 +14,7 @@
 #     airflow           : DAG chạy pipeline định kỳ, mỗi bước một task, chỉ chạy khi có đợt mới (profile "airflow",
 #                         http://localhost:8088)
 #     scheduler         : thay cho Airflow khi không cần giao diện (profile "scheduler") - KHÔNG bật cùng airflow
-#     pipeline          : kịch bản demo có kiểm soát (run_demo.py) và đo đánh giá (run_eval.py): cần các bước lặp lại
+#     pipeline          : kịch bản demo có kiểm soát (run_demo.py): cần các bước lặp lại
 #                         được, không ngẫu nhiên (profile "pipeline") - không chạy cùng lúc với simulator
 #     spark-master, spark-worker-1, spark-worker-2 : cụm Spark standalone (profile "cluster")
 #   Pipeline gửi governance-api HỒ SƠ / SỐ LIỆU TỔNG HỢP của từng lô (không gửi dữ liệu bệnh nhân), sự kiện
@@ -35,7 +35,6 @@
 #   docker compose run --rm -e SPARK_MASTER=spark://spark-master:7077 pipeline
 #   docker compose --profile cluster down
 #
-#   docker compose run --rm pipeline python run_eval.py  # đánh giá
 #   docker compose up -d dashboard
 #
 #   # Chạy định kỳ: cứ LICH_MOI_PHUT phút (mặc định 15) kiểm tra, có file raw mới / code đổi thì chạy pipeline

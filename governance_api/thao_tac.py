@@ -17,7 +17,7 @@ from typing import Callable, Optional
 
 from catalog_access import access, audit, catalog
 from catalog_access.auth import authenticate
-from governance import (catalog_reconcile, config_admin, config_store, contracts, gates, lineage, openlineage_ingest,
+from governance import (catalog_reconcile, config_admin, contracts, gates, lineage, openlineage_ingest,
                         pipeline_drift, profiling, provenance, readiness, schema_registry, sources, tiep_nhan,
                         tiep_nhan_goc, violation_engine)
 

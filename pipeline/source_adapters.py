@@ -4,7 +4,7 @@ khai báo trong sổ đăng ký nguồn (sources/*.yaml, đọc bằng governanc
 
 bang_tu_tep_goc() là hàm chuyển đổi duy nhất, tính trên bộ nhớ. Hai nơi dùng:
   - vận hành: pipeline/chuyen_doi_nguon.py chuyển từng đợt TỆP GỐC bệnh viện gửi vào vùng landing, ghi thẳng raw;
-  - đo đánh giá (run_eval.py, experiments/): main() dưới đây chuyển cả bộ dữ liệu tải về một lần, ghi ra staging.
+  - thực nghiệm (experiments/): main() dưới đây chuyển cả bộ dữ liệu tải về một lần, ghi ra staging.
 
 main() ghi vào data/02_staging/hospital_<mã>/{patient,lab,vitalPeriodic}.csv (+ apacheApsVar.csv khi nguồn
 có khai báo `apache`) giống phần của eICU

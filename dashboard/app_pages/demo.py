@@ -6,9 +6,11 @@ import chung
 import van_hanh
 from governance_client.cong import get_readiness_reports
 
-st.title("Demo trực tiếp", icon=":material/science:")
-st.caption("Giả lập lỗi dữ liệu của một bệnh viện, chạy pipeline để xem hệ thống phát hiện, chặn và chỉ ra "
-           "bảng AI-ready bị ảnh hưởng. Dữ liệu gốc được sao lưu để khôi phục bằng một nút bấm.")
+chung.dau_trang("Demo trực tiếp", ":material/science:", "Gây lỗi giả lập ở một bệnh viện, chạy pipeline, xem hệ thống chặn lô lỗi rồi khôi phục.",
+                "**gate1:** kiểm tra cấu trúc của lô (tên cột, kiểu dữ liệu).\n\n"
+                "**gate2:** kiểm tra giá trị của lô.\n\n"
+                "**gate3:** kiểm tra cả bộ dữ liệu trước khi lên AI-ready.\n\n"
+                "Dữ liệu gốc được sao lưu trước khi gây lỗi và khôi phục được bất cứ lúc nào.")
 
 if not chung.vai_tro().get("can_write"):
     st.info("Chỉ kỹ sư dữ liệu được gây lỗi giả lập và chạy pipeline.", icon=":material/lock:")
@@ -34,53 +36,38 @@ if not any(vien_cho.values()):
     st.stop()
 
 # ---------------------------------------------------------------------------
-# Hàng trên: Bước 1 (Gây lỗi) & Bước 2 (Chạy pipeline) cạnh nhau
+# Bước 1 (gây lỗi) và bước 2 (chạy pipeline) cạnh nhau
 # ---------------------------------------------------------------------------
-col_loi, col_chay = st.columns([1.7, 1], gap="medium")
+col_loi, col_chay = st.columns([2, 1], gap="medium")
 
 with col_loi:
     with st.container(border=True, height="stretch"):
-        st.subheader(":primary-badge[1] Chọn tình huống & làm hỏng dữ liệu", divider=False)
+        chung.phan("Bước 1. Gây lỗi giả lập", "Chọn một lỗi thường gặp để thử hệ thống.")
         ten = {k: v[0] for k, v in van_hanh.TINH_HUONG.items()}
-        loai = st.segmented_control("Tình huống", list(ten), format_func=ten.get, default="doi_ten", required=True,
-                                    key="demo_loai", label_visibility="collapsed")
+        loai = st.pills("Loại lỗi", list(ten), format_func=ten.get, default="doi_ten", required=True, key="demo_loai")
         ten_loi, mo_ta, cong, khong_gov = van_hanh.TINH_HUONG[loai]
         vien = vien_cho[loai]
-        st.markdown(f"**Bệnh viện {vien}**, đợt gửi thứ 3: {mo_ta}")
-        st.markdown(f":material/shield: Cổng sẽ bắt: :blue-badge[{van_hanh.TEN_CONG[cong]}] · "
-                    f":material/visibility_off: :gray[{khong_gov}]")
+        for nhan, noi_dung in (("Nơi gây lỗi", f"Bệnh viện {vien}, đợt gửi thứ 3"), ("Thay đổi", mo_ta),
+                               ("Cổng phát hiện", van_hanh.TEN_CONG[cong]), ("Hậu quả nếu lọt", khong_gov)):
+            c_nhan, c_nd = st.columns([1, 3.2], gap="small")
+            c_nhan.markdown(f"**{nhan}**")
+            c_nd.markdown(noi_dung)
         if vien in dang_loi:
-            st.warning(f"Viện {vien} đang có lỗi giả lập. Khôi phục trước khi gây lỗi khác cho viện này.",
+            st.warning(f"Bệnh viện {vien} đang có lỗi giả lập. Khôi phục dữ liệu gốc trước khi gây lỗi khác.",
                        icon=":material/warning:")
         elif st.button(f"Làm hỏng dữ liệu viện {vien}", type="primary", icon=":material/bug_report:",
-                       width="stretch", disabled=dang_chay):
+                       disabled=dang_chay):
             with st.spinner("Đang sửa file của đợt 3 (bản gốc được sao lưu)..."):
                 van_hanh.gay_loi(loai, vien)
             st.session_state["demo_thong_bao"] = (f"Đã gây lỗi '{ten_loi}' cho viện {vien}. "
                                                   "Bước tiếp theo: chạy pipeline.")
             st.rerun()
 
-        if dang_loi:
-            st.markdown("**Dữ liệu raw đang có lỗi giả lập**")
-            for v, l in dang_loi.items():
-                with st.container(horizontal=True, vertical_alignment="center"):
-                    st.markdown(f":red-badge[:material/bug_report: Viện {v}] "
-                                f"{van_hanh.TINH_HUONG.get(l, ('lỗi giả lập (gây từ run_demo / dòng lệnh)',))[0]}",
-                                width="stretch")
-                    if st.button("Khôi phục dữ liệu gốc", key=f"demo_go_{v}", icon=":material/restore:",
-                                 disabled=dang_chay):
-                        van_hanh.go_loi(v)
-                        st.session_state["demo_thong_bao"] = (f"Đã khôi phục dữ liệu gốc của viện {v}. Chạy pipeline để "
-                                                              "lô qua cổng và sự cố tự chuyển sang Đã xử lý.")
-                        st.rerun()
-        else:
-            st.caption(":green[:material/check_circle:] Dữ liệu raw hiện đúng như bệnh viện gửi (không có lỗi giả lập).")
-
 with col_chay:
     with st.container(border=True, height="stretch"):
-        st.subheader(":primary-badge[2] Chạy pipeline", divider=False)
-        st.markdown("Raw → **gate1 + gate2** → Standardized → **gate3** → AI-ready, trên toàn bộ 187 nguồn gửi.")
-        st.caption("Mất khoảng 1,5 phút; trong lúc chờ có thể sang trang khác, thanh bên trái báo tiến độ.")
+        chung.phan("Bước 2. Chạy pipeline", "Cho dữ liệu đi qua các cổng kiểm định.")
+        so_nguon = len({b.rsplit("_hospital_", 1)[1] for b in chung.bang_tang() if "_hospital_" in b})
+        st.markdown(f"Kiểm định và dựng lại dữ liệu của {so_nguon} đơn vị gửi. Thời gian khoảng 1,5 phút.")
         if st.button("Chạy pipeline", type="primary", icon=":material/play_arrow:", width="stretch",
                      disabled=dang_chay):
             mo_ta = ("dashboard: " + ", ".join(f"viện {v} {van_hanh.TINH_HUONG.get(l, ('lỗi',))[0].lower()}"
@@ -88,15 +75,26 @@ with col_chay:
             if van_hanh.chay_pipeline(mo_ta, chung.nguoi_dung()):
                 st.session_state["_pipeline_dang_chay"] = True
                 st.rerun()
+        st.markdown("**Lỗi giả lập đang có**")
+        if not dang_loi:
+            st.markdown(":green[:material/check_circle:] Không có. Dữ liệu đúng như bệnh viện gửi.")
+        for v, l in dang_loi.items():
+            st.markdown(f":red-badge[Viện {v}] {van_hanh.TINH_HUONG.get(l, ('Lỗi gây từ run_demo hoặc dòng lệnh',))[0]}")
+            if st.button("Khôi phục dữ liệu gốc", key=f"demo_go_{v}", icon=":material/restore:", width="stretch",
+                         disabled=dang_chay):
+                van_hanh.go_loi(v)
+                st.session_state["demo_thong_bao"] = (f"Đã khôi phục dữ liệu gốc của viện {v}. Chạy pipeline để "
+                                                      "lô qua cổng và sự cố chuyển sang Đã xử lý.")
+                st.rerun()
 
 # ---------------------------------------------------------------------------
-# Bước 3: kết quả lần chạy gần nhất (hiện ngay bên dưới không cần cuộn)
+# Bước 3: kết quả lần chạy gần nhất
 # ---------------------------------------------------------------------------
 with st.container(border=True):
-    st.subheader(":primary-badge[3] Xem hệ thống đã làm gì", divider=False)
+    chung.phan("Bước 3. Xem kết quả", "Kiểm tra lô lỗi đã bị chặn và bảng AI-ready vẫn an toàn.")
     cac_lan = [r for r in chung.lan_chay(limit=20) if r["status"] != "RUNNING"]
     if not cac_lan:
-        st.caption("Chưa có lần chạy nào.")
+        st.markdown("Chưa có lần chạy nào.")
         st.stop()
     r = cac_lan[0]
     from collections import Counter
@@ -108,36 +106,36 @@ with st.container(border=True):
     bao_cao = {x["table_name"]: x["report"] for x in get_readiness_reports(limit=20)
                if x["report"].get("run_id") == r["run_id"]}
 
-    st.markdown(f"Lần chạy **{r['started_at']}** · {chung.TRANG_THAI_LAN_CHAY.get(r['status'], r['status'])} · "
-                f":gray[{r['note']}]")
+    st.markdown(f"Lần chạy gần nhất: **{chung.gio(r['started_at'])}** · {chung.TRANG_THAI_LAN_CHAY.get(r['status'], r['status'])}"
+                + (f" · {r['note']}" if r["note"] else ""))
     m1, m2, m3 = st.columns(3)
-    m1.metric("Lô qua cổng", f"{so_lo.get('ACCEPTED', 0):,}", border=True, height="stretch")
-    m2.metric("Lô bị chặn", f"{so_lo.get('BLOCKED', 0):,}", border=True, height="stretch",
-              help="Lô vi phạm không lên tầng standardized; các lô khác vẫn đi tiếp")
-    m3.metric("Bảng AI-ready được cập nhật",
-              f"{sum(b['dat'] for b in bao_cao.values())} / {len(bao_cao)}" if bao_cao else "–", border=True,
-              height="stretch", help="Bảng không qua gate3 thì giữ nguyên phiên bản đạt trước đó")
+    bi_chan = so_lo.get("BLOCKED", 0)
+    dat = sum(b["dat"] for b in bao_cao.values())
+    chung.the_so(m1, "Lô qua cổng", f"{so_lo.get('ACCEPTED', 0):,}", "Được đưa lên Standardized")
+    chung.the_so(m2, "Lô bị chặn", f"{bi_chan:,}", "Giữ lại ở tầng Raw" if bi_chan else "Không có lô lỗi")
+    chung.the_so(m3, "Bảng AI-ready cập nhật", f"{dat} / {len(bao_cao)}" if bao_cao else "–",
+                 "Chưa tới bước này" if not bao_cao else "Qua kiểm định gate3" if dat == len(bao_cao)
+                 else "Bảng bị chặn giữ bản cũ")
 
     mau = "|".join(f"hospital_{v}/" for v in dang_loi)
     lien_quan = chan[chan["batch"].fillna("").str.contains(mau) | chan["details"].fillna("").str.contains(mau)
                      ] if dang_loi else chan.iloc[0:0]
     if not lien_quan.empty:
-        st.markdown("**Lỗi vừa gây đã bị chặn**")
+        st.markdown("**Lỗi giả lập đã bị chặn**")
     elif dang_loi:
-        st.caption("Lần chạy gần nhất không chặn lô nào của viện đang có lỗi: lần chạy đó diễn ra trước khi gây lỗi "
-                   "(bấm **Chạy pipeline**), hoặc thay đổi đã được kỹ sư duyệt.")
+        st.markdown("Lần chạy này không chặn lô nào của viện đang có lỗi: pipeline chưa chạy lại sau khi gây lỗi, "
+                    "hoặc thay đổi đã được kỹ sư duyệt.")
     for _, v in lien_quan.iterrows():
         with st.container(border=True):
-            st.markdown(f"{chung.huy_hieu_muc_do(v['severity'])} **{chung.ten_loi(v['error_type'])}** · "
-                        f"bảng `{v['affected_table']}`" + (f" · lô `{v['batch']}`" if v["batch"] else ""))
-            st.caption(v["details"])
-            if v["affected_ai_table"]:
-                st.markdown(":material/arrow_downward: Bảng AI-ready được bảo vệ: "
-                            + ", ".join(f"`{b}`" for b in v["affected_ai_table"].split(",")))
-            st.markdown(f":material/build: {chung.cach_xu_ly(v['error_type'])}")
+            st.markdown(f"{chung.huy_hieu_muc_do(v['severity'])} **{chung.ten_loi(v['error_type'])}**")
+            st.markdown(f"**Nơi xảy ra:** {v['affected_table']}" + (f", lô {v['batch']}" if v["batch"] else "")
+                        + f"  \n**Chi tiết:** {chung.de_doc(v['details'])}"
+                        + (f"  \n**Bảng AI-ready được bảo vệ:** {v['affected_ai_table'].replace(',', ', ')}"
+                           if v["affected_ai_table"] else "")
+                        + f"  \n**Cách xử lý:** {chung.cach_xu_ly(v['error_type'])}")
     if not dang_loi and not chan.empty:
-        st.caption(f"Lần chạy này có {len(chan)} lỗi chặn khác (lỗi có sẵn của dữ liệu thật).")
+        st.markdown(f"Lần chạy này có {len(chan)} lỗi chặn khác, có sẵn trong dữ liệu thật.")
     with st.container(horizontal=True):
-        chung.lien_ket("su_co.py", "Xem và xử lý ở trang Sự cố")
-        chung.lien_ket("du_lieu_ai.py", "Báo cáo AI-ready")
-        chung.lien_ket("lich_su.py", "Lần chạy này tạo từ lô nào")
+        chung.lien_ket("su_co.py", "Xử lý sự cố")
+        chung.lien_ket("du_lieu_ai.py", "Báo cáo kiểm định")
+        chung.lien_ket("lich_su.py", "Các lô của lần chạy")

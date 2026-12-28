@@ -1,7 +1,7 @@
 # Hướng dẫn chi tiết
 
 Tài liệu đầy đủ của hệ thống quản trị dữ liệu lâm sàng đa bệnh viện: kiến trúc, luồng dữ liệu, cài đặt, chạy,
-triển khai Docker, cấu hình, vận hành, kết quả đánh giá và hạn chế. Phần giới thiệu ngắn và cách chạy nhanh nằm ở
+triển khai Docker, cấu hình, vận hành, đánh giá và hạn chế. Phần giới thiệu ngắn và cách chạy nhanh nằm ở
 [README.md](../README.md).
 
 ## Mục lục
@@ -13,7 +13,7 @@ triển khai Docker, cấu hình, vận hành, kết quả đánh giá và hạn
 5. [Triển khai bằng Docker](#5-triển-khai-bằng-docker-nền-tảng--cụm-spark)
 6. [Cấu hình](#6-cấu-hình)
 7. [Vận hành](#7-vận-hành)
-8. [Kết quả đánh giá](#8-kết-quả-đánh-giá-python-run_evalpy)
+8. [Đánh giá](#8-đánh-giá)
 9. [Hạn chế](#9-hạn-chế)
 
 ---
@@ -120,7 +120,7 @@ Spark chạy local[*] trên một máy, hoặc trên cụm Spark standalone (1 m
 
 **Một luồng chạy duy nhất.** Các bước của một lần chạy chỉ định nghĩa ở `pipeline/run_pipeline.py::chay_mot_lan`:
 (0) tệp gốc trong vùng landing → raw, (1) raw → standardized, (2) standardized → AI-ready, (3) tra lại bảng AI-ready bị ảnh hưởng cho vi phạm của lần chạy,
-(4) đối chiếu catalog với kho. Lịch chạy, Airflow, nút chạy trên dashboard, `run_demo.py`, `run_eval.py` và kiểm thử
+(4) đối chiếu catalog với kho. Lịch chạy, Airflow, nút chạy trên dashboard, `run_demo.py` và kiểm thử
 đều gọi hàm này. Mỗi cổng chỉ chạy ở một chỗ: gate1 + gate2 trên từng lô raw (bước 1), gate3 trên từng bảng AI-ready
 (bước 2).
 
@@ -161,7 +161,7 @@ Xem trước và sau của một lượt nằm ICU (in dữ liệu bệnh nhân 
 python -m pipeline.xem_chuyen_doi --ma 132539 --so-dong 10
 ```
 
-`run_eval.py` và `experiments/` vẫn chuyển cả bộ dữ liệu một lần ra staging bằng `python -m pipeline.source_adapters` như
+`experiments/` vẫn chuyển cả bộ dữ liệu một lần ra staging bằng `python -m pipeline.source_adapters` như
 trước, để kết quả đo cũ không đổi. Hai cách dùng chung một hàm chuyển đổi và cho giá trị giống nhau
 (`pipeline/tests/test_chuyen_doi_nguon.py`).
 
@@ -193,7 +193,6 @@ simulator/        HỆ SINH THÁI – bộ giả lập bệnh viện: vài phút
                   rồi gửi lại bản đúng), mỗi viện một tài khoản; chỉ ghi tệp
 orchestration/    DAG Airflow (mỗi bước pipeline một task) + ảnh Airflow; script khởi tạo MinIO (bucket, tài khoản viện)
 run_demo.py       chạy toàn bộ kịch bản demo bằng một lệnh
-run_eval.py       đo số liệu đánh giá (dùng cho báo cáo)
 */tests/          kiểm thử (pytest)
 ```
 
@@ -386,20 +385,20 @@ streamlit run dashboard/app.py            # http://localhost:8501
 
 Đây là mật khẩu demo, **đổi khi triển khai thật**: đăng nhập bằng `engineer_alice`, vào trang **Cấu hình →
 Phân quyền → Người dùng**, đặt lại mật khẩu từng tài khoản.
-Dashboard nhiều trang (`st.navigation`, mã ở `dashboard/app_pages/`), mỗi trang trả lời câu hỏi của một nhóm người xem;
+Dashboard nhiều trang (`st.navigation`, mã ở `dashboard/app_pages/`), mỗi trang phục vụ một nhóm người xem;
 menu hiện theo vai trò (khách chỉ thấy Tổng quan, Danh mục, Quyền của tôi; chỉ kỹ sư thấy Nhật ký audit và Cấu hình):
 
-| Trang | Trả lời câu hỏi |
+| Trang | Nội dung |
 |---|---|
-| Tổng quan | Hệ thống có ổn không? Dữ liệu AI-ready dùng được chưa? Việc gì cần xử lý (kèm cách xử lý)? Biểu đồ lỗi chặn theo lần chạy và sự cố đang mở theo loại |
+| Tổng quan | Tình trạng hệ thống, luồng dữ liệu qua ba tầng, việc cần xử lý (kèm cách xử lý), bảng AI-ready, các lần chạy gần đây và biểu đồ lỗi chặn theo lần chạy |
 | Demo trực tiếp (chỉ kỹ sư) | Chọn một tình huống lỗi (đổi tên cột, xóa cột, sai kiểu, giá trị phi lý, thiếu giá trị, sai đơn vị đo) → làm hỏng đợt 3 của một viện → chạy pipeline ở nền → xem lỗi bị chặn ở cổng nào, bảng AI nào được bảo vệ → khôi phục dữ liệu gốc. Có kịch bản trình bày 5 phút |
-| Dữ liệu AI-ready | Bảng có qua gate3 không, cần lưu ý gì khi dùng (danh tính, học máy), nhãn theo nhóm, datasheet (tải JSON) |
-| Danh mục dữ liệu | Có những bảng nào, của ai, hợp đồng nào, cột nào nhạy cảm, cấu trúc thực tế; tab *Nguồn và ánh xạ*: tham số gốc → cột chuẩn, cách đổi giá trị, cột khác nghĩa, các đợt gửi tệp gốc kèm trạng thái chuyển đổi |
-| Quyền của tôi | Tôi được đọc tầng nào, cột nào bị ẩn; đọc thử một bảng qua lớp phân quyền |
-| Sự cố & vi phạm | Cái gì đang hỏng (gom theo loại, kèm việc cần làm), ở viện / lô nào, ảnh hưởng bảng AI nào; duyệt đổi tên cột, duyệt thay đổi code |
-| Nguồn gốc (lineage) | Một biến AI-ready đến từ đâu (sơ đồ Graphviz); một cột nguồn hỏng thì ảnh hưởng gì |
-| Lịch sử tạo dữ liệu | Bảng tạo khi nào, từ bao nhiêu lô / viện, kiểm tra checksum, time travel Delta, các lần chạy; các đợt bệnh viện đã gửi kèm kết quả cổng (chỉ kỹ sư) |
-| Nhật ký audit | Sổ có toàn vẹn không, ai đã làm gì |
+| Dữ liệu AI-ready | Kết quả gate3, lưu ý khi dùng (danh tính, học máy), nhãn theo nhóm, datasheet (tải JSON) |
+| Danh mục dữ liệu | Các bảng, đơn vị phụ trách, hợp đồng, cột nhạy cảm, cấu trúc thực tế; tab *Nguồn và ánh xạ*: tham số gốc → cột chuẩn, cách đổi giá trị, cột khác nghĩa, các đợt gửi tệp gốc kèm trạng thái chuyển đổi |
+| Quyền của tôi | Các tầng được đọc, quyền xem cột nhạy cảm; đọc thử một bảng qua lớp phân quyền |
+| Sự cố & vi phạm | Sự cố đang mở theo loại kèm việc cần làm, nơi xảy ra, bảng AI-ready bị ảnh hưởng; duyệt đổi tên cột, duyệt thay đổi code |
+| Nguồn gốc (lineage) | Truy ngược nguồn gốc của một biến AI-ready (sơ đồ Graphviz); phân tích ảnh hưởng của một cột nguồn; bảng ánh xạ cột |
+| Lịch sử tạo dữ liệu | Phiên bản bảng, số lô / đơn vị gửi, kiểm tra checksum, lịch sử phiên bản Delta, các lần chạy; các đợt bệnh viện đã gửi kèm kết quả cổng (chỉ kỹ sư) |
+| Nhật ký audit | Tính toàn vẹn của sổ, hành động của người dùng và pipeline |
 | Cấu hình | Sửa hợp đồng, sổ nguồn, phân quyền có phiên bản (kiểm tra, so sánh, khôi phục); quản lý tài khoản (chỉ kỹ sư dữ liệu) |
 
 Thanh bên của mọi trang báo pipeline đang chạy hay đang nghỉ (tự làm mới 3 giây một lần, kể cả lần chạy từ lịch /
@@ -411,16 +410,7 @@ và dòng audit giống hệt khi đọc từ code. Dashboard đọc bảng Delt
 
 ### 4.4. Đánh giá
 
-```bash
-python run_eval.py                        # đầy đủ (API trong tiến trình, khoảng 1,5 giờ vì E3 đo 3 lần mỗi phép)
-python run_eval.py --nhanh                # bỏ phép đo theo số core / số viện
-python run_eval.py --out ket_qua_eval     # ghi thêm CSV + tong_hop.json
-python run_eval.py --api-rieng postgresql://gov:gov@127.0.0.1:55432/postgres --out ket_qua_eval
-                                          # API chạy tiến trình riêng trên PostgreSQL, OpenLineage gửi qua http
-```
-
-Mỗi môi trường đánh giá dùng một tiền tố riêng `danh_gia/<mã>` trong bucket MinIO (xóa khi xong) và DB tạm, không đụng
-dữ liệu demo hay `metadata.db` thật.
+Cách chạy các thực nghiệm của báo cáo: xem [experiments/README.md](../experiments/README.md).
 
 ### 4.5. Chạy định kỳ (vận hành)
 
@@ -483,7 +473,7 @@ Hai chế độ, **không chạy cùng lúc** (cùng ghi một kho, một metada
 | Chế độ | Dùng khi | Dịch vụ |
 |---|---|---|
 | Vận hành liên tục (mục 5.1) | xem dữ liệu chảy: bệnh viện gửi, pipeline định kỳ, vi phạm mở rồi tự đóng | `hospital-simulator` + `airflow` (hoặc `scheduler`) |
-| Kịch bản có kiểm soát | thuyết trình từng bước lặp lại được, đo số liệu cho báo cáo | container `pipeline`: `run_demo.py`, `run_eval.py` |
+| Kịch bản có kiểm soát | thuyết trình từng bước lặp lại được | container `pipeline`: `run_demo.py` |
 
 ```bash
 cp .env.example .env      # đặt GOVERNANCE_SERVICE_TOKEN, mật khẩu PostgreSQL / MinIO
@@ -499,8 +489,6 @@ docker compose run --rm pipeline                         # = python run_demo.py
 docker compose --profile cluster up -d                   # giao diện master: http://localhost:8080
 docker compose run --rm -e SPARK_MASTER=spark://spark-master:7077 pipeline
 docker compose --profile cluster down
-
-docker compose run --rm -e GOVERNANCE_API_URL= pipeline python run_eval.py   # đánh giá (API trong tiến trình, DB tạm)
 ```
 
 - `metadata-db` không mở cổng ra máy: chỉ `governance-api` đọc / ghi metadata. Pipeline, bộ lập lịch, dashboard
@@ -789,26 +777,9 @@ Không chạy `VACUUM` trên bảng Delta nếu còn muốn kiểm tra lại phi
 
 ---
 
-## 8. Kết quả đánh giá (`python run_eval.py`)
+## 8. Đánh giá
 
-Đo ngày 14–15/12/2026 trên toàn bộ dữ liệu: 186 bệnh viện eICU + nguồn Challenge 2012 (187 nguồn gửi), 561 đợt gửi,
-2.244 lô; laptop AMD Ryzen 5 6600H (6 nhân / 12 luồng, 14 GiB RAM), Spark `local[*]`; governance-api chạy tiến trình
-riêng trên PostgreSQL 16, OpenLineage gửi sự kiện qua http (`--api-rieng`); cả lần đánh giá 4.659,3 s. Kết quả chi
-tiết (CSV + `tong_hop.json`): ghi vào thư mục `--out`, ví dụ `ket_qua_eval/`. Mỗi phép đo E3 chạy 3 lần, báo trung vị.
-
-| Phép đo | Kết quả |
-|---|---|
-| E1. Dữ liệu thật, hai hệ thống nguồn | 2.238 / 2.244 lô qua cổng 1/2; chặn 6 lô vital kém chất lượng có sẵn của eICU (3 PLAUSIBILITY, 3 COMPLETENESS); 218 cảnh báo; 0 cảnh báo đối chiếu danh mục; standardized: patients 6.520, labs 672.577, vitals 1.867.954 dòng; AI-ready: `ai_ready_encounters` 6.520, `ai_ready_vitals` 1.867.954, `ai_ready_labs` 672.577 – **gate3 cả 3 bảng đạt**, 0 chặn; 12.733 cạnh lineage tự động, 0 lần dùng danh sách viết tay |
-| E2. 6 loại lỗi dữ liệu giả lập – có governance | phát hiện đúng loại 6/6, chặn đúng lô 6/6, chỉ ra đúng bảng AI-ready 6/6, **0 dòng nhiễm bẩn** trên cả 3 bảng gold; cái giá: dòng của lô bị chặn bị loại (0 – 6.038 dòng tùy lỗi); glucose gửi theo mmol/L (đúng từng dòng) chỉ gate3 bắt được (không ghi `ai_ready_labs`) |
-| E2. – không governance (Spark đọc CSV theo vị trí, không cổng) | 5/6 lỗi ảnh hưởng AI-ready, đều **âm thầm**: nhịp tim 500 (157 dòng `ai_ready_vitals` sai), glucose mmol/L (146 dòng `ai_ready_labs` sai), xóa cột (8 dòng sai, 8 mất giá trị), đổi kiểu và thiếu cân nặng (9 và 3 dòng mất giá trị); đổi tên cột bị che vì Spark khớp theo vị trí |
-| E7. 2 lỗi **pipeline** giả lập (cân nặng sang pound, đảo trạng thái ra viện) | cổng hợp đồng bắt 0/2; lỗi pound do bộ phát hiện lệch đầu ra chặn (`PIPELINE_OUTPUT_DRIFT` BREAKING); đảo trạng thái ra viện (cột chuỗi, bộ phát hiện lệch không thấy) do gate3 chặn (`LABEL_INTEGRITY` BREAKING trên `ai_ready_encounters`); **0 dòng nhiễm bẩn**. Tắt bộ phát hiện: lỗi pound làm sai 6.024 dòng `ai_ready_encounters`; sửa code chạy lại thì AI-ready trở về như lúc sạch |
-| E8. Lineage tự cập nhật (OpenLineage) | gộp theo viện: 113 cạnh tự động, phủ 57/57 cạnh viết tay (thiếu 0, thừa 56 – chủ yếu cạnh khóa nối `patientunitstayid`); đổi công thức BMI bỏ chiều cao: `ai_ready_encounters` 13 → 12 cạnh, mất `height_cm → bmi`, có `LINEAGE_CHANGED` (INFO), bộ phát hiện lệch đầu ra không báo; sửa code chạy lại: về 13 cạnh |
-| E3. Hiệu năng | lập hồ sơ 2.244 lô: Spark 16,4 s (pandas từng file 26,4 s); chạy đầy đủ lần đầu 101,8 s (không OpenLineage 95,1 s); chạy lại khi không đổi 51,7 s; 1 viện có lô mới (replaceWhere) 67,6 s; theo số core: 1 → 185,5 s, 2 → 132,8 s, 4 → 113,3 s, 8 → 106,9 s (nhanh 1,74 lần) |
-| E4. Phân quyền | 30/30 tình huống (5 vai trò × 6 thao tác) đúng thiết kế; tài khoản `benh_vien_146` ghi dữ liệu viện 123 bị từ chối, có dòng audit DENIED; người lạ và gõ tên vai trò bị từ chối; cột định danh bị ẩn với analyst |
-| E5. Sổ audit (PostgreSQL) | phát hiện 4/4 kiểu can thiệp trên sổ 138.552 dòng: sửa dòng, xóa dòng giữa, chèn dòng giả (không có khóa), xóa 5 dòng cuối |
-| E6. Provenance | truy ngược 3 bảng AI-ready về 2.238 lô của 187 nguồn gửi (encounters 1.677, vitals 1.677, labs 2.238 lô); checksum khớp hết; truy được 1 dòng `ai_ready_encounters` về đúng lô và file gốc; chặn bảng bị ghi ngoài pipeline; kiểm tra lại phiên bản cũ bằng time travel; phát hiện file raw bị sửa sau khi nạp |
-
-(Thời gian chạy có thể chênh tùy máy.)
+Số liệu của báo cáo lấy từ `experiments/`. Cách chạy: xem [experiments/README.md](../experiments/README.md).
 
 ---
 
@@ -822,8 +793,8 @@ tiết (CSV + `tong_hop.json`): ghi vào thư mục `--out`, ví dụ `ket_qua_e
 - Kho dữ liệu là một MinIO đơn nút; governance-api hiện là một tiến trình trên một PostgreSQL, chưa nhân bản.
 - Người có **cả** khóa sổ audit và quyền ghi DB vẫn có thể ghi lại toàn bộ chuỗi băm. Nên định kỳ lưu
   băm dòng cuối (`hash_cuoi`) ra một nơi khác để đối chiếu.
-- Phần ra quyết định của cổng kiểm tra và ghi metadata (qua governance-api) chạy tuần tự trên driver, nên thêm core
-  quá 8 không nhanh hơn (đo được: 8 core 73,8 s, 12 luồng 73,5 s – đúng định luật Amdahl). Muốn mở rộng tiếp
+- Phần ra quyết định của cổng kiểm tra và ghi metadata (qua governance-api) chạy tuần tự trên driver, nên tăng số
+  lõi không tăng tốc tương ứng. Muốn mở rộng tiếp
   cần ghi metadata theo lô lớn hoặc dùng cơ sở dữ liệu chịu được ghi song song.
 - 186 "bệnh viện" eICU có cùng cấu trúc; tính không đồng nhất thật đến từ nguồn thứ hai (Challenge 2012: khác định
   dạng, tên biến, mã hóa, giá trị thiếu, cách ghi thời gian, định nghĩa nhãn). Nguồn này được coi là một "viện"
@@ -836,5 +807,6 @@ tiết (CSV + `tong_hop.json`): ghi vào thư mục `--out`, ví dụ `ket_qua_e
   cách lọc cohort cho hai nguồn.
 - Bộ phát hiện lệch đầu ra so số dòng, kiểu, % ô trống và trung bình cột số với ngưỡng cố định (20%, 10 điểm):
   lỗi code chỉ đổi phân phối của cột chữ (ví dụ đảo mã giới tính) hoặc lệch nhỏ hơn ngưỡng sẽ không bị bắt;
-  khi cả code lẫn dữ liệu đầu vào cùng đổi thì chỉ cảnh báo, không chặn.
+  khi cả code lẫn dữ liệu cùng đổi: nếu phần của các viện không đổi bị lệch thì vẫn chặn; chỉ cảnh báo khi không tách
+  được phần đó (mọi viện đều đổi, hoặc bảng AI-ready).
 

@@ -140,6 +140,42 @@ def test_su_co_gom_theo_loai_va_chi_ra_lo(app):
     assert any(m.label == "Đang chặn dữ liệu" and int(m.value) > 0 for m in at.metric)
 
 
+def test_su_co_bo_loc_trong_thi_chi_ra_noi_co_su_co(app):
+    """Loại có trong ô chọn nhưng bị ô Mức / Trạng thái lọc hết: nói rõ ở đâu, bấm nút thì hiện ra."""
+    at = _mo_trang(app, "su_co")
+    assert "Thông tin" in at.pills(key="sc_muc").options
+    at.selectbox(key="sc_loai").set_value("Bệnh viện đổi tên cột")
+    at.pills(key="sc_muc").set_value(["Thông tin"]).run()
+    assert not at.exception and any("trạng thái Đang mở, mức Chặn" in i.value for i in at.info)
+    next(b for b in at.button if b.label == "Hiện các sự cố này").click().run()
+    assert not at.exception and at.pills(key="sc_muc").value == ["Chặn"]
+    assert set(at.dataframe[1].value["error_type"]) == {"SCHEMA_COLUMN_RENAMED"}
+
+
+def test_lineage_khoa_noi_bang_hien_la_gian_tiep():
+    """Khóa ghép bảng bị OpenLineage ghi DIRECT tới mọi cột: trang Nguồn gốc coi là gián tiếp, trừ cột tạo từ chính khóa."""
+    import pandas as pd
+
+    from dashboard import chung
+    cot = ["source_table", "source_column", "target_table", "target_column", "transformation", "kind", "origin"]
+    std, tu_dong = "standardized_patients", "tự động (OpenLineage): DIRECT/IDENTITY"
+    canh = pd.DataFrame([("raw_vital_hospital_1", "patientunitstayid", std, "age", tu_dong, "direct", "openlineage"),
+                         ("raw_patient_hospital_1", "age", std, "age", tu_dong, "direct", "openlineage"),
+                         ("raw_patient_hospital_1", "patientunitstayid", std, "patient_id", tu_dong, "direct", "openlineage"),
+                         ("raw_lab_hospital_1", "patientunitstayid", "standardized_labs", "patient_id", tu_dong, "direct",
+                          "openlineage")], columns=cot)
+    assert list(chung.khoa_noi_la_gian_tiep(canh)["kind"]) == ["indirect", "direct", "direct", "direct"]
+    assert list(canh["kind"]) == ["direct"] * 4                   # không sửa dữ liệu gốc
+
+
+def test_lineage_bang_khong_co_cot_bien_doi(app):
+    at = _mo_trang(app, "nguon_goc")
+    assert at.dataframe and all("transformation" not in d.value.columns for d in at.dataframe)
+    assert "kind" not in at.dataframe[0].value.columns              # chỉ có quan hệ trực tiếp: không cần cột Loại
+    at.toggle(key="ng_gian_tiep").set_value(True).run()
+    assert not at.exception and "kind" in at.dataframe[0].value.columns
+
+
 def test_provenance_kiem_tra_checksum(app):
     at = _mo_trang(app, "lich_su")
     # Phiên bản CŨ NHẤT của bảng AI-ready (mặc định) được tạo TRƯỚC khi viện B sửa file đợt 3 -> kiểm tra phải báo
@@ -153,6 +189,18 @@ def test_provenance_kiem_tra_checksum(app):
     at.button[0].click()
     at.run()
     assert any("khớp checksum" in s.value for s in at.success)
+
+
+def test_cay_provenance_an_lo_0_dong_va_hien_lai_duoc(app):
+    at = _mo_trang(app, "lich_su")                                  # dữ liệu giả có sẵn các tệp chỉ có dòng tiêu đề
+    gon = at.code[0].value
+    assert "| 0 dòng" not in gon and "└─ lô #" in gon               # lô có dữ liệu vẫn còn
+    ghi_chu = next(c.value for c in at.caption if "lô 0 dòng đang ẩn" in c.value)
+    at.toggle(key="ls_lo_rong").set_value(True).run()
+    du = at.code[0].value
+    so_an = int(ghi_chu.split()[0])
+    assert so_an > 0 and du.count("| 0 dòng (tệp rỗng từ nguồn)") == so_an
+    assert du.count("└─ lô #") == gon.count("└─ lô #") + so_an      # không lô nào biến mất ngoài các lô đã báo
 
 
 def test_tab_dot_gui_cho_biet_ket_qua_tung_tep(app, mt):
@@ -388,7 +436,7 @@ def test_demo_gay_loi_roi_khoi_phuc(app, mt):
     at = _mo_trang(app, "demo")
     # Fixture đã gây lỗi đổi tên cột cho viện B (không khôi phục): trang nhận ra viện đang có lỗi
     assert any("Viện B" in m.value for m in at.markdown)
-    at.segmented_control(key="demo_loai").set_value("nhip_tim_500").run()
+    at.pills(key="demo_loai").set_value("nhip_tim_500").run()
     vien = next(b for b in at.button if b.label.startswith("Làm hỏng dữ liệu viện")).label.rsplit(" ", 1)[-1]
     next(b for b in at.button if b.label.startswith("Làm hỏng dữ liệu viện")).click()
     at.run()
