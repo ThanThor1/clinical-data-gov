@@ -13,7 +13,8 @@ gian, đặc trưng và nhãn từ các bảng tổng quát.
 Dự án xây pipeline quản trị dữ liệu ICU từ nhiều hệ thống nguồn: tiếp nhận file, kiểm tra theo hợp đồng, chuẩn hóa,
 giả danh hóa, kiểm tra mức sẵn sàng của toàn bộ dữ liệu, rồi xuất các bảng AI-ready có thể tái sử dụng cho nhiều bài
 toán. Pipeline không huấn luyện mô hình và tầng AI-ready hiện không áp đặt cohort, cửa sổ thời gian hay bộ đặc trưng
-cho một bài toán dự đoán cụ thể.
+cho một bài toán dự đoán cụ thể. Các mô tả dưới đây phản ánh code hiện tại; số lượng dòng/lô phụ thuộc dữ liệu,
+cấu hình đã lưu trong governance-api, các cổng kiểm tra và trạng thái lake tại thời điểm chạy.
 
 ### 0.2. Dự án làm gì: đầu vào → xử lý → đầu ra
 
@@ -47,7 +48,7 @@ Dữ liệu này có thể có các lỗi sau:
 | **Chuẩn hóa** | Đưa dữ liệu được nhận về schema chung; làm sạch giá trị ngoài khoảng và ghi thêm nguồn gốc | `patientunitstayid` → `patient_id`; nhiệt độ °F → °C |
 | **Tạo AI-ready tổng quát** | Giả danh mã lượt/người; giữ thông tin từng lượt và các sự kiện sinh hiệu/xét nghiệm, không gom thành feature vector theo bài toán | `ai_ready_vitals` giữ mỗi lần đo cùng thời điểm đo |
 | **Kiểm định mức bộ dữ liệu (gate3)** | Kiểm tra quyền riêng tư và các rủi ro toàn bảng như sai phân phối, nhãn tham chiếu bất thường, trùng lượt | Một lô glucose lệch phân phối mạnh có thể bị chặn dù từng giá trị hợp lệ |
-| **Ghi nguồn gốc và kiểm soát truy cập** | Ghi phiên bản, lineage, catalog, báo cáo/datasheet; quyền đọc/ghi được kiểm tra và audit | Từ bảng AI-ready lần ngược được tới bảng chuẩn hóa và lô raw |
+| **Ghi nguồn gốc và kiểm soát truy cập** | Ghi phiên bản, lineage, catalog, báo cáo/datasheet; thao tác đọc/ghi qua `governance_client.kho` hỏi governance-api để kiểm quyền và ghi audit | Từ bảng AI-ready lần ngược được tới bảng chuẩn hóa và lô raw |
 
 #### Đầu ra: được gì, đảm bảo gì
 
@@ -68,7 +69,7 @@ Dữ liệu này có thể có các lỗi sau:
 | Mỗi phiên bản bảng AI-ready **truy ngược được** về từng file nguồn (viện, đợt, checksum) | Provenance ghi từng lô và từng phiên bản bảng |
 | Bảng bị sửa ngoài pipeline thì **không được dùng** để tạo AI-ready | Kiểm checksum đầu vào với các phiên bản pipeline đã ghi |
 | Code pipeline đổi mà cùng đầu vào cho đầu ra lệch → **bị chặn** (có hồ sơ mới cùng lúc thì so trên các viện không đổi) | So hồ sơ đầu ra với phiên bản trước (pipeline drift) |
-| Mọi lần đọc / ghi **đều được kiểm quyền và ghi log**; sửa, xóa hay chèn dòng log **bị phát hiện** | RBAC thực thi trong `read_table`; log có chuỗi băm HMAC |
+| Các thao tác đọc/ghi đi qua lớp kho có **kiểm quyền và audit**; sổ audit có thể kiểm tra tính toàn vẹn chuỗi | `governance_client.kho` hỏi API trước khi đọc/ghi; `catalog_access.audit` quản lý chuỗi băm |
 
 **Không đảm bảo** (giới hạn đã biết):
 
@@ -82,14 +83,16 @@ Dữ liệu này có thể có các lỗi sau:
 
 ### 0.3. Đầu vào và đầu ra cụ thể
 
-Số dòng bên dưới là ảnh chụp lịch sử của bộ dữ liệu demo (25/11/2026), không phải cam kết số dòng ở mọi lần chạy.
-Các bảng AI-ready được mô tả theo schema/hợp đồng trong code hiện hành, không theo thống kê của ảnh chụp cũ.
+Các số dòng dưới đây là số liệu của một lần chạy demo trước đây, chỉ để minh họa quy mô và không phải cam kết
+của code hoặc kết quả hiện tại. Chúng không được tính lại trong tài liệu này. Muốn biết số thực tế, xem stdout,
+`dataset_versions`, provenance và báo cáo readiness của chính lần chạy. Schema/grain bên dưới mô tả code và hợp đồng
+hiện hành.
 
 #### Đầu vào
 
 **Nguồn 1 – eICU-CRD Demo 2.0.1** (`../../data/01_landing`), 186 bệnh viện:
 
-| File | Số dòng | Mỗi dòng là | Cột chính được dùng |
+| File | Quy mô lịch sử tham khảo | Mỗi dòng là | Cột chính được dùng |
 |---|---|---|---|
 | `patient.csv` | 2.520 | Một lượt nằm ICU | `patientunitstayid`, `age`, `gender`, `admissionweight`, `admissionheight`, `unitdischargeoffset`, `unitdischargestatus`, `hospitaldischargestatus`, `hospitalid` (file có 29 cột) |
 | `lab.csv` | 434.660 | Một kết quả xét nghiệm | `patientunitstayid`, `labname`, `labresult`, `labresultoffset` |
@@ -116,14 +119,16 @@ Time,Parameter,Value
 
 #### Sau khi vào raw
 
-`s3://lakehouse/raw/` (hoặc `../../data/raw` khi chạy không có MinIO) có thư mục theo mẫu
+`s3://lakehouse/raw/` (hoặc `../../data/raw` khi đặt `LAKE_URI=local`) có thư mục theo mẫu
 `hospital_<mã>/<thời_điểm>/<tên_bảng>.csv`. Bản demo chia các lượt ICU của 186 viện eICU và `hospital_c2012` thành
 ba batch giả lập; số file/bảng catalog thực tế phụ thuộc nguồn và bảng tùy chọn có mặt. CSV eICU được giữ nội dung
 trong khi chia; dữ liệu Challenge 2012 đã được adapter chuyển từ EAV sang schema raw trước bước chia batch.
 
 #### Sau khi chuẩn hóa (tầng standardized, bảng Delta Lake)
 
-Ở lần chạy này, **2.238 lô được nhận, 6 lô bị chặn** (các lô bị gây lỗi giả lập trong kịch bản demo).
+Số dòng và số lô trong bảng dưới là kết quả snapshot lịch sử nói trên; batch bị chặn, lô rỗng, dữ liệu nguồn có mặt
+và lần chạy hiện tại có thể làm các giá trị khác đi. Đặc biệt, bảng chuẩn hóa được tạo/ghi khi có đầu vào phù hợp
+và qua kiểm tra drift.
 
 | Bảng | Số dòng | Mỗi dòng là | Cột |
 |---|---|---|---|
@@ -149,8 +154,8 @@ Thay đổi so với đầu vào:
 
 Ba bảng chính hiện hành là các bảng **tổng quát, không đặc trưng hóa cho một bài toán cụ thể**. Số dòng thay đổi theo
 các lô được nhận ở mỗi lần chạy; grain và tập cột được xác định trong `../../contracts/ai_ready_encounters.yaml`,
-`contracts/ai_ready_vitals.yaml` và `contracts/ai_ready_labs.yaml`. Hợp đồng `ai_ready_mortality_24h.yaml` còn trong repo
-như tài liệu cũ nhưng `pipeline/build_ai_ready.py` không còn tạo bảng `ai_ready_mortality_24h`.
+`contracts/ai_ready_vitals.yaml` và `contracts/ai_ready_labs.yaml`. Các bảng chuyên biệt như
+`ai_ready_mortality_24h` không nằm trong danh sách bảng mà `pipeline/build_ai_ready.py` tạo.
 
 | Bảng | Grain (mỗi dòng) | Cột chính / ý nghĩa |
 |---|---|---|
@@ -165,8 +170,10 @@ train/test, cần xét các lượt trùng người qua `person_hash` nếu ngu�
 
 #### Đầu ra phụ (metadata, trong metadata DB của nền tảng quản trị)
 
-Metadata nằm ở PostgreSQL (`metadata-db`, docker-compose) hoặc SQLite `../../metadata.db` khi chạy một máy, và **chỉ
-governance-api đọc / ghi**. Pipeline báo số liệu lên API; dashboard đọc qua API.
+Metadata nằm ở PostgreSQL (`metadata-db`, docker-compose) hoặc SQLite `../../metadata.db` khi chạy một máy. Trong
+cấu hình tách tiến trình, pipeline/dashboard truy cập DB qua governance-api; chế độ local không đặt
+`GOVERNANCE_API_URL` thì `governance_client` nhúng API qua `TestClient` trong tiến trình. Dashboard vẫn là client,
+không kết nối trực tiếp tới DB.
 
 | Bảng | Chứa gì |
 |---|---|
@@ -211,7 +218,8 @@ AI-READY       encounters + chuỗi sự kiện vitals + chuỗi sự kiện lab
         ▼
 Phân tích / mô hình theo mục tiêu của người dùng
 
-Mọi bước đều báo lên governance-api, nền tảng ghi vào metadata DB: catalog, lineage, provenance, vi phạm, audit log.
+Các thao tác governance của pipeline được gửi qua governance-api; API ghi catalog, lineage, provenance, vi phạm và
+audit log vào metadata DB. Các bước chuẩn bị dữ liệu mô phỏng (tách/adapt staging) không gọi governance-api.
 ```
 
 ### 0.5. Công nghệ dùng
@@ -280,7 +288,7 @@ Challenge 2012 có mặt để chứng minh nền tảng xử lý được **ngu
 
 Bộ eICU landing là **các file gộp của 186 viện**. Để tạo kịch bản đa viện, repo có hai cách giả lập khác nhau:
 
-1. **Nạp demo một lần:** `split_hospitals.py` cắt eICU theo `hospitalid` vào `data/02_staging/hospital_<mã>/`; `source_adapters.py` chuyển Challenge 2012 từ EAV thành các CSV theo schema raw, theo `../../sources/challenge2012.yaml`; `ingest_raw.py` gọi `split_snapshots.py`, chia ID lượt ICU của mỗi viện thành tối đa ba batch ở mốc 08:00, 14:00, 20:00 và ghi qua `lake/` vào local raw hoặc S3/MinIO.
+1. **Nạp demo một lần:** `split_hospitals.py` cắt eICU theo `hospitalid` vào `data/02_staging/hospital_<mã>/`; sau đó `source_adapters.py` (chỉ với nguồn có adapter, hiện `eav_long`) chuyển Challenge 2012 từ EAV thành CSV schema raw theo sổ nguồn; cuối cùng `ingest_raw.py` gọi `split_snapshots.py`, chia ID lượt ICU của mỗi viện thành tối đa ba batch ở mốc 08:00, 14:00, 20:00 và ghi qua `lake/` vào local raw hoặc S3/MinIO. `ingest_raw.py` không tự gọi `source_adapters.py`; `split_hospitals.py` xóa các thư mục `hospital_*` staging nên phải chạy adapter sau bước này.
 2. **Giả lập gửi liên tục:** `../../simulator` đọc cùng staging nhưng mỗi nhịp gửi vài bệnh viện và một nhóm lượt ICU mới; mặc định 3 phút/nhịp, 3 viện/nhịp, 5–15 lượt/viện, 15% xác suất batch lỗi. Với xác suất mặc định 80%, batch lỗi được gửi lại đúng sau 1–3 nhịp. Trạng thái mô phỏng được lưu để khởi động lại và tiếp tục.
 
 Hai bước chia/chuyển ở đầu là **chuẩn bị dữ liệu demo**, không phải Spark và không mô phỏng việc bệnh viện thu thập
@@ -379,9 +387,9 @@ Mỗi lần chạy, pipeline **đăng ký lại** (upsert): lần đầu thì th
 | Đối chiếu | Trong project |
 |---|---|
 | Bảng catalog | Bảng `datasets` trong metadata DB (qua governance-api) |
-| Hàm đăng ký | `register_dataset` – `../../catalog_access/catalog.py` |
-| Đăng ký bảng raw | `register_raw_tables` – `../../pipeline/ingest_raw.py` |
-| Lấy thông tin từ hợp đồng | `catalog_metadata` – `../../governance/contracts.py` |
+| Hàm đăng ký | `governance_client.catalog.register_dataset` gọi API; phần xử lý catalog ở `../../catalog_access/catalog.py` |
+| Đăng ký bảng raw | `register_raw_tables` – `../../pipeline/ingest_raw.py` → `register_dataset` – `../../governance_client/catalog.py` |
+| Lấy thông tin từ hợp đồng | `catalog_metadata` – `../../governance_client/hop_dong.py` |
 
 ---
 
@@ -428,13 +436,16 @@ Văn phòng ghi vào **sổ nhận**:
 
 **Mã niêm phong (checksum)** là "dấu vân tay" của nội dung file, tính bằng SHA-256:
 
-- Cùng nội dung thì luôn cùng mã → nhận ra file **đã xử lý rồi**, lần sau khỏi kiểm lại.
+- Cùng nội dung thì luôn cùng mã → nhận ra nội dung file không đổi; hồ sơ profiling theo checksum/hợp đồng có thể
+  dùng lại. Pipeline vẫn quét file, chạy gate1/gate2 và ghi trạng thái provenance theo lần chạy.
 - Sửa dù chỉ một ký tự thì mã khác hẳn → **phát hiện file bị sửa** sau khi gửi.
 - Chỉ cần lưu 64 ký tự → **chứng minh** dữ liệu cuối cùng được tạo từ đúng file nào.
 
-**Mục đích của bước này:** lập danh sách đầy đủ những gì đang có trong raw, để mọi bước sau làm việc trên đó.
-Dòng tiêu đề (danh sách mục) còn dùng để **gom nhóm** các file cùng mẫu, vì Spark đọc nhiều CSV một lần sẽ
-khớp cột theo vị trí – file khác thứ tự cột phải đọc riêng, nếu không dữ liệu bị lệch cột.
+**Mục đích của bước này:** lập danh sách file raw theo viện/đợt, nhưng pipeline chỉ chấp nhận file có bản ghi
+`raw_submissions` mới nhất với cùng đường dẫn và checksum. File ghi trực tiếp vào raw, hoặc bị sửa mà không báo gửi
+lại, bị bỏ qua và có thể ghi `UNSUBMITTED_RAW_FILE`. Dòng tiêu đề (danh sách mục) còn dùng để **gom nhóm** các file
+cùng schema và cùng mapping; Spark đọc từng nhóm với schema chuỗi tường minh rồi `unionByName`, tránh ghép cột theo
+vị trí giữa các file có thứ tự/cột khác nhau.
 
 **Đầu ra:** một danh sách trong bộ nhớ, mỗi file một mục (code gọi là `FileGui`):
 
@@ -489,7 +500,8 @@ Phiếu nhận xét thật của viện A trông như sau:
 
 Vì sao làm vậy:
 
-- Các bước kiểm sau **chỉ đọc phiếu**, không đọc lại dữ liệu → nhanh.
+- Gate1/gate2 nhận hồ sơ đã tính, không cần Spark quét lại nội dung nếu checksum/hợp đồng có hồ sơ cache. Pipeline
+  vẫn chạy kiểm tra gate cho lô trong mỗi lần chuẩn hóa.
 - Spark làm **một lần quét** (`groupBy` theo file) cho hàng trăm hồ sơ cùng lúc.
 - Phiếu được **lưu theo mã niêm phong**: lần sau, file không đổi thì lấy phiếu cũ, khỏi chạy Spark (xử lý tăng
   dần). Riêng hồ sơ có đổi tên đã duyệt thì luôn khám lại, vì phiếu cũ được lập khi chưa đổi tên.
@@ -498,7 +510,7 @@ Vì sao làm vậy:
 
 Cán bộ chỉ nhìn **phiếu nhận xét** và **bản quy định** (hợp đồng dữ liệu). Bản quy định ghi:
 
-> Bắt buộc có mục cân nặng. Cân nặng từ 20 đến 400 kg. Được bỏ trống tối đa 30%.
+> Bắt buộc có mục cân nặng. Cân nặng từ 20 đến 400 kg. Được bỏ trống tối đa 40%.
 > Chỉ coi là lỗi nghiêm trọng khi có từ 5 người sai trở lên.
 
 #### Kiểm lần 1 (cổng 1): "Điền đúng mẫu đơn chưa?"
@@ -528,11 +540,13 @@ Chỉ kiểm các viện đã qua lần 1. Theo khung chất lượng của Kahn
 | Viện | Kết quả |
 |---|---|
 | A | 1 người cân nặng 9999. Đó là 33%, nhưng **chỉ 1 người, chưa tới 5** → **nhắc nhở**, vẫn nhận ⚠️ ✅ |
-| C | **90% bỏ trống**, vượt mức 30%, và **18 người ≥ 5** ❌ → **TRẢ LẠI** |
+| C | **90% bỏ trống**, vượt mức 40%, và **18 người ≥ 5** ❌ → **TRẢ LẠI** |
 
-**Luật quyết định:** lỗi chỉ đủ để chặn khi **vừa vượt ngưỡng phần trăm, vừa có ít nhất 5 dòng lỗi**
-(`BREAKING ⟺ b/n > τ ∧ b ≥ k`). Nhờ vậy viện nhỏ không bị chặn oan chỉ vì một con số sai.
-Riêng cột ghi `nullable: false` (ví dụ mã bệnh nhân) thì một ô trống thôi cũng chặn.
+**Luật quyết định:** lỗi giá trị (sai kiểu/allowed value/pattern hoặc ngoài khoảng) chỉ `BREAKING` khi **vừa vượt
+1% số dòng, vừa có ít nhất `min_bad_rows` dòng lỗi** (mặc định 5); thấp hơn thì `WARNING`. Với completeness,
+vượt `max_null_pct` và có ít nhất `min_bad_rows` ô trống thì `BREAKING`; chưa đủ số dòng thì `WARNING`.
+`nullable: false` thì chỉ cần một ô trống là `BREAKING`. Ngưỡng `max_null_pct` lấy từ hợp đồng, không phải một
+ngưỡng cố định chung cho mọi cột.
 
 #### Kết quả duyệt
 
@@ -579,19 +593,21 @@ nhiệt độ °F sang °C và để trống nhịp tim 500).
 
 ### 3.7. Bước 6 – Kiểm lần cuối rồi cất sổ
 
-Trước khi cất, văn phòng kiểm thêm:
+Trước khi cất, văn phòng lập hồ sơ cho cả bảng sau khi ghép phần mới với các phân vùng được giữ lại; các kiểm tra
+đầu ra là:
 
-- **Sổ chung vừa lập** có đúng hợp đồng của tầng standardized không? (Bắt lỗi do chính việc chép sai.)
-- **Cách chép có vừa bị sửa không?** Nếu cùng hồ sơ đầu vào mà kết quả lại khác lần trước (ví dụ cân nặng trung
-  bình tăng gấp đôi vì code lỡ đổi sang pound) → **không cất**. Nếu đúng lúc đó có hồ sơ mới của vài viện, văn phòng
-  chỉ so ngăn của **các viện không gửi gì mới** (ngăn cũ lấy lại từ phiên bản trước): ngăn của họ mà khác thì chắc
-  chắn do cách chép → vẫn **không cất**. Chỉ khi mọi viện đều có hồ sơ mới thì mới không phân biệt được, đành ghi
-  cảnh báo.
+- **Gate1/gate2 không chạy lại trên bảng standardized.** Hai cổng này chỉ kiểm hồ sơ từng batch raw; bảng chuẩn hóa
+  do code tạo được kiểm bằng `pipeline_drift`, không phải một lần kiểm hợp đồng độc lập.
+- Nếu cùng đầu vào mà code đổi làm schema / kiểu / trung bình số / tỷ lệ null / số dòng thay đổi theo các ngưỡng
+  drift → ghi vi phạm; đổi code cùng đầu vào bị chặn. Nếu vừa có batch mới, pipeline có thể so phần những viện không
+  đổi đầu vào; lệch ở phần đó bị chặn. Nếu không tách được phần cùng đầu vào thì không thể quy lỗi chắc chắn cho code.
+- Thay đổi hợp đồng có thể làm đầu ra đổi có chủ đích: drift ghi `WARNING`, không tự chặn; có thể duyệt phiên bản cấu
+  hình để không lặp cảnh báo.
 
-Qua hết thì:
+Qua kiểm tra drift thì:
 
 - **Cất sổ** lên MinIO thành bảng Delta. Mỗi lần cất là **một phiên bản mới**; phiên bản cũ vẫn xem lại được.
-- Ghi **sổ nguồn gốc**: *"Sổ chung phiên bản 0 được lập từ hồ sơ số 1 (viện A, mã niêm phong `a1b2…`)."*
+- Ghi **sổ nguồn gốc**: phiên bản bảng gắn với các lô raw đã nhận, checksum file và phiên bản Delta.
 - Cập nhật **catalog**: sổ chung hiện có bao nhiêu dòng.
 
 ### 3.8. Sau đó viện B và C được xử lý thế nào
@@ -705,35 +721,41 @@ hai tập. Nếu `person_hash` trống, dữ liệu không cung cấp đủ thô
 
 ### 4.5. Pipeline drift và gate3 – cổng cuối trước khi ghi
 
-Trước gate3, pipeline lập hồ sơ đầu ra và kiểm `pipeline_drift`: nếu code đổi nhưng cùng đầu vào tạo phân phối đầu ra
-khác bất thường, bảng bị chặn thay vì ghi đè phiên bản trước. Sau đó `check_readiness()` chạy gate3 độc lập trên từng
-bảng AI-ready. Đây là cổng theo **mức bộ dữ liệu**; gate1/gate2 chỉ chạy trên từng lô raw, không chạy lại trên bảng
-do code tạo.
+Trước gate3, pipeline lập hồ sơ đầu ra và kiểm `pipeline_drift`: so các cột, kiểu, trung bình số, tỷ lệ null và số
+dòng (số dòng chỉ có ý nghĩa khi cùng đầu vào). Ngưỡng phát hiện là đổi kiểu/cột, trung bình lệch hơn 20%, tỷ lệ
+null tăng hơn 10 điểm phần trăm; code đổi với cùng đầu vào bị chặn nếu hồ sơ khác. Sau đó `check_readiness()` chạy
+gate3 riêng cho mỗi bảng AI-ready. Đây là cổng theo **mức bộ dữ liệu**; gate1/gate2 chỉ chạy trên từng lô raw, không
+chạy lại trên bảng do code tạo.
 
 | Kiểm tra gate3 | Bảng áp dụng | Tác dụng / kết quả |
 |---|---|---|
 | A0 – quyền riêng tư | Tất cả | BREAKING nếu còn cột định danh nhạy cảm hoặc cột ngoài hợp đồng; xác nhận chỉ schema cho phép được xuất |
 | A1 – k-anonymity | `encounters` | Cặp/quasi-identifier hiếm (ví dụ tuổi, giới, nguồn) tạo cảnh báo re-identification; cảnh báo không tự động loại dòng |
-| B1 – nhất quán phân phối giữa các lô | Cả ba | So median theo bệnh nhân của biến tại từng lô với toàn hệ thống; lô có đủ mẫu, lệch từ 2 lần cảnh báo, từ 3 lần chặn |
-| B2 – tỷ lệ nhãn tham chiếu bất thường | `encounters` | Tỷ lệ `hospitaldischargestatus` dương theo toàn bảng/theo nguồn ngoài khoảng trong hợp đồng có thể chặn nếu đủ cỡ mẫu |
-| B3 – trạng thái ra ICU/ra viện mâu thuẫn | `encounters` (dùng thống kê từ standardized đầu vào) | Báo tỷ lệ lượt `unitdischargestatus=Expired` nhưng ra viện còn sống; đánh giá theo ngưỡng hợp đồng |
+| B1 – nhất quán phân phối giữa các lô | Cả ba | So median theo bệnh nhân của biến tại từng lô với toàn hệ thống; chỉ xét lô có ít nhất 10 bệnh nhân có biến đó; lệch ≥2 lần cảnh báo, ≥3 lần chặn |
+| B2 – tỷ lệ nhãn tham chiếu bất thường | `encounters` | Tỷ lệ `hospitaldischargestatus=Expired` theo toàn bảng/theo nguồn ngoài khoảng trong hợp đồng là `BREAKING`; bỏ đánh giá nếu dưới 200 dòng |
+| B3 – trạng thái ra ICU/ra viện mâu thuẫn | `encounters` (dùng thống kê từ standardized đầu vào) | Đếm lượt `unitdischargestatus=Expired` nhưng ra viện còn sống; `BREAKING` khi tỷ lệ >1% và số dòng lỗi đạt `min_bad_rows` (mặc định 5), nếu không thì cảnh báo |
 | B4 – nhãn tham chiếu bị thiếu | `encounters` | Hợp đồng hiện dùng `label_missing: kept`: lượt vẫn ở bảng, trạng thái để null, không tự gán 0; báo cáo thiếu nhãn là `INFO` |
 | B5 – trùng lượt ICU | `encounters` | Trùng `patient_hash` là BREAKING; một dòng tương ứng một lượt |
 | B6 – một người nhiều lượt | `encounters` | `person_hash` lặp là cảnh báo; người dùng cần chia tập theo người |
 
 `vitals`/`labs` có grain `event`: hash lặp lại là hợp lệ, không có nhãn mỗi dòng, nên chỉ chạy các kiểm tra privacy
-A0 và phân phối B1; không chạy A1/B2–B6 như bảng encounters. Riêng B3/B4 được tính từ thống kê đầu vào standardized
-để đưa vào báo cáo readiness của encounters. Tùy hợp đồng, gate3 ghi report và datasheet vào
+A0 và phân phối B1; không chạy A1/B2–B6 như bảng encounters. Riêng B3/B4/B6 được tính từ `standardized_patients`
+để đưa vào báo cáo encounters. B1 của labs chuẩn hóa tên xét nghiệm cho thống kê các nhóm đã khai báo, nhưng bảng
+AI-ready vẫn giữ tên xét nghiệm nguyên trạng. Gate3 kiểm tra quyền riêng tư theo danh sách cột/hợp đồng và readiness
+metrics; nó **không** chạy lại đầy đủ gate1/gate2 trên từng giá trị output (ví dụ không thực hiện kiểm tra range
+row-by-row trên mỗi bảng AI-ready). Tùy hợp đồng, gate3 ghi report và datasheet vào
 `readiness_reports`, kể cả trường hợp bị chặn. Gate3 cho biết các rủi ro đã kiểm tra, không chứng nhận dữ liệu phù
 hợp cho mọi câu hỏi nghiên cứu.
 
 ### 4.6. Ghi bảng, lineage và đọc dữ liệu
 
-Khi một bảng qua drift check và gate3, `write_table_spark()` ghi nó thành Delta tại `data/ai_ready/<table>` hoặc lake
-được cấu hình; pipeline ghi `dataset_versions`, đăng ký catalog và thu lineage standardized → AI-ready từ sự kiện
-OpenLineage của lệnh ghi. Mỗi bảng có provenance đầu vào riêng. Gate3 của một bảng bị chặn không đồng nghĩa hai bảng
-khác cũng bị chặn. Nếu `standardized_vitals`/`standardized_labs` không tồn tại thì chỉ bảng sự kiện tương ứng bị bỏ
-qua; nếu một bảng standardized đã tồn tại nhưng provenance không hợp lệ, `_tao_gold()` dừng tạo cả ba bảng gold.
+Khi một bảng qua drift check và gate3, `write_table_spark()` kiểm quyền ghi rồi ghi Delta tại
+`data/ai_ready/<table>` hoặc lake được cấu hình; pipeline ghi `dataset_versions`, đăng ký catalog và thu lineage
+standardized → AI-ready từ OpenLineage. Nếu listener tắt/không khởi động hoặc không có event kịp thời, hệ thống có thể
+dùng lineage viết tay và ghi cảnh báo `LINEAGE_FALLBACK`; lineage nguồn gốc của nguồn khác schema được tạo riêng từ
+sổ nguồn, không phải từ Spark. Mỗi bảng có provenance đầu vào riêng. Gate3 của một bảng bị chặn không đồng nghĩa hai
+bảng khác cũng bị chặn. Nếu `standardized_vitals`/`standardized_labs` không tồn tại thì chỉ bảng sự kiện tương ứng bị
+bỏ qua; nếu một bảng standardized đã tồn tại nhưng provenance không hợp lệ, `_tao_gold()` dừng tạo cả ba bảng gold.
 
 Người dùng đọc bảng qua lớp truy cập/catalog theo vai trò, không nên đọc file lưu trữ trực tiếp. Ví dụ các bước
 downstream theo khái niệm là: đọc encounters để chọn lượt và target; lọc `ai_ready_vitals`/`ai_ready_labs` theo
@@ -756,7 +778,7 @@ dụng dữ liệu, không nằm trong `../../pipeline/build_ai_ready.py`.
 |---|---|
 | Xác minh nguồn gốc đầu vào | `verify_input` – `../../governance_client/provenance.py` / `governance/provenance.py` |
 | Giả danh hóa bằng HMAC-SHA256 | `pseudonymize_spark` – `../../governance/privacy.py` |
-| Dựng ba bảng tổng quát + bảng mẫu | `build_encounters()`, `build_vitals()`, `build_labs()`, `build_ai_ready()` – `../../pipeline/build_ai_ready.py` |
+| Dựng ba bảng tổng quát | `build_encounters()`, `build_vitals()`, `build_labs()`, `main()` – `../../pipeline/build_ai_ready.py` |
 | Kiểm đầu ra khi code đổi | `check_pipeline_drift` – `../../governance/pipeline_drift.py` |
 | Readiness và datasheet | `check_readiness` – `../../governance/readiness.py`; báo cáo ở `readiness_reports` |
 | Ghi Delta / version / catalog | `write_table_spark`, `record_dataset_version`, `register_dataset` |
@@ -773,24 +795,34 @@ dụng dữ liệu, không nằm trong `../../pipeline/build_ai_ready.py`.
 | Đầu vào | CSV raw theo bệnh viện/đợt | Delta standardized có provenance xác thực |
 | Cổng | Gate1 (schema) + gate2 (giá trị), từng batch | Kiểm input provenance + pipeline drift + gate3 theo bảng/grain |
 | Biến đổi | Đổi tên đã duyệt, ép kiểu, chuẩn hóa đơn vị/mã, làm sạch out-of-range | HMAC IDs; BMI cơ bản trong encounters; giữ nguyên grain/time của vitals và labs |
-| Kết quả | `standardized_patients` (encounter), `standardized_vitals`/`standardized_labs` (events), còn mã nội bộ | `ai_ready_encounters` (mỗi lượt), `ai_ready_vitals`/`ai_ready_labs` (mỗi sự kiện), cùng bảng mẫu cũ |
+| Kết quả | `standardized_patients` (encounter), `standardized_vitals`/`standardized_labs` (events), còn mã nội bộ | `ai_ready_encounters` (mỗi lượt), `ai_ready_vitals`/`ai_ready_labs` (mỗi sự kiện) |
 | Trách nhiệm người dùng AI | Chưa nên dùng trực tiếp nếu cần chia sẻ mã giả danh | Tự chọn task, cohort, time window, features, label, xử lý missing và thiết kế validation |
 
 ---
 
 ## 6. Khi đợt sau tới thì khác gì
 
-Mỗi lần chạy, pipeline đi **lại đủ quy trình**, nhưng tận dụng kết quả cũ:
+`run_pipeline.chay()` là entry point vận hành có khóa `flock`, kiểm tra công việc trước và chỉ tạo Spark khi cần chạy.
+`ly_do_can_chay()` phát hiện: chưa từng chạy; file raw đã báo gửi nhưng mới/đổi checksum; phiên bản code đổi; hợp đồng
+đổi; hoặc có duyệt đổi tên cột mới. File chưa báo gửi / checksum không khớp bản báo gửi mới nhất bị bỏ qua, không tự
+kích hoạt xử lý. `--chi-kiem-tra` chỉ kiểm tra, trả mã 0 nếu có việc và 99 nếu không; `--chi-khi-co-moi` bỏ qua nếu
+không có lý do. `chay_mot_lan()` là phần lõi không tự khóa và không tự kiểm tra điều kiện; `run_demo.py` và test gọi
+trực tiếp phần lõi này.
+
+Khi wrapper thực sự chạy, tất cả file raw hợp lệ tiếp tục được rà soát và gate1/gate2 chạy cho từng lô. Hồ sơ
+profiling được cache theo checksum/hợp đồng; gate vẫn chạy ở từng lần. Kết quả standardized được dựng tăng dần theo
+viện, còn các bảng AI-ready được dựng lại từ standardized trong lần chạy đó:
 
 | Bước | Lần đầu | Các đợt sau |
 |---|---|---|
 | Catalog | Tạo mới | **Cập nhật** số dòng; viện mới thì tạo |
-| Kiểm kê | Quét toàn bộ raw | Vẫn quét toàn bộ (để phát hiện file cũ bị sửa); file **đã nhận** mà nay khác mã niêm phong → cảnh báo `RAW_BATCH_MODIFIED` rồi khám lại như hồ sơ mới |
-| Khám (Spark) | Mọi file | **Chỉ file mới hoặc bị sửa** (mã niêm phong khác) |
-| So với lần gửi trước | Chưa có gì để so – ghi phiên bản 1 | **Phát hiện đổi tên / xóa / đổi kiểu** |
-| Đổi tên đã duyệt | Không có | **Tự áp khi đọc** |
-| Sổ chung | Phiên bản 0, chia ngăn theo viện | **Chỉ chép lại ngăn của viện có thay đổi** (hồ sơ mới, bị sửa, bị trả lại, đổi tên vừa duyệt); các ngăn khác giữ nguyên. Đổi cách tính hoặc đổi hợp đồng → chép lại toàn bộ. Không viện nào đổi → giữ nguyên |
-| Bảng AI-ready | Phiên bản 0 | Dựng lại từ standardized để tính readiness toàn bộ; mỗi bảng được gate3 riêng, bảng bị chặn không ghi đè phiên bản cũ |
+| Kiểm kê | Quét raw và checksum các file theo mẫu | Vẫn quét; chỉ nhận file có đường dẫn + checksum khớp `raw_submissions` mới nhất |
+| Hồ sơ profiling | Tính hồ sơ các lô | Dùng cache nếu checksum/hợp đồng không đổi; file mới/sửa hoặc mapping đổi được tính lại |
+| Gate1/gate2 | Kiểm từng lô raw | Vẫn chạy trên các lô raw hợp lệ; ghi kết quả provenance cho lần chạy |
+| Schema registry | Chưa có baseline | So với schema hợp lệ gần nhất; schema của batch bị chặn không thay baseline |
+| Đổi tên đã duyệt | Không có | Áp lúc đọc đúng bảng nếu file còn cột tên mới và chưa có cột đích; profile phải tính lại |
+| Bảng standardized | Ghi lần đầu | Chỉ thay phân vùng `source_hospital` của viện có tập lô accepted thay đổi; code/hợp đồng đổi, bảng sai phiên bản Delta, vị trí/schema phân vùng không phù hợp thì dựng lại toàn bộ. Không có viện thay đổi thì giữ Delta, nhưng ghi provenance unchanged |
+| Bảng AI-ready | Ghi lần đầu | Dựng lại encounters/vitals/labs từ standardized đã xác minh; drift và gate3 chạy riêng từng bảng; bảng bị chặn không bị ghi đè |
 | Phát hiện cách tính bị lỗi | Không có gì để so | So nếu code thay đổi |
 | Vi phạm cũ | Không có | **Tự RESOLVED** (đã qua cổng) hoặc **SUPERSEDED** (vẫn lỗi) |
 | Cảnh báo đã chấp nhận rủi ro | Không có | Gặp lại đúng vấn đề đó → **tự đóng** (ACKNOWLEDGED), không làm phiền nữa |
@@ -799,10 +831,11 @@ Lưu ý:
 
 - **Schema của hồ sơ bị trả lại không trở thành chuẩn.** Viện B bị trả lại ở đợt 2 vì đổi tên; đến đợt 3 hệ
   thống vẫn so với mẫu của đợt 1, nên lỗi không được "hợp thức hóa" chỉ vì lặp lại.
-- **Khám** tăng dần theo từng file, **chép sổ chung** tăng dần theo từng viện: bảng standardized chia phân vùng theo
-  `source_hospital`, kết quả của một viện chỉ phụ thuộc hồ sơ của chính viện đó, nên chỉ ngăn của viện có thay đổi
-  được đọc lại từ raw và ghi đè (Delta `replaceWhere`). Kết quả giống hệt chép lại toàn bộ (có kiểm thử so sánh).
-- **`standardized_*`** được cập nhật theo các bệnh viện có thay đổi; nếu không có đầu vào nào đổi thì giữ nguyên.
+- **Khám** tăng dần theo hồ sơ profiling; **ghi sổ standardized** tăng dần theo viện. Bảng Delta phân vùng theo
+  `source_hospital`, thay các phân vùng cần thiết bằng `replaceWhere`; phần ngoài phạm vi được đọc từ Delta hiện tại.
+  Bảng bị ghi ngoài pipeline (version Delta khác provenance) sẽ không được dùng làm nền tăng dần.
+- Nếu không có lô patient nào qua cổng, chuẩn hóa trả về mà không tạo/cập nhật standardized; bước AI-ready tiếp theo
+  vẫn có thể chạy trên standardized hiện có.
 - **AI-ready** được tạo từ các bảng standardized đã xác minh provenance; `encounters`, `vitals`, `labs` qua drift/gate3 riêng, và bản cũ vẫn được giữ nếu lần mới bị chặn.
 - Lưu ý: `pipeline.ingest_raw` là bước dựng dữ liệu demo, và `split_snapshots` xóa các thư mục `hospital_*` hiện có ở raw trước khi ghi lại. Không dùng bước giả lập này như cơ chế upload incremental của hệ thống nhận dữ liệu thật.
 
@@ -812,34 +845,43 @@ Lưu ý:
 
 | Ai | Làm gì |
 |---|---|
-| Kỹ sư dữ liệu | Viết `contracts/*.yaml`, `sources/*.yaml` một lần. Duyệt đổi tên cột và chấp nhận rủi ro cho cảnh báo trên dashboard (trang Sự cố). Duyệt khi cố ý đổi code (`python -m governance.pipeline_drift --duyet ...`) |
+| Kỹ sư dữ liệu / quản trị cấu hình | Quản lý hợp đồng và sổ nguồn; cấu hình được nạp vào kho cấu hình có phiên bản và đọc qua governance-api. Duyệt đổi tên cột, chấp nhận/rút chấp nhận cảnh báo, hoặc duyệt code/cấu hình khi thay đổi đầu ra là có chủ đích. |
 | Pipeline | Mọi thứ còn lại, tự động trong mỗi lần chạy |
-| Người vận hành | Bật lịch chạy một lần (`python -m pipeline.lich_chay`, dịch vụ `scheduler` của Docker, cron hoặc DAG Airflow); pipeline tự chạy khi có file mới, code đổi hoặc vừa duyệt đổi tên. Chạy tay: `python -m pipeline.run_pipeline` |
-| Nhà nghiên cứu | Đọc bảng AI-ready qua `read_table`, đọc datasheet trên dashboard (trang Dữ liệu AI-ready) trước khi dùng |
+| Người vận hành | Dùng `pipeline.run_pipeline` để chạy tay/kiểm tra điều kiện; dùng polling `pipeline.lich_chay`, cron hoặc DAG Airflow để lên lịch. Polling mặc định 15 phút; Airflow DAG mặc định 10 phút trong code (Docker có thể override). |
+| Nhà nghiên cứu | Đọc bảng qua API truy cập dữ liệu theo vai trò và xem datasheet/báo cáo readiness trên dashboard trước khi dùng |
 
 ---
 
 ## 8. Bản đồ code và công nghệ
 
-Tài liệu này bao quát các module xử lý pipeline; theo phạm vi đã thống nhất trước đó, không mô tả nội dung trong
-`../../pipeline/explore_data`.
+Các module bên dưới là luồng vận hành và phần liên quan trực tiếp. Notebook trong `pipeline/explore_data/` là tài liệu
+khám phá dữ liệu, không được gọi bởi entry point vận hành pipeline.
 
 | Thành phần | Nhiệm vụ trong luồng |
 |---|---|
 | `../../pipeline/split_hospitals.py` | Bước giả lập cho eICU: đọc CSV gộp ở `../../data/01_landing`, chia theo `hospitalid`, gắn lab/vitals/APACHE với viện qua `patientunitstayid`, ghi các CSV staging. Có thể dùng `--top`; xóa các thư mục `hospital_*` staging cũ trước khi tạo lại. |
-| `../../pipeline/source_adapters.py` | Đọc `sources/*.yaml`; bỏ qua nguồn `csv_wide` đã theo schema, chuyển nguồn `eav_long` như Challenge 2012 từ tar EAV sang `patient.csv`, `vitalPeriodic.csv`, `lab.csv` và APACHE tùy cấu hình. Dùng `pandas`; xử lý giá trị thiếu/mã, đổi `hh:mm` sang phút, ánh xạ nhãn/biến; ví dụ GCS dùng giá trị thấp nhất trong 24 giờ đầu theo cấu hình nguồn. Ghi staging, không ghi trực tiếp Delta. |
-| `../../pipeline/split_snapshots.py` | Chia ID lượt ICU của mỗi viện thành ba mảng bằng `numpy.array_split`, đưa patient và các event liên quan vào cùng đợt; tạo tên thư mục giả lập cách nhau 6 giờ và ghi qua `../../lake`. Xóa các thư mục `hospital_*` raw cũ trước khi chạy. |
-| `../../pipeline/ingest_raw.py` | Kích hoạt chia staging thành raw, đếm dòng và đăng ký bảng raw theo cặp loại dữ liệu × bệnh viện vào catalog; lấy metadata từ hợp đồng và sổ nguồn. `apacheApsVar.csv` là tùy chọn. |
-| `../../pipeline/standardize.py` | Spark đọc raw, profile theo lô/checksum, chạy gate1 + gate2, chỉ xử lý lô được nhận, chuẩn hóa ba bảng Delta, kiểm pipeline drift và ghi provenance/catalog/lineage. |
-| `../../pipeline/build_ai_ready.py` | Spark xác minh nguồn standardized, giả danh hóa, dựng ba bảng tổng quát; chạy drift/gate3 theo từng bảng rồi ghi Delta/version/catalog/lineage. |
-| `../../pipeline/tung_buoc.py` | Adapter CLI cho DAG Airflow chạy mỗi bước ở tiến trình riêng nhưng chung `run_id`: `bat-dau`, `standardize`, `ai-ready`, `hoan-tat`, `ket-thuc`, `tom-tat`. Lỗi (kể cả SIGTERM) đóng run `FAILED`; không có việc thì trả mã 99 để DAG skip. |
-| `../../simulator/benh_vien.py` (ngoài `pipeline/`) | Mô phỏng bệnh viện gửi incremental vào raw qua `governance_client.tiep_nhan.gui_dot`; mỗi viện có token riêng, gửi theo trạng thái lưu bền, có thể cố ý làm hỏng batch và gửi lại bản sửa. Không xử lý Spark. |
+| `../../pipeline/source_adapters.py` | Đọc sổ nguồn; bỏ qua `csv_wide`, hiện chuyển `eav_long` (Challenge 2012) từ tar không giải nén ra đĩa thành CSV staging. Lọc `missing_value`, đổi `hh:mm` sang phút, ánh xạ cột/giá trị theo YAML; `first` lấy giá trị đầu theo thời gian, `min_24h` lấy giá trị nhỏ nhất trong 0–1440 phút; labs giữ event và có thể áp hệ số `scale`. Ghi staging, không ghi Delta. |
+| `../../pipeline/split_snapshots.py` | Chia ID lượt ICU duy nhất của mỗi viện thành tối đa ba nhóm bằng `numpy.array_split`, đưa patient và event liên quan vào cùng batch. Tên folder được tạo ở mốc 08:00, +6 giờ, +12 giờ của ngày chạy (không phải thời gian bệnh án); xóa `hospital_*` trong raw trước khi ghi lại. |
+| `../../pipeline/ingest_raw.py` | Gọi `split_snapshots`, báo file demo lên `raw_submissions` qua `bao_tep_nen_tang`, rồi upsert các bảng raw theo loại × bệnh viện vào catalog. `apacheApsVar.csv` tùy chọn; module này không chạy `source_adapters`. |
+| `../../pipeline/standardize.py` | Chỉ nhận file có đường dẫn/checksum khớp submission mới nhất; áp mapping đã duyệt; kiểm semantics nguồn/quyền đọc; lập hồ sơ Spark cache theo checksum; gate1 + gate2 từng lô; chuẩn hóa, ghi các bảng Delta phân vùng theo viện, kiểm drift, provenance, catalog và lineage. |
+| `../../pipeline/build_ai_ready.py` | Xác minh checksum/provenance của standardized; đọc bệnh nhân bắt buộc và vitals/labs tùy chọn; giả danh hóa bằng Spark; dựng encounters/vitals/labs; kiểm drift và gate3 độc lập từng bảng; bảng qua cổng mới được ghi Delta, version, catalog và lineage. |
+| `../../pipeline/run_pipeline.py` | `ly_do_can_chay()` quyết định khi nào cần chạy; `chay()` dùng khóa `flock`, gọi Spark khi cần và tắt Spark nếu tự tạo; `chay_mot_lan()` mở một run và gọi lần lượt standardize → AI-ready → hoàn tất (cập nhật ảnh hưởng vi phạm và reconcile catalog). Lệnh `--chi-kiem-tra` trả 99 khi không có việc; mã CLI khác: 0 thành công/không chạy, 1 BLOCKED, 2 FAILED. |
+| `../../pipeline/tung_buoc.py` | Adapter CLI cho Airflow chạy các bước ở tiến trình riêng nhưng chung `run_id`: `bat-dau`, `standardize`, `ai-ready`, `hoan-tat`, `ket-thuc`, `tom-tat`. Lỗi của một task đóng run `FAILED`; DAG dùng mã 99 để skip khi không có việc / không mở được run. |
+| `../../simulator/benh_vien.py` (ngoài `pipeline/`) | Mô phỏng gửi incremental vào raw qua `governance_client.tiep_nhan.gui_dot`; mỗi viện dùng token riêng, trạng thái gửi được lưu bền; có thể gây lỗi batch và lên lịch gửi lại bản đúng. Chỉ gửi file/báo submission, không chạy Spark. |
 | `../../pipeline/spark_session.py` | Cấu hình Spark/Delta, local hoặc standalone, S3A/MinIO và OpenLineage; mặc định `local[*]`, Java 17+ cần cho Spark. |
-| `../../pipeline/run_pipeline.py` | Điều phối một lần raw → standardized → ai_ready trong cùng run; dò raw mới/bị sửa, thay đổi code/hợp đồng hoặc phê duyệt schema; khóa chống chạy chồng và reconcile catalog. Đây là entry point vận hành ưu tiên. |
-| `../../pipeline/lich_chay.py` | Bộ lập lịch polling nhẹ gọi `run_pipeline` theo chu kỳ; thay thế được bằng cron/Airflow. |
+| `../../pipeline/lich_chay.py` | Polling loop, mặc định 15 phút, gọi `run_pipeline.chay(..., chi_khi_co_moi=True)`; lỗi một lần chạy được log và lịch tiếp tục; dừng theo SIGINT/SIGTERM. |
 | `../../pipeline/inject_errors.py` | Tạo và khôi phục lỗi demo có kiểm soát ở dữ liệu raw hoặc mô phỏng lỗi trong transform; không phải bước làm sạch production. |
-| `../../pipeline/__init__.py` | Đánh dấu package Python và mô tả các entry point chính; không chứa logic xử lý. |
-| `../../pipeline/tests/test_pipeline.py` | Kiểm tra tích hợp các tầng: batch gates, Delta/provenance, truy cập, nguồn khác schema, gold tables, readiness và pipeline runner. |
+| `../../governance_client/tiep_nhan.py` | Gửi batch: kiểm quyền từng bảng raw, ghi CSV vào lake, tính checksum từ đúng byte được ghi và gửi metadata submission lên API; cũng báo các file demo đã nạp trực tiếp. |
+| `../../governance_client/kho.py` | Lớp đọc/ghi kho local/MinIO: hỏi API về quyền trước khi truy cập, ẩn cột theo chính sách ở thao tác đọc, ghi Delta và tính checksum/version. |
+| `../../governance_client/ket_noi.py` | Chuyển yêu cầu client thành HTTP tới governance-api; nếu không cấu hình URL thì chạy API qua `TestClient` trong tiến trình. Truyền token và ngữ cảnh run/batch. |
+| `../../governance_client/phien_ban_code.py` | Tính phiên bản từ `git describe` và hash nội dung `pipeline/*.py`, `governance/*.py`, `governance_client/*.py`, `sources/*.yaml`; thêm hậu tố lỗi giả lập khi bật. |
+| `../../governance_client/thong_ke_ai.py` | Tính thống kê gate3 bằng Spark trong phía pipeline (median theo bệnh nhân/lô, nhãn, k-anonymity, duplicates); API nhận thống kê tổng hợp, không nhận các dòng bệnh nhân của bảng. |
+| `../../governance/gates.py` / `../../governance/readiness.py` | Phía governance quyết định gate1/gate2 từ hồ sơ và gate3 từ thống kê; ghi vi phạm/audit và readiness report/datasheet. |
+| `../../governance/pipeline_drift.py` | So hồ sơ output với version trước theo code/config và fingerprint input; cùng code/config + input đã ghi thì không lặp so sánh; sai lệch có thể chặn hoặc cảnh báo tùy khả năng xác định nguyên nhân. |
+| `../../governance/catalog_reconcile.py` | Quét raw/standardized/ai_ready; dữ liệu có trong lake nhưng thiếu đăng ký tạo cảnh báo `UNREGISTERED_DATASET`, không tự chặn. |
+| `../../pipeline/__init__.py` | Đánh dấu package Python; không chứa logic xử lý. |
+| `../../pipeline/tests/test_pipeline.py` | Kiểm tra tích hợp: gate theo batch, Delta/provenance, incremental, truy cập, các bảng gold/readiness và pipeline runner. |
+| `../../pipeline/tests/test_tep_chua_bao_gui.py` | Kiểm tra file raw chưa báo gửi và file bị ghi đè không báo lại đều bị bỏ qua; submission hợp lệ mới làm file được nhận. |
 | `../../pipeline/tests/test_lich_chay.py` | Kiểm tra chu kỳ scheduler, lỗi/dừng và các điều kiện điều phối; Airflow được giả lập trong test thay vì cần service thật. |
 | `../../pipeline/tests/test_lineage_tu_dong.py` | Kiểm tra OpenLineage Spark suy luận lineage cột và phát hiện cạnh lineage thay đổi khi công thức đổi. |
 | `../../pipeline/tests/test_hop_dong_nguong.py` | Kiểm tra ngưỡng lấy từ YAML và việc đổi hợp đồng tác động đến kết quả/versioning. |
@@ -852,7 +894,7 @@ Tài liệu này bao quát các module xử lý pipeline; theo phạm vi đã th
 | Python, `pandas`, `numpy` | CLI/module pipeline; pandas/numpy chủ yếu dùng chuẩn bị dữ liệu mô phỏng và adapter nguồn khác schema. |
 | Apache Spark (`pyspark`) | Xử lý phân tán raw → standardized và standardized → AI-ready bằng DataFrame API; không phải công cụ tải dữ liệu từ PhysioNet. |
 | Delta Lake (`delta-spark`) | Lưu standardized/AI-ready dạng Delta, quản lý các phiên bản và cho phép đọc phiên bản lịch sử. |
-| MinIO / S3A, `../../lake` | Object storage cho raw/Delta; nếu không cấu hình lake từ xa, dữ liệu nằm dưới `../../data`. S3A là client S3, dự án không dùng HDFS. |
+| MinIO / S3A, `../../lake` | Mặc định `LAKE_URI` là `s3://lakehouse`; đặt `LAKE_URI=local` để lưu 3 tầng dưới `../../data`. S3A là client S3, dự án không dùng HDFS. |
 | Governance API + `governance_client` | Pipeline gửi yêu cầu gate, catalog, provenance, drift, readiness và quyền truy cập; dữ liệu profile/summary được dùng cho quyết định, không thay thế bảng nghiệp vụ. |
 | OpenLineage Spark | Thu lineage từ plan lệnh ghi; `../../governance/openlineage_ingest.py` nhận/chuyển sự kiện vào metadata. Có fallback lineage nếu listener không chạy. |
 | YAML (`../../contracts`, `sources/`) | Hợp đồng schema/chất lượng/privacy/readiness và khai báo nguồn, license, mappings/semantics. |
@@ -884,7 +926,7 @@ bắt đầu từ `run_pipeline`; không chạy lại thao tác tách/xóa raw c
 
 ---
 
-## 9. Năm ý cần nhớ
+## 9. Sáu ý cần nhớ
 
 1. **Nền tảng bắt đầu từ raw.** Phần tách viện chỉ là giả lập bệnh viện gửi dữ liệu.
 2. **Spark làm cả hai chặng xử lý.** MinIO chứa cả ba tầng: raw là CSV, standardized và AI-ready là Delta Lake.
